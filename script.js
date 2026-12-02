@@ -3162,6 +3162,101 @@ function completeCurrentLesson() {
     showCoddyCelebration(title, desc);
 }
 
+function showCoddyCelebration(title, desc) {
+    const modal = document.getElementById("coddy-modal");
+    if(!modal) {
+        renderRoadmap();
+        switchView('map');
+        return;
+    }
+
+    document.getElementById("coddy-modal-title").innerText = title;
+    document.getElementById("coddy-modal-desc").innerText = desc;
+
+    // Sonraki derse doğrudan geçiş butonu yönetimi
+    const nextBtn = document.getElementById("coddy-btn-next-lesson");
+    const nextText = document.getElementById("coddy-next-text");
+    if (nextBtn) {
+        if (currentLessonId < 30) {
+            nextBtn.style.display = "flex";
+            if (nextText) nextText.innerText = `Sonraki Derse Geç (${currentLessonId + 1}. Ders) 🚀`;
+        } else {
+            nextBtn.style.display = "none";
+        }
+    }
+
+    modal.classList.remove("hidden");
+}
+
+function goToNextLessonDirectly() {
+    const modal = document.getElementById("coddy-modal");
+    if (modal) modal.classList.add("hidden");
+
+    const langKey = getLanguageKey(selectedLang || (userProfile && userProfile.selectedLanguage) || 'html');
+    if (typeof setCourseDataForLang === 'function') {
+        courseData = setCourseDataForLang(langKey);
+    }
+    const currentId = currentLessonId || 1;
+    const nextLesson = courseData.find(l => l.id > currentId);
+
+    if (nextLesson) {
+        if (unlockedLevel < nextLesson.id) {
+            unlockedLevel = nextLesson.id;
+            saveUserProfileToStorage();
+        }
+        startLesson(nextLesson.id);
+    } else {
+        renderRoadmap();
+        switchView('map');
+        scrollToActiveLesson(currentId);
+    }
+}
+
+function closeCoddyModal() {
+    const modal = document.getElementById("coddy-modal");
+    if (modal) modal.classList.add("hidden");
+    renderRoadmap();
+    switchView('map');
+    scrollToActiveLesson(currentLessonId || unlockedLevel);
+}
+
+function updateCoddyStats() {
+    const elStreak = document.getElementById("user-streak");
+    const elGems = document.getElementById("user-gems");
+    const elXp = document.getElementById("user-xp");
+    const elHearts = document.getElementById("user-hearts");
+
+    if(elStreak) elStreak.innerText = userStreak;
+    if(elGems) elGems.innerText = userGems;
+    if(elXp) elXp.innerText = userXp;
+    if(elHearts) elHearts.innerText = `${userHearts}/5`;
+}
+
+// COD+ Maskotu ile Eğlenceli Etkileşim
+const coddyQuotes = [
+    "Harika gidiyorsun! Kod yazmak gerçek bir süper güçtür! 🦸‍♂️",
+    "Bugün 1 ders tamamla ve serini alevlendir! 🔥",
+    "Ben COD+! Takıldığında Dijital Kitaba göz atabilirsin 📖",
+    "Kodun çalışmadığında pes etme, her hata seni daha iyi bir yazılımcı yapar! 💡",
+    "HTML iskelet, CSS kıyafet, JavaScript ise ruh demektir! 🎨",
+    "Seninle kod yazmayı çok seviyorum, sınırları aşmaya devam et! 🚀"
+];
+let coddyQuoteIndex = 0;
+
+function interactWithCoddy() {
+    const speechEl = document.getElementById("coddy-speech");
+    if(!speechEl) return;
+
+    coddyQuoteIndex = (coddyQuoteIndex + 1) % coddyQuotes.length;
+    speechEl.innerText = `"${coddyQuotes[coddyQuoteIndex]}"`;
+
+    const banner = document.querySelector(".coddy-mascot-banner");
+    if(banner) {
+        banner.style.transform = "scale(1.04)";
+        setTimeout(() => { banner.style.transform = ""; }, 200);
+    }
+}
+
 function checkFailure(lesson) {
     if (lesson.isMiniProject && currentLessonAttempts >= 2) {
         alert("⚠️ Görünüşe göre bu projede biraz zorlandın. Hiç sorun değil! Konuları pekiştirmen için haritada sana özel 'Alıştırma Dersleri' kilidini açtım. Lütfen haritadan o dersleri tamamla.");
@@ -6828,48 +6923,77 @@ function generateCodPlusAiResponse(query) {
     Sorun için teşekkürler! ${isMentor ? 'Sayın Danışmanım' : 'Sevgili Geliştirici'}, COD+ platformunda 150 kapsamlı ders, çok dilli konsol motoru, görev panosu, akran düelloları ve danışman kod inceleme sistemi aktif. Proje mimarisi ve kodlama konularında sormak istediğin her şeyi yanıtlamaya hazırım!`;
 }
 
-// Tüm modalların (Sohbet, Arkadaşlar, Profil, Proje, Görev vb.) hem çarpı (✕) butonuyla
-// hem de modal dışındaki ekrana (boşluğa) tıklanınca veya ESC tuşuna basılınca kapanmasını sağlar.
+// Tüm modalların (Sohbet, Arkadaşlar, Profil, Proje, Görev, Liderlik vb.) hem çarpı (✕) butonuyla
+// hem de modal dışındaki ekrana (boşluğa) sol veya sağ tıklanınca ya da ESC tuşuna basılınca kapanmasını sağlar.
+function closeModalOverlayElement(modal) {
+    if (!modal || modal.id === "force-password-change-modal") return;
+    if (modal.id === "duel-modal" && typeof closeDuelModal === "function") {
+        closeDuelModal();
+    } else if (modal.id === "coddy-modal" && typeof closeCoddyModal === "function") {
+        closeCoddyModal();
+    } else if (modal.id === "leaderboard-modal" && typeof closeLeaderboardModal === "function") {
+        closeLeaderboardModal();
+    } else {
+        modal.classList.add("hidden");
+        if (modal.style && modal.style.display === "flex") {
+            modal.style.display = "none";
+        }
+        document.body.style.overflow = "";
+    }
+}
+
 function setupModalOutsideClickAndEsc() {
     if (window._modalOutsideClickInitialized) return;
     window._modalOutsideClickInitialized = true;
 
-    document.addEventListener("mousedown", (e) => {
-        // 1. Herhangi bir modal overlay arka planına (kartın dışına) tıklandıysa kapat
+    function handleOutsidePointerDown(e) {
+        // 1. Herhangi bir modal overlay arka planına (kartın dışındaki boşluğa) sol veya sağ tıklandıysa kapat
         if (e.target && e.target.classList && e.target.classList.contains("coddy-modal-overlay")) {
-            if (e.target.id === "force-password-change-modal") return; // Zorunlu şifre ekranı hariç
-            if (e.target.id === "duel-modal" && typeof closeDuelModal === "function") {
-                closeDuelModal();
-            } else if (e.target.id === "coddy-modal" && typeof closeCoddyModal === "function") {
-                closeCoddyModal();
-            } else {
-                e.target.classList.add("hidden");
+            if (e.target.id === "force-password-change-modal") return;
+            if (e.type === "contextmenu" || e.button === 2) {
+                e.preventDefault();
             }
+            closeModalOverlayElement(e.target);
             return;
         }
 
-        // 2. Taşınabilir COD+ AI penceresi açıksa ve dışına (veya yan menüdeki başka bir yere) tıklandıysa kapat
+        // 2. Taşınabilir COD+ AI penceresi açıksa ve dışına (sol veya sağ) tıklandıysa kapat
         const aiWidget = document.getElementById("coddy-ai-widget");
         if (aiWidget && !aiWidget.classList.contains("hidden")) {
             const clickedInsideAi = aiWidget.contains(e.target);
             const clickedTrigger = e.target.closest && e.target.closest("#sidebar-ai-trigger");
             if (!clickedInsideAi && !clickedTrigger) {
+                if (e.type === "contextmenu" || e.button === 2) {
+                    e.preventDefault();
+                }
                 aiWidget.classList.add("hidden");
+                return;
             }
         }
-    });
+
+        // 3. Eğer ana görünüm panellerinden birindeysek (Projeler, Görevler, Dijital Kitap, Serbest IDE)
+        // ve ekrandaki boş bir arka plan alanına SAĞ tıklandıysa ana ekrana (Harita/Projeler) dön
+        if ((e.type === "contextmenu" || e.button === 2) && currentActiveView && currentActiveView !== "map") {
+            const clickedInteractive = e.target.closest && e.target.closest(
+                "button, a, input, textarea, select, iframe, pre, code, .project-card, .task-card, .pdf-reader-box, .ide-editor-panel, .ide-output-panel, .ide-lesson-panel, .sidebar, #coddy-ai-widget, .coddy-modal-card, .leaderboard-modal-box"
+            );
+            if (!clickedInteractive) {
+                e.preventDefault();
+                goBackToMain();
+            }
+        }
+    }
+
+    document.addEventListener("mousedown", handleOutsidePointerDown);
+    document.addEventListener("contextmenu", handleOutsidePointerDown);
 
     document.addEventListener("keydown", (e) => {
         if (e.key === "Escape") {
-            const openModals = document.querySelectorAll(".coddy-modal-overlay:not(.hidden)");
+            const openModals = document.querySelectorAll(".coddy-modal-overlay");
             openModals.forEach(modal => {
-                if (modal.id === "force-password-change-modal") return;
-                if (modal.id === "duel-modal" && typeof closeDuelModal === "function") {
-                    closeDuelModal();
-                } else if (modal.id === "coddy-modal" && typeof closeCoddyModal === "function") {
-                    closeCoddyModal();
-                } else {
-                    modal.classList.add("hidden");
+                const isVisible = !modal.classList.contains("hidden") && modal.style.display !== "none";
+                if (isVisible) {
+                    closeModalOverlayElement(modal);
                 }
             });
             const aiWidget = document.getElementById("coddy-ai-widget");
@@ -6882,14 +7006,14 @@ function setupModalOutsideClickAndEsc() {
 
 // Sayfa ilk yüklendiğinde profili, arkadaşları ve araçları hazırla
 document.addEventListener("DOMContentLoaded", () => {
+    initGlobalStarrySky();
+    setupModalOutsideClickAndEsc();
     closePdfReader();
     initUserProfile();
     applyRoleUI(userProfile.role || 'ogrenci');
     updateFriendsBadge();
     renderProjectInvites();
     initDraggableCoddyAi();
-    setupModalOutsideClickAndEsc();
-    initGlobalStarrySky();
 
     // IDE kod editörüne Akıllı Kod Tamamlama (IntelliSense) bağla
     const ideEditor = document.getElementById("code-editor");
@@ -6924,21 +7048,23 @@ document.addEventListener("DOMContentLoaded", () => {
 // ============================================================
 function initGlobalStarrySky() {
     const canvas = document.getElementById("global-starry-canvas");
-    if (!canvas) return;
+    if (!canvas || canvas.dataset.starryInitialized === "true") return;
+    canvas.dataset.starryInitialized = "true";
+
     const ctx = canvas.getContext("2d");
     if (!ctx) return;
 
     let width = 0;
     let height = 0;
     let stars = [];
-    let shootingStar = null;
+    let shootingStars = [];
     let cursorStars = [];
     let animFrameId = null;
 
     // Tam ekran yeniden boyutlandırma
     function resize() {
-        width = window.innerWidth;
-        height = window.innerHeight;
+        width = window.innerWidth || document.documentElement.clientWidth || 1280;
+        height = window.innerHeight || document.documentElement.clientHeight || 800;
         const dpr = Math.min(window.devicePixelRatio || 1, 2);
         canvas.width = width * dpr;
         canvas.height = height * dpr;
@@ -6947,44 +7073,58 @@ function initGlobalStarrySky() {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     }
 
-    // Doğal Beyaz Minik Yıldızlar Üret (Sakin, Dinlendirici, İmleçteki Gibi Yumuşak Parlayan)
-    function createNaturalStars(count = 300) {
+    // Minik Parlayıp Sönen Döngülü Yıldızlar Üret (Tüm Arka Planlarda Canlı Twinkle Döngüsü)
+    function createNaturalStars(count = 360) {
         stars = [];
+        const palette = ['#ffffff', '#ffffff', '#e0f2fe', '#bae6fd', '#fef08a', '#e9d5ff'];
         for (let i = 0; i < count; i++) {
+            const isSparkle = Math.random() < 0.16;
             stars.push({
                 x: Math.random() * width,
                 y: Math.random() * height,
-                r: Math.random() * 1.2 + 0.45,
-                alpha: Math.random() * 0.35 + 0.45, // Dengeli, dinlendirici starlight ışığı
-                breatheSpeed: Math.random() * 0.0004 + 0.0002, // 15-25 saniyede bir hafif göksel nefes (asla hızlı kırpışmaz)
+                r: Math.random() * 1.45 + 0.45,
+                minAlpha: Math.random() * 0.15 + 0.08,
+                maxAlpha: Math.random() * 0.35 + 0.65,
+                // Her yıldız kendi ritminde parlayıp söner (1.5 - 4.5 saniyelik döngüler)
+                twinkleSpeed: Math.random() * 0.0028 + 0.0012,
                 phase: Math.random() * Math.PI * 2,
-                glow: Math.random() * 3 + 1.5,
-                isSparkle: Math.random() < 0.08,
-                sparkleSize: Math.random() * 2.5 + 2.0
+                glow: Math.random() * 5 + 2,
+                isSparkle: isSparkle,
+                sparkleSize: Math.random() * 2.8 + 2.0,
+                color: palette[Math.floor(Math.random() * palette.length)]
             });
         }
     }
 
-    // Doğal Kayan Beyaz Yıldız Tetikle
+    // Arada Bir Arka Planda Kayan Yıldız (Shooting Star) Tetikle
     function triggerNaturalShootingStar() {
-        if (shootingStar) return;
-        const startX = Math.random() * (width * 0.7) + width * 0.2;
-        const startY = Math.random() * (height * 0.4);
-        const speed = Math.random() * 6 + 10;
-        const angle = (-32 * Math.PI) / 180; // ~32 derece doğal süzülme açısı
+        if (shootingStars.length >= 2) return;
+        const startX = Math.random() * (width * 0.75) + width * 0.2;
+        const startY = Math.random() * (height * 0.45) + 15;
+        const speed = Math.random() * 6 + 9;
+        const angleDeg = -(Math.random() * 18 + 24); // 24-42 derece doğal süzülme açısı
+        const angle = (angleDeg * Math.PI) / 180;
 
-        shootingStar = {
+        shootingStars.push({
             x: startX,
             y: startY,
-            vx: Math.cos(angle) * speed * -1.2,
+            vx: Math.cos(angle) * speed * -1.25,
             vy: Math.sin(angle) * speed * -1,
-            length: Math.random() * 60 + 75,
+            length: Math.random() * 85 + 95,
             alpha: 1.0,
-            decay: Math.random() * 0.018 + 0.016
-        };
+            decay: Math.random() * 0.012 + 0.010
+        });
     }
 
-    setInterval(triggerNaturalShootingStar, 8500);
+    // İlk kayan yıldızı kısa süre sonra göster, ardından düzenli aralıklarla tekrarla
+    setTimeout(triggerNaturalShootingStar, 1800);
+    setInterval(() => {
+        triggerNaturalShootingStar();
+        // Bazen çift yıldız kayması efekti
+        if (Math.random() < 0.28) {
+            setTimeout(triggerNaturalShootingStar, 700);
+        }
+    }, 4500);
 
     // ========================================================
     // İMLECİ TAKİP EDEN DOĞAL YILDIZLAR & YILDIZ TOZU (CURSOR TRAIL)
@@ -7038,67 +7178,69 @@ function initGlobalStarrySky() {
     }
 
     resize();
-    createNaturalStars(300);
+    createNaturalStars(360);
 
     function render(time) {
         ctx.clearRect(0, 0, width, height);
+        const t = time || performance.now();
 
-        // 1. Doğal Gece Gökyüzü Minik Beyaz Yıldızları (İmleçteki Gibi Sakin ve Narin Parlama)
+        // 1. Döngülü Parlayıp Sönen Gece Gökyüzü Yıldızları (Twinkling Stars)
         for (let i = 0; i < stars.length; i++) {
             const s = stars[i];
-            // Hızlı yanıp sönme YOK - İmleçteki gibi dingin, yumuşak, sabit starlight ışıltısı
-            const breath = Math.sin((time || 0) * s.breatheSpeed + s.phase) * 0.12;
-            const currentAlpha = Math.max(0.3, Math.min(0.85, s.alpha + breath));
+            const wave = (Math.sin(t * s.twinkleSpeed + s.phase) + 1) * 0.5; // 0..1 arası pürüzsüz döngü
+            const currentAlpha = s.minAlpha + wave * (s.maxAlpha - s.minAlpha);
+            const scaleFactor = 0.75 + wave * 0.45;
 
             ctx.save();
-            ctx.shadowColor = "rgba(255, 255, 255, 0.6)";
-            ctx.shadowBlur = s.glow;
+            ctx.shadowColor = s.color;
+            ctx.shadowBlur = s.glow * (0.6 + wave * 0.7);
 
             if (s.isSparkle) {
-                drawNaturalDiamond(s.x, s.y, s.sparkleSize, currentAlpha, '#ffffff');
+                drawNaturalDiamond(s.x, s.y, s.sparkleSize * scaleFactor, currentAlpha, s.color);
             } else {
-                ctx.fillStyle = '#ffffff';
+                ctx.fillStyle = s.color;
                 ctx.globalAlpha = currentAlpha;
                 ctx.beginPath();
-                ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+                ctx.arc(s.x, s.y, s.r * scaleFactor, 0, Math.PI * 2);
                 ctx.fill();
             }
             ctx.restore();
         }
 
-        // 2. Doğal Kayan Beyaz Yıldız (Shooting Star)
-        if (shootingStar) {
+        // 2. Kayan Yıldızlar (Shooting Stars)
+        for (let i = shootingStars.length - 1; i >= 0; i--) {
+            const ss = shootingStars[i];
             ctx.save();
-            const tailX = shootingStar.x - (shootingStar.vx / 10) * shootingStar.length;
-            const tailY = shootingStar.y - (shootingStar.vy / 10) * shootingStar.length;
+            const speedMag = Math.hypot(ss.vx, ss.vy) || 1;
+            const tailX = ss.x - (ss.vx / speedMag) * ss.length;
+            const tailY = ss.y - (ss.vy / speedMag) * ss.length;
 
-            const grad = ctx.createLinearGradient(shootingStar.x, shootingStar.y, tailX, tailY);
-            grad.addColorStop(0, `rgba(255, 255, 255, ${shootingStar.alpha})`);
-            grad.addColorStop(0.25, `rgba(224, 242, 254, ${shootingStar.alpha * 0.75})`);
+            const grad = ctx.createLinearGradient(ss.x, ss.y, tailX, tailY);
+            grad.addColorStop(0, `rgba(255, 255, 255, ${ss.alpha})`);
+            grad.addColorStop(0.3, `rgba(186, 230, 253, ${ss.alpha * 0.8})`);
             grad.addColorStop(1, 'transparent');
 
             ctx.strokeStyle = grad;
-            ctx.lineWidth = 1.6;
+            ctx.lineWidth = 2.0;
             ctx.lineCap = 'round';
             ctx.beginPath();
-            ctx.moveTo(shootingStar.x, shootingStar.y);
+            ctx.moveTo(ss.x, ss.y);
             ctx.lineTo(tailX, tailY);
             ctx.stroke();
 
-            // Parlak çekirdek
-            ctx.fillStyle = `rgba(255, 255, 255, ${shootingStar.alpha})`;
-            ctx.beginPath();
-            ctx.arc(shootingStar.x, shootingStar.y, 1.8, 0, Math.PI * 2);
-            ctx.fill();
+            // Kayan yıldızın parlak baş kısmı
+            ctx.shadowColor = '#38bdf8';
+            ctx.shadowBlur = 10;
+            drawNaturalDiamond(ss.x, ss.y, 3.8, ss.alpha, '#ffffff');
 
             ctx.restore();
 
-            shootingStar.x += shootingStar.vx;
-            shootingStar.y += shootingStar.vy;
-            shootingStar.alpha -= shootingStar.decay;
+            ss.x += ss.vx;
+            ss.y += ss.vy;
+            ss.alpha -= ss.decay;
 
-            if (shootingStar.alpha <= 0) {
-                shootingStar = null;
+            if (ss.alpha <= 0 || ss.x < -100 || ss.y > height + 100) {
+                shootingStars.splice(i, 1);
             }
         }
 
@@ -7118,11 +7260,13 @@ function initGlobalStarrySky() {
             if (p.isDiamond) {
                 drawNaturalDiamond(p.x, p.y, p.r * 2.2, p.alpha, p.color);
             } else {
+                ctx.save();
                 ctx.fillStyle = p.color;
                 ctx.globalAlpha = p.alpha;
                 ctx.beginPath();
                 ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
                 ctx.fill();
+                ctx.restore();
             }
         }
 
@@ -7131,7 +7275,7 @@ function initGlobalStarrySky() {
 
     window.addEventListener("resize", () => {
         resize();
-        createNaturalStars(340);
+        createNaturalStars(360);
     });
 
     animFrameId = requestAnimationFrame(render);

@@ -44,7 +44,7 @@ body {
     left: 0;
     width: 100%;
     height: 100%;
-    z-index: -1;
+    z-index: 0;
     pointer-events: none;
     overflow: hidden;
     background: radial-gradient(ellipse at 50% 25%, #0b1122 0%, #060914 60%, #020308 100%);
@@ -57,7 +57,14 @@ body {
     width: 100%;
     height: 100%;
     pointer-events: none;
-    z-index: -1;
+    z-index: 0;
+}
+
+#landing,
+#onboarding,
+#dashboard {
+    position: relative;
+    z-index: 1;
 }
 
 /* Typography & Layout */
@@ -2511,12 +2518,15 @@ body.mentor-mode #view-book {
     border: none;
     border-left: 1px solid rgba(255, 255, 255, 0.04);
     padding: 28px clamp(20px, 3vw, 48px);
-    background: transparent;
-    backdrop-filter: none;
-    -webkit-backdrop-filter: none;
+    background: rgba(6, 9, 20, 0.25) !important;
+    backdrop-filter: none !important;
+    -webkit-backdrop-filter: none !important;
     box-shadow: none;
-    /* Göz yormaması için canlı renkleri sakinleştir ve parlaklığı düşür */
-    filter: saturate(0.55) brightness(0.88);
+}
+#view-book > .glass-card {
+    background: rgba(15, 23, 42, 0.42) !important;
+    backdrop-filter: blur(8px);
+    -webkit-backdrop-filter: blur(8px);
 }
 #view-projects .project-card,
 #view-tasks .task-card {
