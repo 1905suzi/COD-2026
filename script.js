@@ -1094,6 +1094,12 @@ function switchView(viewName) {
         viewName = 'ide';
     }
 
+    if (viewName === 'lesson' && !window._inStartLesson) {
+        const savedLessonId = currentLessonId || parseInt(localStorage.getItem("codplus_active_lesson_id"), 10) || unlockedLevel || 1;
+        startLesson(savedLessonId);
+        return;
+    }
+
     if (currentActiveView && currentActiveView !== viewName) {
         previousActiveView = currentActiveView;
     }
@@ -1542,10 +1548,21 @@ let hasRunCurrentCode = false;
 function formatLessonProseHtml(rawText) {
     if (!rawText) return "";
     const allowedTags = [];
-    const placeholderText = String(rawText).replace(/<br\s*\/?>/gi, (match) => {
-        allowedTags.push("<br>");
+    const pushSafe = (html) => {
+        allowedTags.push(html);
         return `__SAFE_TAG_${allowedTags.length - 1}__`;
-    });
+    };
+    const escapeInsideSafe = (inner) => String(inner)
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    let placeholderText = String(rawText)
+        .replace(/<br\s*\/?>/gi, () => pushSafe("<br>"))
+        .replace(/<code>([\s\S]*?)<\/code>/gi, (_, inner) =>
+            pushSafe(`<code style="background:rgba(56,189,248,0.14); color:#38bdf8; padding:1px 5px; border-radius:4px; font-family:'Fira Code',monospace; font-size:0.92em;">${escapeInsideSafe(inner)}</code>`)
+        )
+        .replace(/<strong>([\s\S]*?)<\/strong>/gi, (_, inner) => pushSafe(`<strong>${escapeInsideSafe(inner)}</strong>`))
+        .replace(/<em>([\s\S]*?)<\/em>/gi, (_, inner) => pushSafe(`<em>${escapeInsideSafe(inner)}</em>`));
+
     let escaped = escapeHtml(placeholderText).replace(
         /&lt;([^&]+)&gt;/g,
         '<span style="background:rgba(56,189,248,0.14); color:#38bdf8; padding:1px 5px; border-radius:4px; font-family:\'Fira Code\',monospace; font-size:0.92em;">&lt;$1&gt;</span>'
@@ -7551,7 +7568,7 @@ document.addEventListener("DOMContentLoaded", () => {
             }
         } else {
             startApp();
-            if (savedView === 'ide' || savedView === 'ide-sandbox') {
+            if (savedView === 'lesson') {
                 const savedLessonId = parseInt(localStorage.getItem("codplus_active_lesson_id"), 10) || unlockedLevel || 1;
                 startLesson(savedLessonId);
             } else if (savedView) {
