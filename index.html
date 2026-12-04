@@ -18,7 +18,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800;900&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
     
-    <link rel="stylesheet" href="style.css?v=33" />
+    <link rel="stylesheet" href="style.css?v=37" />
 </head>
 <body>
 
@@ -57,14 +57,6 @@
     <div class="background-effects">
         <!-- Tüm Ekrana Yayılan Doğal Yıldızlı Gece Gökyüzü ve İmleç Yıldız İzi Tuvali -->
         <canvas id="global-starry-canvas"></canvas>
-    </div>
-
-    <!-- ============================================================ -->
-    <!-- MİLLİ GURURUMUZ TÜRK BAYRAĞI (ANA EKRAN DAHİL HER ZAMAN SAĞ ÜSTTE) -->
-    <!-- ============================================================ -->
-    <div class="turkish-flag-corner" id="global-turkish-flag" title="Milli Teknoloji Hamlesi 🇹🇷 COD+ 2026">
-        <img src="assets/turkish-flag.png" alt="Türk Bayrağı" class="waving-flag-img" />
-        <span class="flag-tr-text">TR</span>
     </div>
 
     <section id="landing">
@@ -867,7 +859,10 @@
     <!-- IDE / DASHBOARD -->
     <section id="dashboard" class="hidden">
         <div class="sidebar">
-            <div class="logo" title="COD+ 2026"><i class="fa-solid fa-code"></i></div>
+            <div class="sidebar-flag-icon" id="global-turkish-flag" title="Milli Teknoloji Hamlesi 🇹🇷 COD+ 2026">
+                <img src="assets/turkish-flag.png" alt="Türk Bayrağı" class="waving-flag-img" />
+            </div>
+            <div class="logo sidebar-brand-text" title="COD+ 2026">COD<span>+</span></div>
             <nav id="sidebar-nav">
                 <a href="#" class="nav-item nav-student-only active" id="nav-btn-map" title="Eğitim Haritası" onclick="switchView('map')"><i class="fa-solid fa-map"></i></a>
                 <a href="#" class="nav-item nav-student-only" id="nav-btn-ide" title="Bireysel Kod Deneme (Web IDE)" onclick="switchView('ide')"><i class="fa-solid fa-laptop-code"></i></a>
@@ -1103,9 +1098,6 @@
                                 <span class="stat-icon">❤️</span>
                                 <span class="stat-value" id="user-hearts">5/5</span>
                             </div>
-                        </div>
-                        <div class="header-flag-pill" title="Milli Teknoloji Hamlesi 🇹🇷 COD+ 2026">
-                            <img src="assets/turkish-flag.png" alt="Türk Bayrağı" style="height:32px; width:auto; filter:drop-shadow(0 2px 6px rgba(220,38,38,0.5));" />
                         </div>
                     </div>
                 </header>
@@ -1639,7 +1631,7 @@
                 <div class="coddy-reward-pill"><span class="rew-icon">🔥</span> Seri +1</div>
             </div>
             <div style="display:flex; flex-direction:column; gap:10px; width:100%; margin-top:16px;">
-                <button id="coddy-btn-next-lesson" class="btn-primary" onclick="goToNextLessonDirectly()" style="width:100%; border-radius:18px; padding:14px; font-size:16px; background:linear-gradient(135deg, #10b981 0%, #059669 100%); display:flex; align-items:center; justify-content:center; gap:8px; box-shadow:0 6px 20px rgba(16,185,129,0.35); cursor:pointer;">
+                <button id="coddy-btn-next-lesson" class="btn-primary" onclick="goToNextLessonDirectly(true)" style="width:100%; border-radius:18px; padding:14px; font-size:16px; background:linear-gradient(135deg, #10b981 0%, #059669 100%); display:flex; align-items:center; justify-content:center; gap:8px; box-shadow:0 6px 20px rgba(16,185,129,0.35); cursor:pointer;">
                     <span id="coddy-next-text">Sonraki Derse Geç 🚀</span>
                     <i class="fa-solid fa-forward-step"></i>
                 </button>
@@ -2815,10 +2807,10 @@
         </div>
     </div>
 
-    <script src="courseData.js?v=33"></script>
-    <script src="bookData.js?v=33"></script>
-    <script src="quizBankData.js?v=33"></script>
-    <script src="script.js?v=33"></script>
+    <script src="courseData.js?v=35"></script>
+    <script src="bookData.js?v=35"></script>
+    <script src="quizBankData.js?v=35"></script>
+    <script src="script.js?v=35"></script>
 
     <!-- ===== LIDERLIK TABLOSU & LIG MODAL ===== -->
     <div id="leaderboard-modal" class="coddy-modal-overlay" style="display:none; z-index:9800;" onclick="if(event.target===this) closeLeaderboardModal()">

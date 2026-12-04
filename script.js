@@ -1696,13 +1696,26 @@ function startLesson(id) {
         filenameText.innerText = langFilenameMap[langKey] || `${langKey}.code`;
     }
 
-    // Doğrudan Sonraki Derse Geçiş Butonu
+    // Doğrudan Sonraki Derse Geçiş Butonu (Sadece kilidi açılmış derslere izin verir)
     const nextDirectBtn = document.getElementById("lesson-direct-next-btn");
     const nextLesson = courseData.find(l => l.id > lesson.id);
     if (nextDirectBtn) {
         if (nextLesson) {
             nextDirectBtn.style.display = "inline-flex";
-            nextDirectBtn.innerHTML = `Sonraki (${nextLesson.id}) <i class="fa-solid fa-arrow-right"></i>`;
+            const isNextUnlocked = nextLesson.id <= unlockedLevel;
+            if (isNextUnlocked) {
+                nextDirectBtn.innerHTML = `Sonraki (${nextLesson.id}) <i class="fa-solid fa-arrow-right"></i>`;
+                nextDirectBtn.style.background = "linear-gradient(135deg, #3b82f6, #1d4ed8)";
+                nextDirectBtn.style.opacity = "1";
+                nextDirectBtn.style.border = "none";
+                nextDirectBtn.title = "Sonraki Derse Geç";
+            } else {
+                nextDirectBtn.innerHTML = `<i class="fa-solid fa-lock"></i> Sonraki (${nextLesson.id})`;
+                nextDirectBtn.style.background = "rgba(51, 65, 85, 0.75)";
+                nextDirectBtn.style.opacity = "0.65";
+                nextDirectBtn.style.border = "1px solid rgba(148, 163, 184, 0.25)";
+                nextDirectBtn.title = "Önce bu dersi tamamlayın";
+            }
         } else {
             nextDirectBtn.style.display = "none";
         }
@@ -2383,9 +2396,19 @@ function runJavaScriptSandbox(code, outputConsole) {
             tagName: (tag || 'DIV').toUpperCase(),
             id: id || '',
             className: cls || '',
+            value: 'Yeni Görev',
             textContent: 'Örnek İçerik',
+            innerText: 'Örnek İçerik',
             innerHTML: '<span>Örnek İçerik</span>',
+            children: [],
             style: {},
+            appendChild: (child) => {
+                el.children.push(child);
+                logs.push({ type: 'out', text: `[DOM] <${(child && child.tagName) || 'EL'}> eklendi.` });
+                return child;
+            },
+            removeChild: (child) => child,
+            setAttribute: (k, v) => { el[k] = v; },
             classList: {
                 add: (c) => { classSet.add(c); el.className = Array.from(classSet).join(' '); logs.push({ type: 'out', text: `[DOM] #${el.id || el.tagName} classList.add('${c}') uygulandı.` }); },
                 remove: (c) => { classSet.delete(c); el.className = Array.from(classSet).join(' '); logs.push({ type: 'out', text: `[DOM] #${el.id || el.tagName} classList.remove('${c}') uygulandı.` }); },
@@ -2403,6 +2426,7 @@ function runJavaScriptSandbox(code, outputConsole) {
     }
 
     const fakeDocument = {
+        body: createMockElement('body', 'body', ''),
         getElementById: (id) => createMockElement('div', id, ''),
         querySelector: (sel) => {
             const clean = (sel || '').replace(/^[#.]/, '');
@@ -2428,6 +2452,7 @@ function runJavaScriptSandbox(code, outputConsole) {
 
         if (logs.length === 0) {
             outputConsole.innerHTML += `<div class="term-line" style="color:#94a3b8; font-style:italic;">(Kod hatasız çalıştı, herhangi bir console.log çıktısı üretilmedi.)</div>`;
+            window.lastRunCodeState = { lang: "javascript", hasError: false, error: null, output: "" };
         } else {
             window.lastRunCodeState = { lang: "javascript", hasError: false, error: null, output: logs.map(l => l.text).join("\n") };
         logs.forEach(log => {
@@ -2459,87 +2484,178 @@ function runPythonSandbox(code, outputConsole) {
         </div>
     `;
 
+    function reportPyError(errMsg) {
+        outputConsole.innerHTML += `<div class="term-line term-err" style="color:#f43f5e; font-weight:bold; margin-top:6px;"><i class="fa-solid fa-circle-xmark"></i> ${escapeHtml(errMsg)}</div>`;
+        window.lastRunCodeState = { lang: 'python', hasError: true, error: errMsg, output: '' };
+    }
+
+    function analyzePyLine(rawLine, state) {
+        let out = '';
+        let parenDelta = 0;
+        let bracketDelta = 0;
+        let braceDelta = 0;
+        let hasColonOutside = false;
+        let hasTripleEqOutside = false;
+
+        for (let idx = 0; idx < rawLine.length; idx++) {
+            const ch = rawLine[idx];
+            const next3 = rawLine.slice(idx, idx + 3);
+
+            if (state.tripleQuote) {
+                out += ch;
+                if (next3 === state.tripleQuote) {
+                    out += rawLine.slice(idx + 1, idx + 3);
+                    idx += 2;
+                    state.tripleQuote = null;
+                }
+                continue;
+            }
+
+            if (state.singleQuote) {
+                out += ch;
+                if (ch === '\\' && idx + 1 < rawLine.length) {
+                    out += rawLine[idx + 1];
+                    idx++;
+                    continue;
+                }
+                if (ch === state.singleQuote) {
+                    state.singleQuote = null;
+                }
+                continue;
+            }
+
+            if (next3 === '"""' || next3 === "'''") {
+                state.tripleQuote = next3;
+                out += next3;
+                idx += 2;
+                continue;
+            }
+
+            if (ch === '#') {
+                break; // Inline veya tam satır yorumu string dışında başlar
+            }
+
+            out += ch;
+            if (ch === '"' || ch === "'") {
+                state.singleQuote = ch;
+            } else if (ch === '(') parenDelta++;
+            else if (ch === ')') parenDelta--;
+            else if (ch === '[') bracketDelta++;
+            else if (ch === ']') bracketDelta--;
+            else if (ch === '{') braceDelta++;
+            else if (ch === '}') braceDelta--;
+            else if (ch === ':') hasColonOutside = true;
+            else if ((ch === '=' || ch === '!') && rawLine.slice(idx, idx + 3) === (ch === '=' ? '===' : '!==')) {
+                hasTripleEqOutside = true;
+            }
+        }
+
+        const unclosedLineQuote = state.singleQuote;
+        state.singleQuote = null; // Tek satırlık tırnak satır sonunda kapanmış olmalı
+
+        return {
+            codePart: out.trim(),
+            unclosedLineQuote,
+            parenDelta,
+            bracketDelta,
+            braceDelta,
+            hasColonOutside,
+            hasTripleEqOutside
+        };
+    }
+
     const lines = code.split('\n');
+    const parseState = { tripleQuote: null, singleQuote: null };
+    let parenDepth = 0;
+    let bracketDepth = 0;
+    let braceDepth = 0;
+    let firstUnclosedBracketLine = -1;
+    const cleanCodeLines = [];
 
     // 1. KATI SÖZDİZİMİ (SYNTAX & NAME) DENETİMİ
     for (let idx = 0; idx < lines.length; idx++) {
-        const line = lines[idx];
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith('#')) continue;
+        const rawLine = lines[idx];
+        const prevContainerDepth = parenDepth + bracketDepth + braceDepth;
+        const wasInTriple = !!parseState.tripleQuote;
+        const info = analyzePyLine(rawLine, parseState);
+        const trimmed = info.codePart;
+
+        if (info.unclosedLineQuote) {
+            reportPyError(`SyntaxError: Kapatılmamış tırnak işareti (EOL while scanning string literal - Satır ${idx + 1})`);
+            return;
+        }
+
+        if (info.hasTripleEqOutside) {
+            reportPyError(`SyntaxError: Geçersiz operatör! Python'da eşitlik kontrolü için '==' kullanılır. (Satır ${idx + 1})`);
+            return;
+        }
+
+        const hadOpenBefore = (parenDepth + bracketDepth + braceDepth) > 0;
+        parenDepth += info.parenDelta;
+        bracketDepth += info.bracketDelta;
+        braceDepth += info.braceDelta;
+
+        if (parenDepth < 0 || bracketDepth < 0 || braceDepth < 0) {
+            reportPyError(`SyntaxError: Fazladan kapanış parantezi (Satır ${idx + 1})`);
+            return;
+        }
+        if ((parenDepth > 0 || bracketDepth > 0 || braceDepth > 0) && !hadOpenBefore) {
+            firstUnclosedBracketLine = idx + 1;
+        } else if (parenDepth === 0 && bracketDepth === 0 && braceDepth === 0) {
+            firstUnclosedBracketLine = -1;
+        }
+
+        cleanCodeLines.push(trimmed);
+        if (!trimmed || wasInTriple) continue;
 
         // Python 2 tarzı parantezsiz print kontrolü (print "merhaba" veya print 123)
         if (/^print\s+["'0-9a-zA-Z_]/.test(trimmed) && !/^print\s*\(/.test(trimmed)) {
-            const errMsg = `SyntaxError: Missing parentheses in call to 'print'. Did you mean print(${trimmed.replace(/^print\s+/, '')})? (Satır ${idx + 1})`;
-            outputConsole.innerHTML += `<div class="term-line term-err" style="color:#f43f5e; font-weight:bold; margin-top:6px;"><i class="fa-solid fa-circle-xmark"></i> ${escapeHtml(errMsg)}</div>`;
-            window.lastRunCodeState = { lang: 'python', hasError: true, error: errMsg, output: '' };
+            reportPyError(`SyntaxError: Missing parentheses in call to 'print'. Did you mean print(${trimmed.replace(/^print\s+/, '')})? (Satır ${idx + 1})`);
             return;
         }
 
         // print yazım hataları (prin, prnt, printf, echo vb.)
         if (/^(prin|prnt|printf|echo|prntf)\s*\(/.test(trimmed)) {
             const typo = trimmed.match(/^([a-zA-Z_]+)/)[1];
-            const errMsg = `NameError: name '${typo}' is not defined. (Python'da ekrana yazdırmak için 'print' fonksiyonu kullanılır - Satır ${idx + 1})`;
-            outputConsole.innerHTML += `<div class="term-line term-err" style="color:#f43f5e; font-weight:bold; margin-top:6px;"><i class="fa-solid fa-circle-xmark"></i> ${escapeHtml(errMsg)}</div>`;
-            window.lastRunCodeState = { lang: 'python', hasError: true, error: errMsg, output: '' };
+            reportPyError(`NameError: name '${typo}' is not defined. (Python'da ekrana yazdırmak için 'print' fonksiyonu kullanılır - Satır ${idx + 1})`);
             return;
         }
 
-        // JavaScript operatörleri kontrolü (=== veya !==)
-        if (trimmed.includes('===') || trimmed.includes('!==')) {
-            const errMsg = `SyntaxError: Geçersiz operatör! Python'da eşitlik kontrolü için '==' kullanılır. (Satır ${idx + 1})`;
-            outputConsole.innerHTML += `<div class="term-line term-err" style="color:#f43f5e; font-weight:bold; margin-top:6px;"><i class="fa-solid fa-circle-xmark"></i> ${escapeHtml(errMsg)}</div>`;
-            window.lastRunCodeState = { lang: 'python', hasError: true, error: errMsg, output: '' };
-            return;
-        }
-
-        // Blok sonu iki nokta (:) kontrolü
-        if (/^(if|elif|else|for|while|def|class|try|except|finally|with)\b/.test(trimmed)) {
-            if (!trimmed.endsWith(':')) {
-                const errMsg = `SyntaxError: expected ':' at end of statement (Satır ${idx + 1})`;
-                outputConsole.innerHTML += `<div class="term-line term-err" style="color:#f43f5e; font-weight:bold; margin-top:6px;"><i class="fa-solid fa-circle-xmark"></i> ${escapeHtml(errMsg)}</div>`;
-                window.lastRunCodeState = { lang: 'python', hasError: true, error: errMsg, output: '' };
+        // Blok sonu / tek satır blok iki nokta (:) kontrolü
+        if (prevContainerDepth === 0 && /^(if|elif|else|for|while|def|class|try|except|finally|with)\b/.test(trimmed)) {
+            if (!info.hasColonOutside) {
+                reportPyError(`SyntaxError: expected ':' at end of statement (Satır ${idx + 1})`);
                 return;
             }
         }
 
-        // Kapatılmamış tırnak kontrolü
-        const sQ = (trimmed.match(/'/g) || []).length;
-        const dQ = (trimmed.match(/"/g) || []).length;
-        if (sQ % 2 !== 0 || dQ % 2 !== 0) {
-            const errMsg = `SyntaxError: Kapatılmamış tırnak işareti (EOL while scanning string literal - Satır ${idx + 1})`;
-            outputConsole.innerHTML += `<div class="term-line term-err" style="color:#f43f5e; font-weight:bold; margin-top:6px;"><i class="fa-solid fa-circle-xmark"></i> ${escapeHtml(errMsg)}</div>`;
-            window.lastRunCodeState = { lang: 'python', hasError: true, error: errMsg, output: '' };
-            return;
-        }
-
-        // Parantez dengesi kontrolü
-        const openP = (trimmed.match(/\(/g) || []).length;
-        const closeP = (trimmed.match(/\)/g) || []).length;
-        if (openP !== closeP) {
-            const errMsg = `SyntaxError: Kapatılmamış parantez '(' (Satır ${idx + 1})`;
-            outputConsole.innerHTML += `<div class="term-line term-err" style="color:#f43f5e; font-weight:bold; margin-top:6px;"><i class="fa-solid fa-circle-xmark"></i> ${escapeHtml(errMsg)}</div>`;
-            window.lastRunCodeState = { lang: 'python', hasError: true, error: errMsg, output: '' };
-            return;
-        }
+        if (prevContainerDepth > 0 || parseState.tripleQuote) continue;
 
         // Tanınabilir geçerli Python satır kuralları
         const isKnown = (
             /^print\s*\(/.test(trimmed) ||
-            /^[a-zA-Z_]\w*\s*(\+=|-=|\*=|\/=|%=)?\s*=/.test(trimmed) ||
-            /^(if|elif|else|for|while|def|class|try|except|finally|with)\b.*:$/.test(trimmed) ||
-            /^(return|break|continue|pass)\b/.test(trimmed) ||
-            /^import\s+/.test(trimmed) ||
-            /^from\s+\w+\s+import\s+/.test(trimmed) ||
-            /^[a-zA-Z_]\w*\.[a-zA-Z_]\w*\(.*\)$/.test(trimmed) ||
-            /^[a-zA-Z_]\w*\(.*\)$/.test(trimmed)
+            /^[a-zA-Z_][\w.\[\]'"]*(?:\s*,\s*[a-zA-Z_][\w.\[\]'"]*)*\s*(?:\+=|-=|\*=|\/=|\/\/=|%=|\*\*=|=)(?!=)/.test(trimmed) ||
+            /^(if|elif|else|for|while|def|class|try|except|finally|with)\b.*:/.test(trimmed) ||
+            /^(return|break|continue|pass|raise|del|yield|assert|global|nonlocal)\b/.test(trimmed) ||
+            /^(import\s+|from\s+[\w.]+\s+import\s+)/.test(trimmed) ||
+            /^@[a-zA-Z_]/.test(trimmed) ||
+            /^("""|''')/.test(trimmed) ||
+            /^[a-zA-Z_][\w.\[\]'"]*\s*\(/.test(trimmed)
         );
 
         if (!isKnown) {
-            const errMsg = `SyntaxError: Geçersiz Python sözdizimi: '${trimmed}' (Satır ${idx + 1})`;
-            outputConsole.innerHTML += `<div class="term-line term-err" style="color:#f43f5e; font-weight:bold; margin-top:6px;"><i class="fa-solid fa-circle-xmark"></i> ${escapeHtml(errMsg)}</div>`;
-            window.lastRunCodeState = { lang: 'python', hasError: true, error: errMsg, output: '' };
+            reportPyError(`SyntaxError: Geçersiz Python sözdizimi: '${trimmed}' (Satır ${idx + 1})`);
             return;
         }
+    }
+
+    if (parseState.tripleQuote) {
+        reportPyError(`SyntaxError: Kapatılmamış üçlü tırnak (${parseState.tripleQuote})`);
+        return;
+    }
+    if (parenDepth !== 0 || bracketDepth !== 0 || braceDepth !== 0) {
+        reportPyError(`SyntaxError: Kapatılmamış parantez '(' / '[' / '{' (Satır ${firstUnclosedBracketLine > 0 ? firstUnclosedBracketLine : lines.length})`);
+        return;
     }
 
     // 2. PYTHON YÜRÜTÜCÜ MOTORU
@@ -2549,41 +2665,180 @@ function runPythonSandbox(code, outputConsole) {
         'kullanici_adi': (typeof userName !== 'undefined' && userName) ? userName : 'Geliştirici',
         'ogrenilen_diller': ['Python', 'HTML', 'C#', 'SQL', 'C++'],
         'diller': ['Python', 'HTML', 'C#', 'SQL', 'C++'],
+        'ogrenci': { ad: 'Deniz', puan: 95 },
         'puan': 85,
         'yas': 20,
-        'sayi': 10
+        'ehliyet': true,
+        'sayi': 10,
+        'True': true,
+        'False': false,
+        'None': null
     };
 
+    function splitArgsTopLevel(str) {
+        const parts = [];
+        let cur = '';
+        let quote = null;
+        let depth = 0;
+        for (let k = 0; k < str.length; k++) {
+            const c = str[k];
+            if (quote) {
+                cur += c;
+                if (c === '\\' && k + 1 < str.length) {
+                    cur += str[++k];
+                } else if (c === quote) {
+                    quote = null;
+                }
+                continue;
+            }
+            if (c === '"' || c === "'") quote = c;
+            else if (c === '(' || c === '[' || c === '{') depth++;
+            else if (c === ')' || c === ']' || c === '}') depth--;
+            if (c === ',' && depth === 0) {
+                parts.push(cur.trim());
+                cur = '';
+            } else {
+                cur += c;
+            }
+        }
+        if (cur.trim()) parts.push(cur.trim());
+        return parts;
+    }
+
     function evalExpr(expr, scope) {
-        expr = expr.trim();
+        expr = (expr || '').trim();
         const sc = scope || vars;
+        if (!expr) return '';
+        if (expr === 'True') return true;
+        if (expr === 'False') return false;
+        if (expr === 'None') return null;
         if (sc[expr] !== undefined) return sc[expr];
+        if ((expr.startsWith('f"') && expr.endsWith('"')) || (expr.startsWith("f'") && expr.endsWith("'"))) {
+            return formatFString(expr, sc);
+        }
         if ((expr.startsWith('"') && expr.endsWith('"')) || (expr.startsWith("'") && expr.endsWith("'"))) {
             return expr.slice(1, -1);
         }
         if (!isNaN(Number(expr))) return Number(expr);
-        if (expr === 'len(ogrenilen_diller)') return 5;
-        if (expr.startsWith('len(') && expr.endsWith(')')) {
-            const inner = expr.slice(4, -1).trim();
-            const val = evalExpr(inner, sc);
-            return (Array.isArray(val) || typeof val === 'string') ? val.length : 0;
+
+        // Liste / Demet / Küme / Sözlük sabitleri
+        if (expr.startsWith('[') && expr.endsWith(']')) {
+            const inner = expr.slice(1, -1).trim();
+            return inner ? splitArgsTopLevel(inner).map(el => evalExpr(el, sc)) : [];
+        }
+        if (expr.startsWith('(') && expr.endsWith(')') && expr.includes(',')) {
+            const inner = expr.slice(1, -1).trim();
+            return inner ? splitArgsTopLevel(inner).map(el => evalExpr(el, sc)) : [];
+        }
+        if (expr.startsWith('{') && expr.endsWith('}')) {
+            const inner = expr.slice(1, -1).trim();
+            if (!inner) return {};
+            const items = splitArgsTopLevel(inner);
+            if (items.some(it => it.includes(':'))) {
+                const dict = {};
+                items.forEach(it => {
+                    const cIdx = it.indexOf(':');
+                    if (cIdx !== -1) {
+                        const k = String(evalExpr(it.slice(0, cIdx), sc));
+                        dict[k] = evalExpr(it.slice(cIdx + 1), sc);
+                    }
+                });
+                return dict;
+            }
+            const setVals = items.map(el => evalExpr(el, sc));
+            return Array.from(new Set(setVals));
         }
 
-        // Aritmetik işlemler (a + b, a - b, a * b, a % b, a / b)
-        const opMatch = expr.match(/^([a-zA-Z_]\w*|\d+)\s*([\+\-\*\/%])\s*([a-zA-Z_]\w*|\d+)$/);
+        // İndeks / Anahtar erişimi: obj[idx]
+        const idxMatch = expr.match(/^([a-zA-Z_]\w*)\[(.+)\]$/);
+        if (idxMatch && sc[idxMatch[1]] !== undefined) {
+            const obj = sc[idxMatch[1]];
+            const key = evalExpr(idxMatch[2], sc);
+            if (obj && obj[key] !== undefined) return obj[key];
+        }
+
+        // Yerleşik fonksiyonlar
+        if (expr.startsWith('input(') && expr.endsWith(')')) return 'Deniz';
+        if (expr.startsWith('int(') && expr.endsWith(')')) {
+            const n = parseInt(evalExpr(expr.slice(4, -1), sc), 10);
+            return isNaN(n) ? 0 : n;
+        }
+        if (expr.startsWith('float(') && expr.endsWith(')')) {
+            const n = parseFloat(evalExpr(expr.slice(6, -1), sc));
+            return isNaN(n) ? 0 : n;
+        }
+        if (expr.startsWith('str(') && expr.endsWith(')')) {
+            return String(evalExpr(expr.slice(4, -1), sc));
+        }
+        if (expr.startsWith('len(') && expr.endsWith(')')) {
+            const val = evalExpr(expr.slice(4, -1), sc);
+            if (Array.isArray(val) || typeof val === 'string') return val.length;
+            if (val && typeof val === 'object') return Object.keys(val).length;
+            return 0;
+        }
+        if (expr.startsWith('sum(') && expr.endsWith(')')) {
+            const val = evalExpr(expr.slice(4, -1), sc);
+            return Array.isArray(val) ? val.reduce((acc, x) => acc + Number(x || 0), 0) : 0;
+        }
+        if (expr.startsWith('math.sqrt(') && expr.endsWith(')')) {
+            const n = Number(evalExpr(expr.slice(10, -1), sc));
+            return isNaN(n) ? 0 : Math.sqrt(n);
+        }
+        if (expr.startsWith('list(filter(') || expr.startsWith('list(map(')) {
+            return '[Filtrelenmiş Liste]';
+        }
+
+        // İkili Aritmetik & Karşılaştırma
+        const opMatch = expr.match(/^([a-zA-Z_]\w*(?:\([^)]*\))?|\d+(?:\.\d+)?)\s*(\*\*|\/\/|[\+\-\*\/%])\s*([a-zA-Z_]\w*(?:\([^)]*\))?|\d+(?:\.\d+)?)$/);
         if (opMatch) {
-            const v1 = Number(evalExpr(opMatch[1], sc));
+            const raw1 = evalExpr(opMatch[1], sc);
+            const raw2 = evalExpr(opMatch[3], sc);
             const op = opMatch[2];
-            const v2 = Number(evalExpr(opMatch[3], sc));
+            if (op === '+' && (typeof raw1 === 'string' || typeof raw2 === 'string')) {
+                return String(raw1) + String(raw2);
+            }
+            const v1 = Number(raw1);
+            const v2 = Number(raw2);
             if (!isNaN(v1) && !isNaN(v2)) {
                 if (op === '+') return v1 + v2;
                 if (op === '-') return v1 - v2;
                 if (op === '*') return v1 * v2;
                 if (op === '/') return v2 !== 0 ? v1 / v2 : 0;
+                if (op === '//') return v2 !== 0 ? Math.floor(v1 / v2) : 0;
                 if (op === '%') return v2 !== 0 ? v1 % v2 : 0;
+                if (op === '**') return Math.pow(v1, v2);
             }
         }
         return expr;
+    }
+
+    function evalCondition(cond, scope) {
+        const sc = scope || vars;
+        cond = (cond || '').trim();
+        if (!cond) return false;
+        if (/\s+and\s+/.test(cond)) {
+            return cond.split(/\s+and\s+/).every(part => evalCondition(part, sc));
+        }
+        if (/\s+or\s+/.test(cond)) {
+            return cond.split(/\s+or\s+/).some(part => evalCondition(part, sc));
+        }
+        if (cond.startsWith('not ')) {
+            return !evalCondition(cond.slice(4), sc);
+        }
+        const cmp = cond.match(/^(.+?)\s*(==|!=|<=|>=|<|>)\s*(.+)$/);
+        if (cmp) {
+            const left = evalExpr(cmp[1], sc);
+            const right = evalExpr(cmp[3], sc);
+            switch (cmp[2]) {
+                case '==': return left == right;
+                case '!=': return left != right;
+                case '<': return Number(left) < Number(right);
+                case '<=': return Number(left) <= Number(right);
+                case '>': return Number(left) > Number(right);
+                case '>=': return Number(left) >= Number(right);
+            }
+        }
+        return Boolean(evalExpr(cond, sc));
     }
 
     function formatFString(raw, scope) {
@@ -2598,38 +2853,144 @@ function runPythonSandbox(code, outputConsole) {
         });
     }
 
+    function formatValueForPrint(val) {
+        if (Array.isArray(val)) return '[' + val.map(v => typeof v === 'string' ? `'${v}'` : v).join(', ') + ']';
+        if (val === true) return 'True';
+        if (val === false) return 'False';
+        if (val === null) return 'None';
+        if (typeof val === 'object') return JSON.stringify(val);
+        return String(val);
+    }
+
     function evalPrintArgs(rawArg, scope) {
         rawArg = rawArg.trim();
-        if (rawArg.startsWith('f"') || rawArg.startsWith("f'")) {
+        if ((rawArg.startsWith('f"') && rawArg.endsWith('"')) || (rawArg.startsWith("f'") && rawArg.endsWith("'"))) {
             return formatFString(rawArg, scope);
         }
+        const parts = splitArgsTopLevel(rawArg);
+        return parts.map(p => formatValueForPrint(evalExpr(p, scope))).join(' ');
+    }
 
-        // Virgülle ayrılmış çoklu parametreler: print("Ad:", isim, "Yaş:", yas)
-        const parts = [];
-        let cur = '';
-        let inQuote = false;
-        for (let c of rawArg) {
-            if ((c === '"' || c === "'") && (!inQuote || inQuote === c)) {
-                inQuote = inQuote ? false : c;
-            }
-            if (c === ',' && !inQuote) {
-                parts.push(cur.trim());
-                cur = '';
-            } else {
-                cur += c;
-            }
+    function execSimpleStatement(stmt, scope) {
+        const sc = scope || vars;
+        stmt = (stmt || '').trim();
+        if (!stmt) return null;
+        if (stmt === 'break') return 'break';
+        if (stmt === 'continue') return 'continue';
+        if (stmt === 'pass') return null;
+
+        const printMatch = stmt.match(/^print\s*\(([\s\S]*)\)$/);
+        if (printMatch) {
+            outLines.push(evalPrintArgs(printMatch[1], sc));
+            return null;
         }
-        if (cur.trim()) parts.push(cur.trim());
 
-        return parts.map(p => evalExpr(p, scope)).join(' ');
+        const compMatch = stmt.match(/^([a-zA-Z_]\w*)\s*(\+=|-=|\*=|\/=|%=)\s*(.+)$/);
+        if (compMatch) {
+            const varName = compMatch[1];
+            const op = compMatch[2];
+            const rhs = Number(evalExpr(compMatch[3], sc));
+            const cur = Number(sc[varName] || 0);
+            if (!isNaN(rhs)) {
+                if (op === '+=') sc[varName] = cur + rhs;
+                else if (op === '-=') sc[varName] = cur - rhs;
+                else if (op === '*=') sc[varName] = cur * rhs;
+                else if (op === '/=') sc[varName] = rhs !== 0 ? cur / rhs : cur;
+                else if (op === '%=') sc[varName] = rhs !== 0 ? cur % rhs : cur;
+            }
+            return null;
+        }
+
+        const assignMatch = stmt.match(/^([a-zA-Z_]\w*)\s*=\s*(.+)$/);
+        if (assignMatch && !/^(if|elif|else|for|while|def|class)\b/.test(stmt)) {
+            sc[assignMatch[1]] = evalExpr(assignMatch[2], sc);
+            return null;
+        }
+
+        const appendMatch = stmt.match(/^([a-zA-Z_]\w*)\.append\((.*)\)$/);
+        if (appendMatch) {
+            const listName = appendMatch[1];
+            const itemVal = evalExpr(appendMatch[2], sc);
+            if (sc[listName] && Array.isArray(sc[listName])) {
+                sc[listName].push(itemVal);
+            }
+            return null;
+        }
+        return null;
+    }
+
+    function getIndent(rawLine) {
+        const m = rawLine.match(/^(\s*)/);
+        return m ? m[1].replace(/\t/g, '    ').length : 0;
+    }
+
+    function collectBlock(startIdx, parentIndent) {
+        const block = [];
+        let k = startIdx;
+        while (k < lines.length) {
+            const ct = cleanCodeLines[k];
+            if (!ct) { k++; continue; }
+            if (getIndent(lines[k]) <= parentIndent) break;
+            block.push({ raw: lines[k], clean: ct, indent: getIndent(lines[k]) });
+            k++;
+        }
+        return { block, nextIdx: k };
+    }
+
+    function execBlockList(blockItems, scope) {
+        let idx = 0;
+        while (idx < blockItems.length) {
+            const item = blockItems[idx];
+            const st = item.clean;
+            if (!st) { idx++; continue; }
+
+            // İç içe tek satır ya da çok satırlı if
+            const inlineIf = st.match(/^if\s+(.+?)\s*:\s*(.+)$/);
+            if (inlineIf) {
+                if (evalCondition(inlineIf[1], scope)) {
+                    const sig = execSimpleStatement(inlineIf[2], scope);
+                    if (sig) return sig;
+                }
+                idx++;
+                continue;
+            }
+
+            const sig = execSimpleStatement(st, scope);
+            if (sig) return sig;
+            idx++;
+        }
+        return null;
     }
 
     let i = 0;
     while (i < lines.length) {
-        const line = lines[i];
-        const trimmed = line.trim();
-        if (!trimmed || trimmed.startsWith('#')) {
-            i++;
+        const trimmed = cleanCodeLines[i];
+        if (!trimmed) { i++; continue; }
+        const curIndent = getIndent(lines[i]);
+
+        // def / class bloklarını tanım aşamasında gövdesini çalıştırmadan atla
+        if (/^(def|class)\b/.test(trimmed)) {
+            if (trimmed.endsWith(':')) {
+                const { nextIdx } = collectBlock(i + 1, curIndent);
+                i = nextIdx;
+            } else {
+                i++;
+            }
+            continue;
+        }
+
+        // try / except / finally / with
+        if (/^(try|with)\b.*:$/.test(trimmed)) {
+            const { block, nextIdx } = collectBlock(i + 1, curIndent);
+            if (/^try\b/.test(trimmed)) {
+                execBlockList(block, vars);
+            }
+            i = nextIdx;
+            continue;
+        }
+        if (/^(except|finally)\b/.test(trimmed)) {
+            const { nextIdx } = collectBlock(i + 1, curIndent);
+            i = nextIdx;
             continue;
         }
 
@@ -2641,83 +3002,89 @@ function runPythonSandbox(code, outputConsole) {
             let items = [];
 
             if (iterExpr.startsWith('[') && iterExpr.endsWith(']')) {
-                try {
-                    items = JSON.parse(iterExpr.replace(/'/g, '"'));
-                } catch {
-                    items = iterExpr.slice(1, -1).split(',').map(s => s.trim().replace(/^['"]|['"]$/g, ''));
-                }
+                items = evalExpr(iterExpr, vars);
             } else if (iterExpr.startsWith('range(') && iterExpr.endsWith(')')) {
-                const args = iterExpr.slice(6, -1).split(',').map(s => parseInt(s.trim()));
+                const args = iterExpr.slice(6, -1).split(',').map(s => Number(evalExpr(s.trim(), vars)));
                 const start = args.length > 1 ? args[0] : 0;
                 const stop = args.length > 1 ? args[1] : args[0];
                 const step = args.length > 2 ? args[2] : 1;
-                for (let k = start; k < stop; k += step) items.push(k);
-            } else if (vars[iterExpr]) {
-                items = Array.isArray(vars[iterExpr]) ? vars[iterExpr] : [vars[iterExpr]];
+                if (step > 0) for (let k = start; k < stop && items.length < 500; k += step) items.push(k);
+                else if (step < 0) for (let k = start; k > stop && items.length < 500; k += step) items.push(k);
+            } else {
+                const evaluated = evalExpr(iterExpr, vars);
+                items = Array.isArray(evaluated) ? evaluated : (typeof evaluated === 'string' ? evaluated.split('') : []);
             }
 
-            i++;
-            const bodyLines = [];
-            while (i < lines.length && (lines[i].startsWith('    ') || lines[i].startsWith('\t') || !lines[i].trim())) {
-                if (lines[i].trim()) bodyLines.push(lines[i].trim());
-                i++;
+            const { block, nextIdx } = collectBlock(i + 1, curIndent);
+            for (const itemVal of items) {
+                vars[loopVar] = itemVal;
+                const sig = execBlockList(block, vars);
+                if (sig === 'break') break;
             }
+            i = nextIdx;
+            continue;
+        }
 
-            items.forEach(item => {
-                const loopScope = { ...vars, [loopVar]: item };
-                bodyLines.forEach(bLine => {
-                    const pMatch = bLine.match(/^print\s*\((.*)\)$/);
-                    if (pMatch) {
-                        outLines.push(evalPrintArgs(pMatch[1], loopScope));
+        // while Döngüsü (500 iterasyon korumalı)
+        const whileMatch = trimmed.match(/^while\s+(.+):$/);
+        if (whileMatch) {
+            const { block, nextIdx } = collectBlock(i + 1, curIndent);
+            let guard = 0;
+            while (evalCondition(whileMatch[1], vars) && guard < 500) {
+                guard++;
+                const sig = execBlockList(block, vars);
+                if (sig === 'break') break;
+            }
+            i = nextIdx;
+            continue;
+        }
+
+        // if / elif / else zinciri
+        const ifMatch = trimmed.match(/^if\s+(.+):$/);
+        if (ifMatch) {
+            let matched = evalCondition(ifMatch[1], vars);
+            const firstBlock = collectBlock(i + 1, curIndent);
+            if (matched) execBlockList(firstBlock.block, vars);
+            let k = firstBlock.nextIdx;
+            while (k < lines.length) {
+                const nextTrim = cleanCodeLines[k];
+                if (!nextTrim) { k++; continue; }
+                const elifM = nextTrim.match(/^elif\s+(.+):$/);
+                const elseM = nextTrim.match(/^else\s*:$/);
+                if (elifM && getIndent(lines[k]) === curIndent) {
+                    const b = collectBlock(k + 1, curIndent);
+                    if (!matched && evalCondition(elifM[1], vars)) {
+                        matched = true;
+                        execBlockList(b.block, vars);
                     }
-                });
-            });
-            continue;
-        }
-
-        // Değişken Ataması
-        const assignMatch = trimmed.match(/^([a-zA-Z_]\w*)\s*=\s*(.*)$/);
-        if (assignMatch && !trimmed.startsWith('if') && !trimmed.startsWith('def') && !trimmed.startsWith('class')) {
-            const varName = assignMatch[1];
-            let val = assignMatch[2].trim();
-            if ((val.startsWith("'") && val.endsWith("'")) || (val.startsWith('"') && val.endsWith('"'))) {
-                val = val.slice(1, -1);
-            } else if (val.startsWith('[') && val.endsWith(']')) {
-                try {
-                    val = JSON.parse(val.replace(/'/g, '"'));
-                } catch {
-                    val = val.slice(1, -1).split(',').map(s => s.trim().replace(/^['"]|['"]$/g, ''));
+                    k = b.nextIdx;
+                } else if (elseM && getIndent(lines[k]) === curIndent) {
+                    const b = collectBlock(k + 1, curIndent);
+                    if (!matched) {
+                        matched = true;
+                        execBlockList(b.block, vars);
+                    }
+                    k = b.nextIdx;
+                    break;
+                } else {
+                    break;
                 }
-            } else if (!isNaN(Number(val))) {
-                val = Number(val);
-            } else if (vars[val] !== undefined) {
-                val = vars[val];
             }
-            vars[varName] = val;
-            i++;
+            i = k;
             continue;
         }
 
-        // Standart Print
-        const printMatch = trimmed.match(/^print\s*\((.*)\)\s*$/);
-        if (printMatch) {
-            outLines.push(evalPrintArgs(printMatch[1], vars));
-            i++;
-            continue;
-        }
-
-        // append() çağrısı: diller.append('SQL')
-        const appendMatch = trimmed.match(/^([a-zA-Z_]\w*)\.append\((.*)\)$/);
-        if (appendMatch) {
-            const listName = appendMatch[1];
-            const itemVal = evalExpr(appendMatch[2], vars);
-            if (vars[listName] && Array.isArray(vars[listName])) {
-                vars[listName].push(itemVal);
+        // Tek satırlık if
+        const inlineIf = trimmed.match(/^if\s+(.+?)\s*:\s*(.+)$/);
+        if (inlineIf) {
+            if (evalCondition(inlineIf[1], vars)) {
+                execSimpleStatement(inlineIf[2], vars);
             }
             i++;
             continue;
         }
 
+        execSimpleStatement(trimmed, vars);
         i++;
     }
 
@@ -2821,10 +3188,12 @@ function runCSharpSandbox(code, outputConsole) {
 
     if (!printed) {
         const cleanCode = stripCodeComments(code, 'csharp').trim();
-        const hasValidStructure = /Console\.WriteLine|class\s+\w+|static\s+void\s+Main/i.test(cleanCode);
+        const hasValidStructure = /\b(using|namespace|class|struct|interface|enum|public|private|protected|internal|static|const|readonly|virtual|override|abstract|void|int|double|float|decimal|string|bool|char|var|if|else|switch|for|foreach|while|do|try|catch|finally|return|new|Console\.WriteLine|Console\.Write|List<|Dictionary<|DateTime|Math\.)\b/i.test(cleanCode) && /[;{}]/.test(cleanCode);
         if (!hasValidStructure && cleanCode) {
             const firstToken = cleanCode.split(/\s+/)[0] || 'code';
-            const errMsg = `CS0103: The name '${firstToken}' does not exist in the current context`;
+            const errMsg = !/[;{}]/.test(cleanCode)
+                ? `CS1002: ; expected`
+                : `CS0103: The name '${firstToken}' does not exist in the current context`;
             outputConsole.innerHTML += `<div class="term-line term-err" style="color:#f43f5e; font-weight:bold; margin-top:6px;"><i class="fa-solid fa-circle-xmark"></i> ${escapeHtml(errMsg)}</div>`;
             window.lastRunCodeState = { lang: 'csharp', hasError: true, error: errMsg, output: '' };
             return;
@@ -2858,7 +3227,13 @@ function runSQLSandbox(code, outputConsole) {
     if (upper.includes("INSERT INTO")) {
         outputConsole.innerHTML += `<div class="term-line term-success" style="color:#38bdf8; margin-bottom:6px;">INSERT 0 4 &bull; OK (4 kayıt başarıyla eklendi)</div>`;
     }
-    const hasValidSql = /\b(SELECT|INSERT|CREATE|UPDATE|DELETE|DROP|ALTER|WITH)\b/i.test(upper);
+    if (upper.includes("TRUNCATE")) {
+        outputConsole.innerHTML += `<div class="term-line term-success" style="color:#38bdf8; margin-bottom:6px;">TRUNCATE TABLE &bull; OK (Tablo verileri sıfırlandı)</div>`;
+    }
+    if (/\b(BEGIN|COMMIT|ROLLBACK)\b/.test(upper)) {
+        outputConsole.innerHTML += `<div class="term-line term-success" style="color:#38bdf8; margin-bottom:6px;">TRANSACTION &bull; OK (İşlem bloğu yürütüldü)</div>`;
+    }
+    const hasValidSql = /\b(SELECT|INSERT|CREATE|UPDATE|DELETE|DROP|ALTER|WITH|TRUNCATE|BEGIN|COMMIT|ROLLBACK|EXPLAIN|GRANT|REVOKE|PRIMARY\s+KEY|FOREIGN\s+KEY|REFERENCES|NOT\s+NULL)\b/i.test(upper);
     if (!hasValidSql) {
         const cleanCode = stripCodeComments(code, 'sql').trim();
         const firstToken = cleanCode.split(/\s+/)[0] || 'token';
@@ -2923,10 +3298,12 @@ function runCPPSandbox(code, outputConsole) {
 
     if (!printed) {
         const cleanCode = stripCodeComments(code, 'cpp').trim();
-        const hasValidStructure = /std::cout|#include|main\s*\(/i.test(cleanCode);
+        const hasValidStructure = /(#include\b|\busing\s+namespace\b|\bstd::|\b(int|double|float|char|bool|void|auto|const|constexpr|static|unsigned|long|short|size_t|class|struct|public|private|protected|virtual|override|template|typename|if|else|switch|for|while|do|return|new|delete|nullptr|main)\b)/i.test(cleanCode) && (/#include\b/.test(cleanCode) || /[;{}]/.test(cleanCode));
         if (!hasValidStructure && cleanCode) {
             const firstToken = cleanCode.split(/\s+/)[0] || 'token';
-            const errMsg = `error: '${firstToken}' was not declared in this scope`;
+            const errMsg = (!/#include\b/.test(cleanCode) && !/[;{}]/.test(cleanCode))
+                ? `error: expected ';' before end of input`
+                : `error: '${firstToken}' was not declared in this scope`;
             outputConsole.innerHTML += `<div class="term-line term-err" style="color:#f43f5e; font-weight:bold; margin-top:6px;"><i class="fa-solid fa-circle-xmark"></i> ${escapeHtml(errMsg)}</div>`;
             window.lastRunCodeState = { lang: 'cpp', hasError: true, error: errMsg, output: '' };
             return;
@@ -2956,7 +3333,7 @@ function stripCodeComments(code, langKey) {
     let cleaned = code
         .replace(/\/\*[\s\S]*?\*\//g, "")
         .replace(/<!--[\s\S]*?-->/g, "")
-        .replace(/\/\/.*$/gm, "");
+        .replace(/(^|[\s;{}()])\/\/.*$/gm, "$1");
     if (langKey === "sql") {
         cleaned = cleaned.replace(/--.*$/gm, "");
     }
@@ -2976,105 +3353,159 @@ function validateLessonCodeSolution(rawCode, cleanCode, lesson, langKey) {
     }
 
     const code = rawCode.trim();
-    const cleanLower = cleanCode.toLowerCase();
+    const cleanTrimmed = cleanCode.trim();
+    const cleanLower = cleanTrimmed.toLowerCase();
+    const normalizeSpaces = (str) => String(str || '')
+        .toLowerCase()
+        .replace(/\s*:\s*/g, ':')
+        .replace(/\s+/g, ' ')
+        .trim();
+    const normCode = normalizeSpaces(code);
+    const normClean = normalizeSpaces(cleanTrimmed);
+    const mustInclude = lesson.mustInclude || [];
 
-    // HTML / CSS Kontrolleri
+    // 1. HTML Kontrolleri (yorumlar temizlenmiş cleanTrimmed üzerinden denetlenir)
     if (langKey === 'html') {
-        const mustInclude = lesson.mustInclude || [];
         for (let rule of mustInclude) {
             const ruleLower = rule.toLowerCase();
             if (ruleLower === '<h1' || ruleLower === '<h1>') {
-                if (!/<h1\b[^>]*>[\s\S]*?<\/h1>/i.test(code)) {
+                if (!/<h1\b[^>]*>[\s\S]*?<\/h1>/i.test(cleanTrimmed)) {
                     return { valid: false, error: "Lütfen açılış ve kapanış etiketleriyle tam bir <h1>...</h1> başlığı ekleyin." };
                 }
             } else if (ruleLower === '<p' || ruleLower === '<p>') {
-                if (!/<p\b[^>]*>[\s\S]*?<\/p>/i.test(code)) {
+                if (!/<p\b[^>]*>[\s\S]*?<\/p>/i.test(cleanTrimmed)) {
                     return { valid: false, error: "Lütfen açılış ve kapanış etiketleriyle tam bir <p>...</p> paragrafı ekleyin." };
                 }
-            } else if (ruleLower === '<b' || ruleLower === '<b>') {
-                if (!/<(b|strong)\b[^>]*>[\s\S]*?<\/(b|strong)>/i.test(code)) {
+            } else if (ruleLower === '<b' || ruleLower === '<b>' || ruleLower === '</b>') {
+                if (!/<(b|strong)\b[^>]*>[\s\S]*?<\/(b|strong)>/i.test(cleanTrimmed)) {
                     return { valid: false, error: "Lütfen metinde kalınlaştırma yapmak için <b>...</b> veya <strong>...</strong> etiketi ekleyin." };
                 }
             } else if (ruleLower === '<ul' || ruleLower === '<ul>') {
-                if (!/<ul\b[^>]*>[\s\S]*?<\/ul>/i.test(code)) {
+                if (!/<ul\b[^>]*>[\s\S]*?<\/ul>/i.test(cleanTrimmed)) {
                     return { valid: false, error: "Lütfen <ul>...</ul> liste etiketini kullanın." };
                 }
             } else if (ruleLower === '<li' || ruleLower === '<li>') {
-                if (!/<li\b[^>]*>[\s\S]*?<\/li>/i.test(code)) {
+                if (!/<li\b[^>]*>[\s\S]*?<\/li>/i.test(cleanTrimmed)) {
                     return { valid: false, error: "Lütfen liste içine en az bir <li>...</li> öğesi ekleyin." };
                 }
             } else if (ruleLower === '<a' || ruleLower === 'href=') {
-                if (!/<a\b[^>]*href\s*=\s*['"][^'"]+['"][^>]*>[\s\S]*?<\/a>/i.test(code)) {
+                if (!/<a\b[^>]*href\s*=\s*['"][^'"]+['"][^>]*>[\s\S]*?<\/a>/i.test(cleanTrimmed)) {
                     return { valid: false, error: "Lütfen geçerli bir href özniteliğine sahip <a href='...'>...</a> bağlantısı ekleyin." };
                 }
             } else if (ruleLower === '<img' || ruleLower === 'src=') {
-                if (!/<img\b[^>]*src\s*=\s*['"][^'"]+['"][^>]*>/i.test(code)) {
+                if (!/<img\b[^>]*src\s*=\s*['"][^'"]+['"][^>]*>/i.test(cleanTrimmed)) {
                     return { valid: false, error: "Lütfen geçerli bir src yoluna sahip <img src='...'> görsel etiketi ekleyin." };
                 }
             } else if (ruleLower === '<table' || ruleLower === '<table>') {
-                if (!/<table\b[^>]*>[\s\S]*?<\/table>/i.test(code)) {
+                if (!/<table\b[^>]*>[\s\S]*?<\/table>/i.test(cleanTrimmed)) {
                     return { valid: false, error: "Lütfen <table>...</table> tablo yapısını ekleyin." };
                 }
             } else if (ruleLower === '<form' || ruleLower === '<form>') {
-                if (!/<form\b[^>]*>[\s\S]*?<\/form>/i.test(code)) {
+                if (!/<form\b[^>]*>[\s\S]*?<\/form>/i.test(cleanTrimmed)) {
                     return { valid: false, error: "Lütfen <form>...</form> form etiketini ekleyin." };
                 }
             } else if (ruleLower === '<input') {
-                if (!/<input\b[^>]*>/i.test(code)) {
+                if (!/<input\b[^>]*>/i.test(cleanTrimmed)) {
                     return { valid: false, error: "Lütfen form içine bir <input> girdi alanı ekleyin." };
                 }
             } else {
-                if (!code.toLowerCase().includes(ruleLower)) {
+                if (!normClean.includes(normalizeSpaces(rule))) {
                     return { valid: false, error: lesson.errorMsg || `Kodunuzda '${rule}' kuralı eksik!` };
                 }
             }
         }
     }
-
-    // Python Kontrolleri
-    if (langKey === 'python') {
-        const mustInclude = lesson.mustInclude || [];
+    // 2. Python Kontrolleri
+    else if (langKey === 'python') {
         for (let rule of mustInclude) {
             const rLow = rule.toLowerCase();
-            if (rLow === 'print') {
-                if (!/print\s*\([^)]+\)/.test(code)) {
+            if (rLow === '#') {
+                const hasUserComment = code.split('\n').some(l => {
+                    const t = l.trim();
+                    return l.includes('#') && !t.startsWith('# GÖREV:');
+                });
+                if (!hasUserComment) {
+                    return { valid: false, error: lesson.errorMsg || "Lütfen '#' işareti ile kendi yorum satırınızı ekleyin." };
+                }
+            } else if (rLow === 'print') {
+                if (!/print\s*\([^)]+\)/.test(cleanTrimmed)) {
                     return { valid: false, error: "Lütfen print(...) fonksiyonu ile ekrana geçerli bir çıktı yazdırın." };
                 }
             } else if (rLow.includes("f'") || rLow.includes('f"')) {
-                if (!/f["'][\s\S]*?\{[^}]+\}[\s\S]*?["']/.test(code)) {
+                if (!/f["'][\s\S]*?\{[^}]+\}[\s\S]*?["']/.test(cleanTrimmed)) {
                     return { valid: false, error: "Lütfen f-string (f'...' veya f\"...\") içinde süslü parantez {değişken} kullanarak formatlama yapın." };
                 }
             } else if (rLow === 'for') {
-                if (!/for\s+[a-zA-Z_]\w*\s+in\s+.+:/.test(code)) {
+                if (!/for\s+[a-zA-Z_]\w*(?:\s*,\s*[a-zA-Z_]\w*)*\s+in\s+.+:/.test(cleanTrimmed)) {
                     return { valid: false, error: "Lütfen geçerli bir for döngüsü (for eleman in liste:) yapısı kurun." };
                 }
             } else if (rLow === 'def') {
-                if (!/def\s+[a-zA-Z_]\w*\s*\([^)]*\)\s*:/.test(code)) {
+                if (!/def\s+[a-zA-Z_]\w*\s*\([^)]*\)\s*:/.test(cleanTrimmed)) {
                     return { valid: false, error: "Lütfen def anahtar kelimesi ile bir fonksiyon tanımlayın (def fonksiyon_adi():)." };
                 }
+            } else if (rLow === 'with open') {
+                if (!/with\s+open\s*\(/.test(cleanTrimmed)) {
+                    return { valid: false, error: lesson.errorMsg || "Lütfen 'with open(...)' yapısını kullanın." };
+                }
+            } else if (rLow === 'def ses') {
+                if (!/def\s+ses\w*\s*\(/i.test(cleanTrimmed)) {
+                    return { valid: false, error: lesson.errorMsg || "Lütfen sınıflar içinde 'def ses_cikar(self):' metodunu tanımlayın." };
+                }
             } else {
-                if (!cleanLower.includes(rLow)) {
+                if (!cleanLower.replace(/\s+/g, ' ').includes(rLow.replace(/\s+/g, ' '))) {
                     return { valid: false, error: lesson.errorMsg || `Kodunuzda '${rule}' ifadesi eksik!` };
                 }
             }
         }
     }
-
-    // CSS Kontrolleri
-    if (langKey === 'css') {
-        const mustInclude = lesson.mustInclude || [];
+    // 3. CSS Kontrolleri
+    else if (langKey === 'css') {
         for (let rule of mustInclude) {
-            if (!code.toLowerCase().includes(rule.toLowerCase())) {
-                return { valid: false, error: lesson.errorMsg || `CSS kodunuzda '${rule}' kuralı eksik!` };
+            const rLow = rule.toLowerCase();
+            if (rLow === 'rem') {
+                if (!/\d+(?:\.\d+)?\s*rem\b/i.test(cleanTrimmed)) {
+                    return { valid: false, error: lesson.errorMsg || "Lütfen 'rem' birimini kullanarak boyutlandırma yapın (ör: 2rem)." };
+                }
+            } else if (rLow === '--' || rLow === '--ana-renk') {
+                if (!/--[a-zA-Z0-9_-]+\s*:/.test(cleanTrimmed)) {
+                    return { valid: false, error: lesson.errorMsg || "Lütfen :root içinde bir CSS değişkeni (--ana-renk: ...;) tanımlayın." };
+                }
+            } else {
+                if (!normClean.includes(normalizeSpaces(rule))) {
+                    return { valid: false, error: lesson.errorMsg || `CSS kodunuzda '${rule}' kuralı eksik!` };
+                }
             }
         }
     }
-
-    // Diğer Diller (SQL, C#, C++, JS)
-    if (lesson.mustInclude && lesson.mustInclude.length > 0) {
-        for (let rule of lesson.mustInclude) {
-            if (!cleanLower.includes(rule.toLowerCase())) {
-                return { valid: false, error: lesson.errorMsg || `Kodunuzda '${rule}' ifadesi bulunamadı!` };
+    // 4. Diğer Diller (JavaScript, SQL, C#, C++)
+    else {
+        if (langKey === 'cpp' && Number(lesson.id) === 11) {
+            if (!/\b(?:int|void|double|float|bool|char|auto|std::string)\s+(?!main\b)[a-zA-Z_]\w*\s*\([^)]*\)/.test(cleanTrimmed)) {
+                return { valid: false, error: "Lütfen main() dışında kendi fonksiyonunuzu tanımlayın." };
+            }
+        }
+        for (let rule of mustInclude) {
+            const rLow = rule.toLowerCase();
+            if (rLow === '//' || rLow === '/*' || rLow === '<!--' || rLow === '--') {
+                if (!code.toLowerCase().includes(rLow)) {
+                    return { valid: false, error: lesson.errorMsg || `Kodunuzda '${rule}' yorum ifadesi bulunamadı!` };
+                }
+            } else if ((rLow === 'int arr[' || rLow === 'int[') && langKey === 'cpp') {
+                if (!/\bint\s+[a-zA-Z_]\w*\s*\[/.test(cleanTrimmed)) {
+                    return { valid: false, error: lesson.errorMsg || "Lütfen sabit boyutlu bir int dizisi (örn: int dizi[3] = {10, 20, 30};) tanımlayın." };
+                }
+            } else if (rLow === 'convert' && langKey === 'csharp') {
+                if (!/\b(?:Convert\.|[a-zA-Z_]\w*\.Parse\s*\()/i.test(cleanTrimmed)) {
+                    return { valid: false, error: lesson.errorMsg || "Lütfen Convert veya Parse kullanarak tür dönüşümü yapın." };
+                }
+            } else if (rLow === 'right join' && langKey === 'sql') {
+                if (!/\b(?:RIGHT\s+(?:OUTER\s+)?JOIN|FULL\s+(?:OUTER\s+)?JOIN)\b/i.test(cleanTrimmed)) {
+                    return { valid: false, error: lesson.errorMsg || "Lütfen RIGHT JOIN veya FULL OUTER JOIN kullanın." };
+                }
+            } else {
+                if (!normClean.includes(normalizeSpaces(rule))) {
+                    return { valid: false, error: lesson.errorMsg || `Kodunuzda '${rule}' ifadesi bulunamadı!` };
+                }
             }
         }
     }
@@ -3116,6 +3547,10 @@ function completeCurrentLesson() {
         alert("❌ Kod Alanı Boş!\n\nLütfen dersi tamamlamak için editöre kodunuzu yazın.");
         return;
     }
+    if (lesson.initialCode && rawEditorText.trim() === lesson.initialCode.trim()) {
+        alert("⚠️ Başlangıç Şablonunu Değiştirmediniz!\n\nLütfen dersin görevini yerine getiren kendi kodunuzu yazıp tekrar 'Çalıştır' butonuna basın.");
+        return;
+    }
 
     // 3. Kod Çalıştırıldı mı Kontrolü (TÜM DERSLER İÇİN ZORUNLU!)
     if (!hasRunCurrentCode) {
@@ -3146,8 +3581,8 @@ function completeCurrentLesson() {
     // İlerlemeyi güncelle
     if (lesson.isPractice) {
         unlockedLevel = lesson.nextLessonId;
-    } else if (currentLessonId === unlockedLevel) {
-        unlockedLevel++;
+    } else if (currentLessonId >= unlockedLevel) {
+        unlockedLevel = currentLessonId + 1;
     }
 
     // Gamification Ödül Kazanımı
@@ -3188,9 +3623,8 @@ function showCoddyCelebration(title, desc) {
     modal.classList.remove("hidden");
 }
 
-function goToNextLessonDirectly() {
+function goToNextLessonDirectly(fromCelebration = false) {
     const modal = document.getElementById("coddy-modal");
-    if (modal) modal.classList.add("hidden");
 
     const langKey = getLanguageKey(selectedLang || (userProfile && userProfile.selectedLanguage) || 'html');
     if (typeof setCourseDataForLang === 'function') {
@@ -3199,11 +3633,14 @@ function goToNextLessonDirectly() {
     const currentId = currentLessonId || 1;
     const nextLesson = courseData.find(l => l.id > currentId);
 
+    if (nextLesson && !fromCelebration && nextLesson.id > unlockedLevel) {
+        alert("🔒 Önce mevcut dersin mini testini ve kodlama görevini başarıyla tamamlayıp 'Dersi Tamamla' butonuna basmalısınız!");
+        return;
+    }
+
+    if (modal) modal.classList.add("hidden");
+
     if (nextLesson) {
-        if (unlockedLevel < nextLesson.id) {
-            unlockedLevel = nextLesson.id;
-            saveUserProfileToStorage();
-        }
         startLesson(nextLesson.id);
     } else {
         renderRoadmap();
@@ -3257,7 +3694,46 @@ function interactWithCoddy() {
     }
 }
 
+function recordStudentWeakness(lesson, errorDetail) {
+    if (!lesson) return;
+    try {
+        const langKey = getLanguageKey(selectedLang || (userProfile && userProfile.selectedLanguage) || 'html');
+        const storeKey = "codplus_student_weaknesses";
+        const raw = localStorage.getItem(storeKey);
+        const map = raw ? JSON.parse(raw) : {};
+        const key = `${langKey}:${lesson.id}`;
+        const prev = map[key] || { lang: langKey, lesson_id: lesson.id, title: lesson.title || `Ders ${lesson.id}`, attempts: 0 };
+        map[key] = {
+            lang: langKey,
+            lesson_id: lesson.id,
+            title: lesson.title || prev.title,
+            attempts: (prev.attempts || 0) + 1,
+            last_error: String(errorDetail || 'Görev/Quiz hatası').slice(0, 240),
+            updated_at: new Date().toISOString()
+        };
+        localStorage.setItem(storeKey, JSON.stringify(map));
+    } catch (e) {}
+}
+
+function getStudentWeaknesses(langKey = null) {
+    try {
+        const raw = localStorage.getItem("codplus_student_weaknesses");
+        if (!raw) return [];
+        const map = JSON.parse(raw);
+        let list = Object.values(map);
+        if (langKey) {
+            const norm = getLanguageKey(langKey);
+            list = list.filter(item => item.lang === norm);
+        }
+        return list.sort((a, b) => (b.attempts || 0) - (a.attempts || 0)).slice(0, 10);
+    } catch (e) {
+        return [];
+    }
+}
+
 function checkFailure(lesson) {
+    const errDetail = (window.lastRunCodeState && window.lastRunCodeState.error) ? window.lastRunCodeState.error : 'Görev veya mini test hatası';
+    recordStudentWeakness(lesson, errDetail);
     if (lesson.isMiniProject && currentLessonAttempts >= 2) {
         alert("⚠️ Görünüşe göre bu projede biraz zorlandın. Hiç sorun değil! Konuları pekiştirmen için haritada sana özel 'Alıştırma Dersleri' kilidini açtım. Lütfen haritadan o dersleri tamamla.");
         
@@ -6764,6 +7240,30 @@ function quickAiPrompt(type) {
     submitCoddyAiMessage();
 }
 
+function buildEsmaAiContext() {
+    const langKey = getLanguageKey(selectedLang || (userProfile && userProfile.selectedLanguage) || 'html');
+    const activeCourses = (typeof getActiveCourseData === 'function') ? getActiveCourseData(langKey) : (courseData || []);
+    const lesson = (activeCourses && currentLessonId) ? activeCourses.find(l => l.id === currentLessonId) : null;
+    const editorEl = document.getElementById("lesson-code-editor") || document.getElementById("code-editor");
+    const stripHtml = (s) => String(s || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+    return {
+        lang_key: langKey,
+        lesson_id: lesson ? lesson.id : (currentLessonId || null),
+        lesson_title: lesson ? lesson.title : null,
+        lesson_desc: lesson ? lesson.desc : null,
+        lesson_task: lesson ? stripHtml(lesson.task || lesson.theory || '') : null,
+        lesson_must_include: lesson && Array.isArray(lesson.mustInclude) ? lesson.mustInclude : [],
+        is_mini_project: !!(lesson && lesson.isMiniProject),
+        student_code: editorEl ? editorEl.value : '',
+        last_error: (window.lastRunCodeState && window.lastRunCodeState.hasError) ? window.lastRunCodeState.error : null,
+        attempts_on_current_lesson: typeof currentLessonAttempts !== 'undefined' ? currentLessonAttempts : 0,
+        unlocked_level: typeof unlockedLevel !== 'undefined' ? unlockedLevel : 1,
+        xp: typeof userXp !== 'undefined' ? userXp : 0,
+        gems: typeof userGems !== 'undefined' ? userGems : 0,
+        weak_topics: getStudentWeaknesses()
+    };
+}
+
 function submitCoddyAiMessage() {
     const input = document.getElementById("coddy-ai-input");
     const stream = document.getElementById("coddy-ai-chat-stream");
@@ -6794,8 +7294,8 @@ function submitCoddyAiMessage() {
         const loading = document.getElementById("ai-temp-loading");
         if (loading) loading.remove();
 
-        // 1. Önce Esma'nın eğittiği yapay zeka modeline sorulur
-        let replyHtml = await queryEsmaAiModel(query);
+        // 1. Önce Esma'nın eğittiği yapay zeka modeline canlı ders bağlamıyla sorulur
+        let replyHtml = await queryEsmaAiModel(query, buildEsmaAiContext());
 
         // 2. Esma'nın API'si henüz aktif değilse dahili COD+ AI kuralları yanıt üretir
         if (!replyHtml) {
@@ -6888,6 +7388,24 @@ function generateCodPlusAiResponse(query) {
         </ul>
         🤖 <strong>Danışman Adına Geliştiriciye Tavsiyem:</strong><br>
         <em>"Görevleri teslim etmeden önce parametreli doğrulamalarınızı yapın, fonksiyonlarınızı tek bir amaca hizmet edecek şekilde atomik tutun ve kodlarınızı mentor onayına açıklamalarla gönderin!"</em>`;
+    }
+
+    // 2.5 KİŞİSELLEŞTİRİLMİŞ ÖĞRENCİ EKSİK TESPİTİ & ZAYIF KONU ANALİZİ
+    if (q.includes("eksik") || q.includes("zayıf") || q.includes("takıldım") || q.includes("analiz")) {
+        const weaknesses = getStudentWeaknesses();
+        if (weaknesses.length > 0) {
+            const listHtml = weaknesses.slice(0, 4).map(w =>
+                `<li><strong>${escapeHtml(w.lang.toUpperCase())} — ${escapeHtml(w.title)}:</strong> ${w.attempts} kez hata/deneme <span style="opacity:0.75;">(Son hata: ${escapeHtml(w.last_error)})</span></li>`
+            ).join("");
+            return `📊 <strong>Kişisel Öğrenme & Eksik Tespit Raporun:</strong><br>
+            Son denemelerinde en çok zorlandığın başlıklar:<br>
+            <ul style="margin: 8px 0 8px 18px; padding:0; font-size:12px; line-height:1.6;">
+                ${listHtml}
+            </ul>
+            💡 <em>İpucu: Önce en çok tekrar eden dersin teori örneğini tekrar inceleyip adım adım ilerlemeni öneririm. Hangi dersin hata mesajını birlikte yorumlayalım?</em>`;
+        }
+        return `📊 <strong>Kişisel Öğrenme Analizin:</strong><br>
+        Şu ana kadar kayıtlı bir tekrar hatan bulunmuyor! Derslerde hata yaptığında veya takıldığında eksiklerini burada takip edip sana özel Sokratik ipuçları sunacağım.`;
     }
 
     // 3. PROJE VE EKİP ROLLERİ

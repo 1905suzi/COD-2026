@@ -535,7 +535,7 @@ const courseDataByLang = {
         "<b",
         "</b>"
       ],
-      "errorMsg": "Lütfen kodunuzda istenen anahtar ifadelerin (<b, </b>) yer aldığından emin olun.",
+      "errorMsg": "Lütfen kodunuzda <b>...</b> veya <strong>...</strong> kalınlaştırma etiketinin yer aldığından emin olun.",
       "isMiniProject": false
     },
     {
@@ -881,9 +881,9 @@ const courseDataByLang = {
       },
       "initialCode": "<style>\n  /* GÖREV: CSS Grid Mimarisi - İki boyutlu ızgara sistemi. */\n  \n</style>\n<div class='grid'><div>1</div><div>2</div></div>",
       "mustInclude": [
-        "grid"
+        "display: grid"
       ],
-      "errorMsg": "Lütfen kodunuzda istenen anahtar ifadelerin (grid) yer aldığından emin olun.",
+      "errorMsg": "Lütfen CSS kodunuzda display: grid kuralını kullanın.",
       "isMiniProject": false
     },
     {
@@ -1209,7 +1209,7 @@ const courseDataByLang = {
       "title": "30. MİNİ PROJE: Etkileşimli To-Do Listesi",
       "desc": "Tüm Front-End yeteneklerini sergile.",
       "theory": "Tebrikler! HTML ile yapıyı kurdun, CSS ile şekillendirdin. Şimdi JS ile butona basıldığında listeye yeni eleman ekleyen bir uygulama geliştir.",
-      "theoryCode": "// İpucu: addEventListener('click', function() { ... }) ve document.createElement('li') kullanın.",
+      "theoryCode": "// İpucu: document.getElementById('ekle-btn').addEventListener('click', function() { const li = document.createElement('li'); });",
       "quiz": {
         "question": "JavaScript'te sayfaya yeni bir HTML elemanı düğümü oluşturmak için hangi metot kullanılır?",
         "options": [
@@ -1509,7 +1509,7 @@ const courseDataByLang = {
       "title": "12. PRIMARY KEY (Birincil Anahtar)",
       "desc": "Satırların benzersiz kimliği.",
       "theory": "PRIMARY KEY satırın kimliğidir, benzersiz ve boş olamaz.",
-      "theoryCode": "id INT PRIMARY KEY",
+      "theoryCode": "CREATE TABLE kullanicilar (\n  id INT PRIMARY KEY,\n  ad VARCHAR(50)\n);",
       "quiz": {
         "question": "Tablodaki her satırı benzersiz yapan anahtar nedir?",
         "options": [
@@ -1533,7 +1533,7 @@ const courseDataByLang = {
       "title": "13. NOT NULL & DEFAULT",
       "desc": "Zorunlu ve varsayılan alanlar.",
       "theory": "NOT NULL boş bırakılmayı engeller, DEFAULT varsayılan değer atar.",
-      "theoryCode": "email VARCHAR(100) NOT NULL",
+      "theoryCode": "CREATE TABLE uyeler (\n  id INT PRIMARY KEY,\n  email VARCHAR(100) NOT NULL\n);",
       "quiz": {
         "question": "Boş bırakılamaz kısıtı nedir?",
         "options": [
@@ -1679,7 +1679,7 @@ const courseDataByLang = {
       "title": "19. FOREIGN KEY İlişkileri",
       "desc": "Tablolar arası bağ kurma.",
       "theory": "FOREIGN KEY başka bir tablodaki PRIMARY KEY'i referans alır.",
-      "theoryCode": "ogrenci_id INT REFERENCES ogrenciler(id)",
+      "theoryCode": "CREATE TABLE notlar (\n  id INT PRIMARY KEY,\n  ogrenci_id INT REFERENCES ogrenciler(id)\n);",
       "quiz": {
         "question": "İki tablo arasındaki ilişkiyi temsil eden anahtar nedir?",
         "options": [
@@ -1780,7 +1780,7 @@ const courseDataByLang = {
       "title": "23. RIGHT & FULL JOIN",
       "desc": "Tüm yönlü tablo birleştirme.",
       "theory": "RIGHT JOIN sağ tabloyu korur. FULL JOIN ise iki tablodaki her şeyi birleştirir.",
-      "theoryCode": "SELECT * FROM bolumler FULL OUTER JOIN ogrenciler ON bolumler.id = ogrenciler.bolum_id;",
+      "theoryCode": "SELECT * FROM bolumler RIGHT JOIN ogrenciler ON bolumler.id = ogrenciler.bolum_id;",
       "quiz": {
         "question": "İki tablodaki tüm verileri getiren birleştirme nedir?",
         "options": [
@@ -2005,7 +2005,9 @@ const courseDataByLang = {
       "title": "2. Değişkenler & Veri Tipleri",
       "desc": "int, float, str ve bool tipleri.",
       "theory": "Python dinamik tiplidir. int tam sayı, float ondalıklı sayı, str metin tutar.",
-      "theoryCode": "yas = 20\nisim = 'Deniz'\naktif = True",
+      "theoryCode": "yas = 20\nisim = 'Deniz'\naktif = True\nprint(isim, yas, aktif)",
+      "task": "<code>yas</code>, <code>isim</code> ve <code>aktif</code> değişkenlerini tanımlayıp <code>print()</code> fonksiyonu ile konsola yazdırın.",
+      "expectedOutput": "Deniz 20 True",
       "quiz": {
         "question": "Python'da metin (yazı) veri tipi hangisidir?",
         "options": [
@@ -2046,7 +2048,7 @@ const courseDataByLang = {
         "f'",
         "kullanici"
       ],
-      "errorMsg": "Lütfen kodunuzda f-string (f'...') sözdizimini ve {kullanici} değişkenini kullandığınızdan emin olun.",
+      "errorMsg": "Lütfen kodunuzda f-string (f'...' veya f\"...\") sözdizimini ve {kullanici} değişkenini kullandığınızdan emin olun.",
       "isMiniProject": false
     },
     {
@@ -2178,6 +2180,8 @@ const courseDataByLang = {
       "desc": "Temiz ve anlaşılır kodlama.",
       "theory": "# işareti tek satırlık yorumdur. Python PEP8 temiz kod kurallarına dayanır.",
       "theoryCode": "# Bu bir yorumdur\nx = 10",
+      "task": "1. <code>#</code> işareti ile kendi yorum satırınızı yazın.<br>2. Altına bir değişken (örneğin <code>x = 10</code>) tanımlayıp çalıştırın.",
+      "expectedOutput": "[Python Betiği Çalıştırıldı]",
       "quiz": {
         "question": "Python'da tek satırlık yorum başlatma karakteri nedir?",
         "options": [
@@ -2300,7 +2304,7 @@ const courseDataByLang = {
       "title": "14. Sözlükler (Dictionaries)",
       "desc": "Key-Value eşleşmeleri.",
       "theory": "ogrenci = {'ad': 'Ali', 'puan': 90} anahtar ile değere erişir.",
-      "theoryCode": "print(ogrenci['ad'])",
+      "theoryCode": "ogrenci = {'ad': 'Deniz', 'puan': 95}\nprint(ogrenci['ad'])",
       "quiz": {
         "question": "Sözlükte bir anahtarın değerine ulaşmak için hangisi yazılır?",
         "options": [
@@ -2373,7 +2377,7 @@ const courseDataByLang = {
       "title": "17. break, continue & pass",
       "desc": "Döngü akış kontrolü.",
       "theory": "break döngüyü sonlandırır, continue o adımı atlar, pass boş blok tutar.",
-      "theoryCode": "for i in range(5):\n    if i == 2: continue",
+      "theoryCode": "for i in range(5):\n    if i == 3:\n        break\n    print(i)",
       "quiz": {
         "question": "Döngüyü anında kıran ve dışarı çıkaran komut nedir?",
         "options": [
@@ -2498,7 +2502,7 @@ const courseDataByLang = {
       "title": "22. Dosya İşlemleri: with open()",
       "desc": "Dosya okuma ve yazma.",
       "theory": "with open('dosya.txt', 'r') as f: dosyayı otomatik kapatır.",
-      "theoryCode": "with open('log.txt', 'w') as f:\n    f.write('Sistem aktif')",
+      "theoryCode": "with open('log.txt', 'w') as f:\n    f.write('Sistem aktif')\nprint('Dosya yazıldı')",
       "quiz": {
         "question": "Dosyayı işlem bitince otomatik ve güvenli kapatan yapı nedir?",
         "options": [
@@ -2510,9 +2514,9 @@ const courseDataByLang = {
       },
       "initialCode": "# GÖREV: Dosya İşlemleri: with open() - Dosya okuma ve yazma.\n",
       "mustInclude": [
-        "print"
+        "with open"
       ],
-      "errorMsg": "Lütfen kodunuzda istenen anahtar ifadelerin (print) yer aldığından emin olun.",
+      "errorMsg": "Lütfen kodunuzda with open(...) yapısının yer aldığından emin olun.",
       "isMiniProject": false
     },
     {
@@ -2620,7 +2624,7 @@ const courseDataByLang = {
       "title": "27. Polimorfizm (Çok Biçimlilik)",
       "desc": "Aynı metot adıyla farklı davranışlar.",
       "theory": "Farklı sınıfların aynı isimli metodu kendine göre uygulamasıdır.",
-      "theoryCode": "kedi.ses_cikar()\nkopek.ses_cikar()",
+      "theoryCode": "class Kedi:\n    def ses_cikar(self):\n        print('Miyav')\n\nclass Kopek:\n    def ses_cikar(self):\n        print('Hav')",
       "quiz": {
         "question": "Farklı nesnelerin aynı arayüz/metot ile farklı çalışabilmesine ne denir?",
         "options": [
@@ -2746,7 +2750,7 @@ const courseDataByLang = {
       "title": "2. Değişkenler & İlkel Tipler",
       "desc": "int, double, string, bool.",
       "theory": "C# statik ve katı tipli bir dildir. Her değişkenin tipi önceden bildirilir.",
-      "theoryCode": "int yas = 22; string ad = \"Deniz\"; bool aktif = true;",
+      "theoryCode": "int yas = 22;\nstring ad = \"Deniz\";\nbool aktif = true;\nConsole.WriteLine(ad);",
       "quiz": {
         "question": "C#'ta tam sayı saklamak için kullanılan temel tip nedir?",
         "options": [
@@ -2770,7 +2774,7 @@ const courseDataByLang = {
       "title": "3. Tür Dönüşümleri (Convert & Parse)",
       "desc": "Metin ve sayı dönüşümleri.",
       "theory": "int.Parse(\"123\") veya Convert.ToInt32() ile string tam sayıya çevrilir.",
-      "theoryCode": "int sayi = int.Parse(\"50\");",
+      "theoryCode": "int sayi = Convert.ToInt32(\"50\");\nConsole.WriteLine(sayi);",
       "quiz": {
         "question": "String değeri tam sayıya çevirmek için hangi yöntem kullanılır?",
         "options": [
@@ -2795,7 +2799,7 @@ const courseDataByLang = {
       "title": "4. Aritmetik ve Atama Operatörleri",
       "desc": "+, -, *, /, %, ++, --.",
       "theory": "sayac++ değeri 1 artırır, % kalan (mod) hesaplar.",
-      "theoryCode": "int kalan = 17 % 5; // 2",
+      "theoryCode": "int sayac = 5;\nsayac++;\nConsole.WriteLine(sayac);",
       "quiz": {
         "question": "Bir değişkenin değerini 1 artıran operatör nedir?",
         "options": [
@@ -3089,7 +3093,7 @@ const courseDataByLang = {
       "title": "16. Metot Bildirimi & Geri Dönüş Tipleri",
       "desc": "Fonksiyon mimarisi.",
       "theory": "static int Topla(int a, int b) { return a + b; }",
-      "theoryCode": "static void Selamla() { Console.WriteLine(\"Selam!\"); }",
+      "theoryCode": "static int Topla(int a, int b) {\n    return a + b;\n}",
       "quiz": {
         "question": "Geriye değer döndürmeyen metotların dönüş tipi nedir?",
         "options": [
@@ -3213,7 +3217,7 @@ const courseDataByLang = {
       "title": "21. class & new ile Nesne Üretimi",
       "desc": "OOP sınıf tasarımı.",
       "theory": "class Ogrenci { public string Ad; } Ogrenci o = new Ogrenci();",
-      "theoryCode": "Araba a = new Araba(); a.Marka = \"Volvo\";",
+      "theoryCode": "class Araba { public string Marka; }\nAraba a = new Araba();\na.Marka = \"Volvo\";",
       "quiz": {
         "question": "C#'ta bir sınıftan yeni bir nesne örneği (instance) üretmek için ne kullanılır?",
         "options": [
@@ -3238,7 +3242,7 @@ const courseDataByLang = {
       "title": "22. Constructor (Yapıcı Metot)",
       "desc": "Nesne ilk değer ataması.",
       "theory": "Sınıfla aynı ada sahip ve dönüş tipi olmayan metottur. new dendiğinde çalışır.",
-      "theoryCode": "public Ogrenci(string ad) { this.Ad = ad; }",
+      "theoryCode": "class Ogrenci {\n    public string Ad;\n    public Ogrenci(string ad) { this.Ad = ad; }\n}",
       "quiz": {
         "question": "Constructor metodunun geri dönüş tipi ne olmalıdır?",
         "options": [
@@ -3250,9 +3254,10 @@ const courseDataByLang = {
       },
       "initialCode": "using System;\n\nclass Program {\n    static void Main() {\n        // GÖREV: Constructor (Yapıcı Metot) - Nesne ilk değer ataması.\n        \n    }\n}",
       "mustInclude": [
-        "class"
+        "class",
+        "public"
       ],
-      "errorMsg": "Lütfen kodunuzda istenen anahtar ifadelerin (class) yer aldığından emin olun.",
+      "errorMsg": "Lütfen sınıf içine public yapıcı metot (constructor) ekleyin.",
       "isMiniProject": false
     },
     {
@@ -3410,7 +3415,7 @@ const courseDataByLang = {
       "title": "29. Static Sınıflar & Extension Methods",
       "desc": "Yardımcı metotlar.",
       "theory": "static class Matematik { public static int Topla(int a, int b) => a+b; } new yapılamaz.",
-      "theoryCode": "public static class Helper { ... }",
+      "theoryCode": "public static class Helper {\n    public static void Yaz() { Console.WriteLine(\"Hazır\"); }\n}",
       "quiz": {
         "question": "static bir sınıfın nesne örneği (new ile) üretilebilir mi?",
         "options": [
@@ -3422,9 +3427,9 @@ const courseDataByLang = {
       },
       "initialCode": "using System;\n\nclass Program {\n    static void Main() {\n        // GÖREV: Static Sınıflar & Extension Methods - Yardımcı metotlar.\n        \n    }\n}",
       "mustInclude": [
-        "static"
+        "static class"
       ],
-      "errorMsg": "Lütfen kodunuzda istenen anahtar ifadelerin (static) yer aldığından emin olun.",
+      "errorMsg": "Lütfen static class tanımlaması yapın.",
       "isMiniProject": false
     },
     {
@@ -3523,9 +3528,9 @@ const courseDataByLang = {
       },
       "initialCode": "#include <iostream>\n\nint main() {\n    // GÖREV: std::cin ile Konsol Girişi - Klavyeden veri akışı.\n    \n    return 0;\n}",
       "mustInclude": [
-        "std::cout"
+        "std::cin"
       ],
-      "errorMsg": "Lütfen kodunuzda istenen anahtar ifadelerin (std::cout) yer aldığından emin olun.",
+      "errorMsg": "Lütfen kodunuzda istenen anahtar ifadelerin (std::cin) yer aldığından emin olun.",
       "isMiniProject": false
     },
     {
@@ -3535,7 +3540,7 @@ const courseDataByLang = {
       "title": "4. Aritmetik ve Mantıksal İşlemler",
       "desc": "+, -, *, /, %, &&, ||.",
       "theory": "Tamsayı bölmesinde 5/2 = 2'dir. Mod için % kullanılır.",
-      "theoryCode": "int kalan = 14 % 3; // 2",
+      "theoryCode": "int kalan = 14 % 3;\nstd::cout << kalan << std::endl;",
       "quiz": {
         "question": "C++'ta iki tam sayı bölündüğünde sonuç ne olur?",
         "options": [
@@ -3706,8 +3711,9 @@ const courseDataByLang = {
       "unit": 2,
       "title": "11. Fonksiyon Bildirimi & Prototip",
       "desc": "Modüler fonksiyonlar.",
-      "theory": "int Topla(int a, int b) { return a + b; }",
-      "theoryCode": "void Selamla() { std::cout << \"Selam\"; }",
+      "theory": "int topla(int a, int b) { return a + b; }",
+      "theoryCode": "int topla(int a, int b) {\n    return a + b;\n}",
+      "task": "<code>main()</code> dışında kendi fonksiyonunuzu (örneğin <code>int topla(int a, int b) { return a + b; }</code>) tanımlayın.",
       "quiz": {
         "question": "Değer döndürmeyen fonksiyonların dönüş tipi nedir?",
         "options": [
@@ -3791,9 +3797,9 @@ const courseDataByLang = {
       },
       "initialCode": "#include <iostream>\n\nint main() {\n    // GÖREV: Statik Diziler & Bellek - Sabit boyutlu diziler.\n    \n    return 0;\n}",
       "mustInclude": [
-        "int arr["
+        "int["
       ],
-      "errorMsg": "Lütfen kodunuzda istenen anahtar ifadelerin (int arr[) yer aldığından emin olun.",
+      "errorMsg": "Lütfen sabit boyutlu bir int dizisi (örn: int dizi[3] = {10, 20, 30};) tanımlayın.",
       "isMiniProject": false
     },
     {
@@ -3877,7 +3883,7 @@ const courseDataByLang = {
       "title": "18. Bellek Sızıntısı (Memory Leak) Önleme",
       "desc": "delete edilmeyen işaretçiler.",
       "theory": "delete yapılmazsa RAM şişer ve sistem yavaşlar.",
-      "theoryCode": "// Her new için mutlaka bir delete yazılmalıdır!",
+      "theoryCode": "int* p = new int(42);\ndelete p;\np = nullptr;",
       "quiz": {
         "question": "Ayrılan belleğin serbest bırakılmaması sonucu oluşan sorun nedir?",
         "options": [
@@ -4077,7 +4083,7 @@ const courseDataByLang = {
       "title": "26. Sanal Fonksiyonlar (virtual) & VTable",
       "desc": "Çalışma zamanı polimorfizmi.",
       "theory": "virtual void Ses() { ... } ata sınıfta işaretlenir, türemiş sınıfta ezilir.",
-      "theoryCode": "virtual void Calis() = 0;",
+      "theoryCode": "class Cihaz {\npublic:\n    virtual void Calis() = 0;\n};\nclass Sensor : public Cihaz {\npublic:\n    void Calis() override {}\n};",
       "quiz": {
         "question": "C++'ta dinamik (çalışma zamanı) polimorfizm sağlamak için metot hangi kelimeyle işaretlenir?",
         "options": [
@@ -4277,7 +4283,7 @@ const courseDataByLang = {
       "title": "4. CSS Seçicileri: Sınıf & ID",
       "desc": "Nokta (.) sınıfı, kare (#) tekil ID'yi hedefler.",
       "theory": ".btn tüm btn sınıflı elemanları, #ana-baslik ise o ID'li tekil elemanı hedefler.",
-      "theoryCode": ".kart { background: #1e293b; }\n#ozel { color: #f59e0b; }",
+      "theoryCode": ".vurgu { color: #22c55e; font-weight: bold; }\n#ozel { color: #f59e0b; }",
       "quiz": {
         "question": "CSS'te bir sınıfı (class) hangi işaretle seçeriz?",
         "options": [
@@ -4359,7 +4365,7 @@ const courseDataByLang = {
         ],
         "correctIndex": 1
       },
-      "initialCode": "<style>\n  /* GÖREV: CSS Birimleri (px, rem, vh, vw) - Piksel ve duyarlı (responsive) birimler. */\n  \n</style>\n<div class='kart'>Rem ile boyutlandırma</div>",
+      "initialCode": "<style>\n  /* GÖREV: CSS Birimleri (px, rem, vh, vw) - Piksel ve duyarlı (responsive) birimler. */\n  \n</style>\n<div class='kart'>Duyarlı boyutlandırma</div>",
       "mustInclude": [
         "rem"
       ],
@@ -4763,7 +4769,7 @@ const courseDataByLang = {
       "title": "24. Keyframe Animasyonları (@keyframes)",
       "desc": "Kendi döngüsel animasyonlarını kodla.",
       "theory": "@keyframes yanip-son { 0% { opacity: 0; } 100% { opacity: 1; } } ve animation: yanip-son 1s infinite;",
-      "theoryCode": "@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }",
+      "theoryCode": "@keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.5; } }\n.roket { animation: pulse 2s infinite; }",
       "quiz": {
         "question": "Özel kare kare animasyon tanımlamak için hangi CSS kuralı kullanılır?",
         "options": [
@@ -4788,7 +4794,7 @@ const courseDataByLang = {
       "title": "25. CSS Değişkenleri (Variables / :root)",
       "desc": "Tek noktadan tema renklerini yönetme.",
       "theory": ":root { --ana-renk: #38bdf8; } ve var(--ana-renk) ile global tema yönetimi yapılır.",
-      "theoryCode": ":root { --primary: #3b82f6; }\n.btn { background: var(--primary); }",
+      "theoryCode": ":root { --ana-renk: #3b82f6; }\nh1 { color: var(--ana-renk); }",
       "quiz": {
         "question": "CSS değişkenini çağırmak için hangi fonksiyon kullanılır?",
         "options": [
@@ -4800,10 +4806,10 @@ const courseDataByLang = {
       },
       "initialCode": "<style>\n  /* GÖREV: CSS Değişkenleri (Variables / :root) - Tek noktadan tema renklerini yönetme. */\n  \n</style>\n<h1>Değişkenli Renk</h1>",
       "mustInclude": [
-        "--ana-renk",
+        "--",
         "var("
       ],
-      "errorMsg": "Lütfen CSS değişkeni (--ana-renk) ve var() fonksiyonunu kullanın.",
+      "errorMsg": "Lütfen :root içinde bir CSS değişkeni (--ana-renk vb.) ve var() fonksiyonunu kullanın.",
       "isMiniProject": false
     },
     {
@@ -4861,7 +4867,7 @@ const courseDataByLang = {
       "title": "28. Taşma Yönetimi: overflow & scroll",
       "desc": "Kutudan taşan içerikleri gizleme veya kaydırma.",
       "theory": "overflow: hidden taşan kısmı keser, overflow-y: auto ise gerekirse dikey kaydırma çubuğu açar.",
-      "theoryCode": ".liste { max-height: 200px; overflow-y: auto; }",
+      "theoryCode": ".kutu { max-height: 120px; overflow: hidden; }",
       "quiz": {
         "question": "Kutunun dışına taşan içeriği gizlemek için ne kullanılır?",
         "options": [
@@ -5009,7 +5015,7 @@ const courseDataByLang = {
       "title": "4. Aritmetik & Karşılaştırma Operatörleri",
       "desc": "Matematiksel işlemler ve katı eşitlik kontrolü.",
       "theory": "Aritmetik operatörler (+, -, *, /, %) matematiksel hesaplamalar yapar. Karşılaştırma işlemlerinde hem değeri hem de veri tipini kontrol etmek için katı eşitlik operatörü (===) kullanılması en iyi uygulamadır.",
-      "theoryCode": "let toplam = 10 + 5;\nlet esitMi = (5 === \"5\"); // false (tipler farklı)",
+      "theoryCode": "let toplam = 10 + 5;\nlet kalan = 17 % 5;\nlet esitMi = (5 === \"5\"); // false (tipler farklı)",
       "quiz": {
         "question": "Hem değeri hem de veri tipini kontrol eden katı eşitlik operatörü hangisidir?",
         "options": [
@@ -5292,7 +5298,7 @@ const courseDataByLang = {
       "title": "16. Nesneler (Objects) & Özellik Erişimi",
       "desc": "Anahtar-değer çiftleriyle yapılandırılmış veriler.",
       "theory": "Nesneler süslü parantez {} içinde özellikler barındırır. Nokta notasyonu (obj.alan) veya köşeli parantez ile erişilir.",
-      "theoryCode": "const ogrenci = {\n  ad: \"Can\",\n  bolum: \"Yazılım\",\n  aktif: true\n};\nconsole.log(ogrenci.ad);",
+      "theoryCode": "const araba = {\n  marka: \"Volvo\",\n  model: \"XC90\",\n  aktif: true\n};\nconsole.log(araba.marka, araba.model);",
       "quiz": {
         "question": "Bir nesnenin özelliklerine erişmek için en yaygın sözdizimi hangisidir?",
         "options": [
