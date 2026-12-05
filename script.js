@@ -2772,7 +2772,7 @@ function setupLessonEditorAutoListeners() {
     });
 }
 
-function explainCurrentLessonCode() {
+async function explainCurrentLessonCode() {
     wakeIdeOutput('lesson', true);
     const editor = document.getElementById("lesson-code-editor") || document.getElementById("code-editor");
     const frame = document.getElementById("lesson-output-frame");
@@ -2793,19 +2793,41 @@ function explainCurrentLessonCode() {
     if (consoleBox) consoleBox.style.display = "none";
     aiLinesBox.style.display = "block";
 
-    if (title) title.innerText = "Yapay Zeka Satır Satır Analiz";
+    if (title) title.innerText = "COD+ Koç — Satır Satır Analiz";
     if (badge) {
-        badge.innerText = "AI Inspector";
+        badge.innerText = "COD+ AI Analizi";
         badge.style.background = "rgba(168,85,247,0.15)";
         badge.style.color = "#c084fc";
+        badge.style.borderColor = "rgba(168,85,247,0.35)";
     }
 
-    aiLinesBox.innerHTML = `<div style="text-align:center; padding:24px; color:#38bdf8;"><i class="fa-solid fa-spinner fa-spin fa-2x"></i><br><br>Yapay zeka ders kodunuzu inceliyor ve açıklamaları hazırlıyor...</div>`;
+    aiLinesBox.innerHTML = `<div style="text-align:center; padding:24px; color:#38bdf8;"><i class="fa-solid fa-spinner fa-spin fa-2x"></i><br><br>COD+ Koç ders kodunuzu satır satır analiz ediyor...</div>`;
 
     const langKey = getLanguageKey(selectedLang || (userProfile && userProfile.selectedLanguage) || 'html');
-    setTimeout(() => {
-        aiLinesBox.innerHTML = analyzeCodeLineByLine(code, langKey);
-    }, 250);
+    const activeLessonObj = (typeof courseData !== "undefined" && Array.isArray(courseData))
+        ? courseData.find(l => Number(l.id) === Number(typeof currentLessonId !== "undefined" ? currentLessonId : 0))
+        : null;
+
+    const aiRes = await requestAiExplainCode({
+        code,
+        language: langKey,
+        isLesson: true,
+        lessonId: (activeLessonObj && activeLessonObj.id) || (typeof currentLessonId !== "undefined" ? currentLessonId : null),
+        lessonTitle: activeLessonObj ? activeLessonObj.title : null
+    });
+
+    if (aiRes.ok) {
+        aiLinesBox.innerHTML = aiRes.html;
+        return;
+    }
+
+    if (badge) {
+        badge.innerText = "Yerel Analiz";
+        badge.style.background = "rgba(245,158,11,0.14)";
+        badge.style.color = "#fbbf24";
+        badge.style.borderColor = "rgba(245,158,11,0.35)";
+    }
+    aiLinesBox.innerHTML = analyzeCodeLineByLine(code, langKey);
 }
 
 // Dersten Haritaya Çıkış ve Kaldığı Yerde Odaklanma
@@ -8414,20 +8436,41 @@ function confirmTaskRevision() {
 // YAPAY ZEKA SATIR SATIR KOD ANALİZİ & AÇIKLAYICI MOTORU
 // ============================================================
 
+function isLineCommentOnly(trimmed) {
+    return (
+        trimmed.startsWith("//") ||
+        trimmed.startsWith("#") ||
+        trimmed.startsWith("/*") ||
+        trimmed.startsWith("*") ||
+        trimmed.startsWith("<!--") ||
+        trimmed.startsWith("-->") ||
+        trimmed.startsWith("--")
+    );
+}
+
 function analyzeCodeLineByLine(code, lang = 'javascript') {
     if (!code || !code.trim()) {
         return `<div style="color:#94a3b8; font-size:12px; padding:10px;">Açıklanacak kod bulunamadı. Lütfen önce bir kod bloğu yazın.</div>`;
     }
 
     const lines = code.split("\n");
-    let annotations = [];
-    let lineCounter = 1;
+    const annotations = [];
+    const commentNotes = [];
 
     for (let i = 0; i < lines.length; i++) {
-        const rawLine = lines[i];
-        const trimmed = rawLine.trim();
-        if (!trimmed || trimmed.startsWith("//") || trimmed.startsWith("#") || trimmed.startsWith("/*") || trimmed.startsWith("*")) {
-            lineCounter++;
+        const lineNumber = i + 1;
+        const trimmed = lines[i].trim();
+        if (!trimmed) continue;
+
+        if (isLineCommentOnly(trimmed)) {
+            if (commentNotes.length < 4) {
+                commentNotes.push({
+                    lineNum: lineNumber,
+                    snippet: trimmed.length > 55 ? trimmed.substring(0, 52) + "..." : trimmed,
+                    type: "Yorum / Görev Notu",
+                    desc: "Bu satır yalnızca açıklama/görev notudur; tarayıcı veya derleyici tarafından çalıştırılmaz."
+                });
+            }
             continue;
         }
 
@@ -8439,81 +8482,175 @@ function analyzeCodeLineByLine(code, lang = 'javascript') {
             desc = "Gerekli harici kütüphaneler, bağımlılıklar ve namespace bildirimleri projeye dahil ediliyor.";
         } else if (/^(function|def|public\s+void|async\s+function|const\s+\w+\s*=\s*(async\s*)?\()/i.test(trimmed)) {
             blockType = "Fonksiyon";
-            desc = "İş mantığını yöneten ana fonksiyon başlatılıyor; modüler ve tekrar kullanılabilir mimari kurgulanmış.";
+            desc = "İş mantığını yöneten fonksiyon başlatılıyor.";
         } else if (/^(class|interface|struct)/i.test(trimmed)) {
             blockType = "Sınıf / Model";
-            desc = "Nesne yönelimli mimaride veri yapısını ve yeteneklerini tanımlayan sınıf tanımlanıyor.";
+            desc = "Veri yapısını ve davranışları tanımlayan sınıf veya yapı tanımlanıyor.";
         } else if (/^(select|insert|update|delete|create\s+table)/i.test(trimmed)) {
             blockType = "SQL Sorgusu";
-            desc = "İlişkisel veritabanı motoru üzerinde veri çekme, ekleme veya yapısal sorgu yürütülüyor.";
+            desc = "İlişkisel veritabanı üzerinde veri okuma veya değiştirme sorgusu tanımlanıyor.";
         } else if (/^(for|while|foreach|\.forEach|\.map)/i.test(trimmed)) {
             blockType = "Döngü";
-            desc = "Veri listesi veya koleksiyon elemanları üzerinde ardışık yineleme (iterasyon) gerçekleştiriliyor.";
+            desc = "Koleksiyon veya aralık üzerinde tekrarlı işlem akışı yürütülüyor.";
         } else if (/^(if|else\s+if|else|switch)/i.test(trimmed)) {
             blockType = "Koşullu Akış";
-            desc = "Girdi doğrulaması veya duruma göre farklı çalışma dalları kontrol ediliyor (Guard Clause).";
+            desc = "Belirtilen koşula göre farklı çalışma dalları kontrol ediliyor.";
         } else if (/^(return|res\.send|res\.json|std::cout|Console\.WriteLine|print|console\.log)/i.test(trimmed)) {
             blockType = "Çıktı / Yanıt";
-            desc = "İşlenen sonucun çağıran modüle veya ekrana güvenli biçimde aktarılması sağlanıyor.";
+            desc = "İşlenen sonucun ekrana veya çağıran tarafa aktarılması sağlanıyor.";
         } else if (/^(try|catch|finally|throw|except)/i.test(trimmed)) {
             blockType = "Hata Yönetimi";
-            desc = "Beklenmeyen istisnalara (exceptions) karşı sistem stabilitesini koruyan hata yakalama bloğu.";
-        } else if (/<[a-z]+.*>/i.test(trimmed)) {
+            desc = "Çalışma zamanı istisnalarını yakalamak ve yönetmek için blok tanımlanıyor.";
+        } else if (/<[a-z!\/][a-z0-9\-]*/i.test(trimmed)) {
             blockType = "HTML / Arayüz";
-            desc = "Kullanıcı arayüzünde görsel bileşenin ve DOM hiyerarşisinin konumlandırılması.";
+            desc = "Sayfa yapısını veya arayüz bileşenini oluşturan HTML etiketi tanımlanıyor.";
         } else {
-            blockType = "Veri / Durum";
-            desc = "Değişken ataması ve durum yönetimi gerçekleştiriliyor.";
+            blockType = "Veri / İfade";
+            desc = "Değer ataması veya program ifadesi tanımlanıyor.";
         }
 
         annotations.push({
-            lineNum: lineCounter,
+            lineNum: lineNumber,
             snippet: trimmed.length > 55 ? trimmed.substring(0, 52) + "..." : trimmed,
             type: blockType,
             desc: desc
         });
 
-        lineCounter++;
         if (annotations.length >= 8) break;
     }
 
-    if (annotations.length === 0) {
-        annotations.push({
-            lineNum: 1,
-            snippet: code.substring(0, 50),
-            type: "Kod Bloğu",
-            desc: "Kod yürütme mantığı başlatılıyor."
-        });
-    }
-
-    const itemsHtml = annotations.map(a => `
+    const renderLineCards = (arr) => arr.map(a => `
         <div class="ai-line-box">
             <div class="ai-line-meta">
                 <span class="ai-line-num-badge">Satır ${a.lineNum}</span>
                 <span class="ai-line-code-snippet">${escapeHtml(a.snippet)}</span>
-                <span style="font-size:10px; color:#38bdf8; margin-left:auto; font-weight:600;">[${a.type}]</span>
+                <span style="font-size:10px; color:#38bdf8; margin-left:auto; font-weight:600;">[${escapeHtml(a.type)}]</span>
             </div>
-            <div class="ai-line-desc">${a.desc}</div>
+            <div class="ai-line-desc">${escapeHtml(a.desc)}</div>
         </div>
     `).join("");
+
+    if (annotations.length === 0) {
+        const displayRows = commentNotes.length > 0 ? commentNotes : [{
+            lineNum: 1,
+            snippet: code.trim().substring(0, 52),
+            type: "Yorum / Metin",
+            desc: "Çalıştırılabilir bir kod ifadesi algılanmadı."
+        }];
+        return `
+            <div class="ai-annotation-header">
+                <span class="ai-annotation-title">
+                    <i class="fa-solid fa-microchip"></i> Yerel Satır Analizi (AI Çevrimdışı)
+                </span>
+                <span style="font-size:11px; color:#fbbf24;">Yalnızca Not / Yorum</span>
+            </div>
+            <div class="ai-annotation-lines-list">
+                ${renderLineCards(displayRows)}
+            </div>
+            <div class="ai-mentor-verdict" style="background:rgba(245,158,11,0.12); border-color:rgba(245,158,11,0.35); color:#fbbf24;">
+                <i class="fa-solid fa-circle-info"></i>
+                <div>
+                    Henüz çalıştırılabilir bir kod satırı yazılmamış. Kendi kodunu ekledikten sonra tekrar <strong>Satır Açıkla</strong> butonuna basabilirsin.
+                </div>
+            </div>
+        `;
+    }
 
     return `
         <div class="ai-annotation-header">
             <span class="ai-annotation-title">
-                <i class="fa-solid fa-robot"></i> Yapay Zeka Satır Satır Kod Analizi
+                <i class="fa-solid fa-microchip"></i> Yerel Kural Analizi (AI Çevrimdışı)
             </span>
-            <span style="font-size:11px; color:#94a3b8;">${annotations.length} Adım Açıklandı</span>
+            <span style="font-size:11px; color:#94a3b8;">${annotations.length} Satır İncelendi</span>
         </div>
         <div class="ai-annotation-lines-list">
-            ${itemsHtml}
+            ${renderLineCards(annotations)}
         </div>
-        <div class="ai-mentor-verdict">
-            <i class="fa-solid fa-circle-check"></i>
+        <div class="ai-mentor-verdict" style="background:rgba(56,189,248,0.1); border-color:rgba(56,189,248,0.3); color:#bae6fd;">
+            <i class="fa-solid fa-circle-info"></i>
             <div>
-                <strong>Danışman İnceleme Notu:</strong> Kod standartlara uygundur; sözdizimi doğrulanmış ve mentör onayına hazırdır.
+                <strong>Not:</strong> Canlı AI satır analiz servisi (<code>/api/ai/explain-code</code>) henüz yanıt vermediği için geçici yerel kural özeti gösteriliyor.
             </div>
         </div>
     `;
+}
+
+function getExplainCodeEndpoint() {
+    if (typeof window !== 'undefined' && window.ESMA_EXPLAIN_CODE_ENDPOINT) {
+        return window.ESMA_EXPLAIN_CODE_ENDPOINT;
+    }
+    const isLocalHost = typeof window !== 'undefined' &&
+        (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
+    return isLocalHost
+        ? 'http://localhost:5000/api/ai/explain-code'
+        : 'https://cod2026-socratic-ai.onrender.com/api/ai/explain-code';
+}
+
+function renderAiExplainResultHtml(data, isLesson = false) {
+    const headerTitle = isLesson
+        ? 'COD+ Koç — Satır Satır Kod Açıklaması'
+        : 'COD+ Asistan — Satır Satır Kod Açıklaması';
+
+    let html = `<div style="font-weight:bold; color:#38bdf8; margin-bottom:12px; display:flex; align-items:center; gap:8px;"><i class="fa-solid fa-wand-magic-sparkles"></i> ${headerTitle}</div>`;
+
+    html += data.lines.map(l => `
+        <div style="margin-bottom:8px; padding:8px 12px; background:rgba(255,255,255,0.03); border-left:3px solid #38bdf8; border-radius:6px;">
+            <div style="font-family:'Fira Code', monospace; color:#f1f5f9; font-size:11.5px; display:flex; align-items:center; justify-content:space-between; gap:8px;">
+                <span>Satır ${escapeHtml(String(l.line ?? ''))}: <code>${escapeHtml(String(l.code ?? ''))}</code></span>
+                ${l.category ? `<span style="font-size:10px; color:#c084fc; font-weight:700;">[${escapeHtml(String(l.category))}]</span>` : ''}
+            </div>
+            <div style="color:#cbd5e1; font-size:12px; margin-top:4px; line-height:1.48;">💡 ${escapeHtml(String(l.explanation ?? ''))}</div>
+        </div>
+    `).join('');
+
+    if (Array.isArray(data.warnings) && data.warnings.length > 0) {
+        html += `<div style="margin-top:10px; padding:9px 12px; background:rgba(245,158,11,0.12); border:1px solid rgba(245,158,11,0.35); border-radius:8px; color:#fde68a; font-size:12px;">
+            <strong><i class="fa-solid fa-triangle-exclamation"></i> Dikkat Edilmesi Gerekenler:</strong>
+            <ul style="margin:6px 0 0 18px; padding:0;">${data.warnings.map(w => `<li>${escapeHtml(String(w))}</li>`).join('')}</ul>
+        </div>`;
+    }
+
+    if (data.verdict) {
+        html += `<div class="ai-mentor-verdict" style="margin-top:12px; padding:10px 14px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); border-radius:8px; color:#34d399; font-size:12px;"><i class="fa-solid fa-circle-check"></i> <strong>AI Değerlendirmesi:</strong> ${escapeHtml(String(data.verdict))}</div>`;
+    }
+
+    return html;
+}
+
+async function requestAiExplainCode({ code, language, isLesson = false, lessonId = null, lessonTitle = null }) {
+    const endpoint = getExplainCodeEndpoint();
+    if (!endpoint) return { ok: false };
+
+    const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+    const timeoutId = controller ? setTimeout(() => controller.abort(), 12000) : null;
+
+    try {
+        const res = await fetch(endpoint, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller ? controller.signal : undefined,
+            body: JSON.stringify({
+                code,
+                language: (language || 'html').toLowerCase(),
+                mode: isLesson ? 'lesson_line_explain' : 'ide_line_explain',
+                persona_name: isLesson ? 'COD+ Koç' : 'COD+ Asistan',
+                is_lesson: isLesson,
+                can_provide_code: !isLesson,
+                lesson_id: isLesson ? lessonId : null,
+                lesson_title: isLesson ? lessonTitle : null
+            })
+        });
+        if (!res.ok) return { ok: false };
+        const data = await res.json();
+        if (data && Array.isArray(data.lines) && data.lines.length > 0) {
+            return { ok: true, html: renderAiExplainResultHtml(data, isLesson) };
+        }
+    } catch (err) {
+        console.warn("Canlı AI satır analizi yanıt vermedi, yerel analiz motoruna geçiliyor:", err.message);
+    } finally {
+        if (timeoutId) clearTimeout(timeoutId);
+    }
+    return { ok: false };
 }
 
 async function explainCurrentIdeCode() {
@@ -8538,56 +8675,31 @@ async function explainCurrentIdeCode() {
     if (consoleBox) consoleBox.style.display = "none";
     aiLinesBox.style.display = "block";
 
-    if (title) title.innerText = "Yapay Zeka Satır Satır Kod Analizi";
+    if (title) title.innerText = "COD+ Asistan — Satır Satır Analiz";
     if (icon) icon.className = "fa-solid fa-wand-magic-sparkles";
     if (badge) {
-        badge.innerText = "AI Code Inspector";
+        badge.innerText = "COD+ AI Analizi";
         badge.style.background = "rgba(168,85,247,0.15)";
         badge.style.color = "#c084fc";
-        badge.style.borderColor = "rgba(168,85,247,0.3)";
+        badge.style.borderColor = "rgba(168,85,247,0.35)";
     }
 
-    aiLinesBox.innerHTML = `<div style="text-align:center; padding:30px; color:#38bdf8;"><i class="fa-solid fa-spinner fa-spin fa-2x"></i><br><br>Yapay zeka kod bloklarınızı inceliyor ve açıklamaları hazırlıyor...</div>`;
+    aiLinesBox.innerHTML = `<div style="text-align:center; padding:30px; color:#38bdf8;"><i class="fa-solid fa-spinner fa-spin fa-2x"></i><br><br>COD+ Asistan kod bloklarınızı satır satır inceliyor...</div>`;
 
-    const explainEndpoint = window.ESMA_EXPLAIN_CODE_ENDPOINT || (
-        (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))
-            ? 'http://localhost:5000/api/ai/explain-code'
-            : 'https://cod2026-socratic-ai.onrender.com/api/ai/explain-code'
-    );
-
-    if (explainEndpoint) {
-        try {
-            const res = await fetch(explainEndpoint, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ code: code, language: (activeSandboxLang || 'html').toLowerCase() })
-            });
-            if (res.ok) {
-                const data = await res.json();
-                if (data.lines && Array.isArray(data.lines) && data.lines.length > 0) {
-                    let html = `<div style="font-weight:bold; color:#38bdf8; margin-bottom:12px; display:flex; align-items:center; gap:8px;"><i class="fa-solid fa-wand-magic-sparkles"></i> Yapay Zeka Satır Satır Kod Açıklaması</div>`;
-                    html += data.lines.map(l => `
-                        <div style="margin-bottom:8px; padding:8px 12px; background:rgba(255,255,255,0.03); border-left:3px solid #38bdf8; border-radius:6px;">
-                            <div style="font-family:'Fira Code', monospace; color:#f1f5f9; font-size:11.5px;">Satır ${l.line}: <code>${escapeHtml(l.code)}</code></div>
-                            <div style="color:#cbd5e1; font-size:12px; margin-top:3px; line-height:1.45;">💡 ${escapeHtml(l.explanation)}</div>
-                        </div>
-                    `).join('');
-                    if (data.verdict) {
-                        html += `<div class="ai-mentor-verdict" style="margin-top:12px; padding:10px 14px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.3); border-radius:8px; color:#34d399; font-size:12px;"><i class="fa-solid fa-circle-check"></i> <strong>Mentör Değerlendirmesi:</strong> ${escapeHtml(data.verdict)}</div>`;
-                    }
-                    aiLinesBox.innerHTML = html;
-                    return;
-                }
-            }
-        } catch (err) {
-            console.warn("Backend kod analizi servisi henüz aktif değil, dahili yerel kural motoruna geçiliyor:", err.message);
-        }
+    const lang = (activeSandboxLang || 'html').toLowerCase();
+    const aiRes = await requestAiExplainCode({ code, language: lang, isLesson: false });
+    if (aiRes.ok) {
+        aiLinesBox.innerHTML = aiRes.html;
+        return;
     }
 
-    // Fallback: Dahili yerel kod analizi
-    setTimeout(() => {
-        aiLinesBox.innerHTML = analyzeCodeLineByLine(code, (activeSandboxLang || 'html').toLowerCase());
-    }, 350);
+    if (badge) {
+        badge.innerText = "Yerel Analiz";
+        badge.style.background = "rgba(245,158,11,0.14)";
+        badge.style.color = "#fbbf24";
+        badge.style.borderColor = "rgba(245,158,11,0.35)";
+    }
+    aiLinesBox.innerHTML = analyzeCodeLineByLine(code, lang);
 }
 
 // ============================================================
@@ -9442,35 +9554,157 @@ function syncAiWidgetIdentity(mode = null) {
     return meta;
 }
 
+const CODDY_AI_LAYOUT_KEY = "codplus_ai_widget_layout";
+const CODDY_AI_MIN_W = 310;
+const CODDY_AI_MIN_H = 320;
+const CODDY_AI_DEFAULT_W = 380;
+const CODDY_AI_DEFAULT_H = 520;
+let isCoddyAiExpanded = false;
+let coddyAiRestoreRect = null;
+
+function getDefaultCoddyAiRect(vw = window.innerWidth, vh = window.innerHeight) {
+    const isMobile = vw <= 768;
+    const width = isMobile ? Math.max(280, vw - 16) : CODDY_AI_DEFAULT_W;
+    const height = isMobile ? Math.min(490, Math.max(300, vh - 80)) : CODDY_AI_DEFAULT_H;
+    return clampCoddyAiRect({
+        left: isMobile ? 8 : 95,
+        top: isMobile ? 10 : 85,
+        width,
+        height
+    }, vw, vh);
+}
+
+function clampCoddyAiRect(rect, vw = window.innerWidth, vh = window.innerHeight) {
+    const margin = 8;
+    const maxW = Math.max(260, vw - margin * 2);
+    const maxH = Math.max(220, vh - margin * 2);
+    const minW = Math.min(CODDY_AI_MIN_W, maxW);
+    const minH = Math.min(CODDY_AI_MIN_H, maxH);
+
+    const width = Math.round(Math.max(minW, Math.min(rect.width || CODDY_AI_DEFAULT_W, maxW)));
+    const height = Math.round(Math.max(minH, Math.min(rect.height || CODDY_AI_DEFAULT_H, maxH)));
+    const maxLeft = Math.max(margin, vw - width - margin);
+    const maxTop = Math.max(margin, vh - height - margin);
+    const left = Math.round(Math.max(margin, Math.min(rect.left ?? margin, maxLeft)));
+    const top = Math.round(Math.max(margin, Math.min(rect.top ?? margin, maxTop)));
+
+    return { left, top, width, height };
+}
+
+function computeCoddyAiResizedRect(startRect, dir, dx, dy, vw = window.innerWidth, vh = window.innerHeight) {
+    const margin = 8;
+    const maxW = Math.max(260, vw - margin * 2);
+    const maxH = Math.max(220, vh - margin * 2);
+    const minW = Math.min(CODDY_AI_MIN_W, maxW);
+    const minH = Math.min(CODDY_AI_MIN_H, maxH);
+
+    let { left, top, width, height } = startRect;
+
+    if (dir.includes("e")) {
+        const availW = Math.max(minW, vw - margin - left);
+        width = Math.max(minW, Math.min(startRect.width + dx, Math.min(maxW, availW)));
+    }
+    if (dir.includes("w")) {
+        const rightEdge = startRect.left + startRect.width;
+        const maxWestW = Math.max(minW, rightEdge - margin);
+        width = Math.max(minW, Math.min(startRect.width - dx, Math.min(maxW, maxWestW)));
+        left = rightEdge - width;
+    }
+    if (dir.includes("s")) {
+        const availH = Math.max(minH, vh - margin - top);
+        height = Math.max(minH, Math.min(startRect.height + dy, Math.min(maxH, availH)));
+    }
+
+    return {
+        left: Math.round(left),
+        top: Math.round(top),
+        width: Math.round(width),
+        height: Math.round(height)
+    };
+}
+
+function readWidgetRect(widget) {
+    const r = widget.getBoundingClientRect();
+    return {
+        left: Math.round(r.left),
+        top: Math.round(r.top),
+        width: Math.round(widget.offsetWidth || r.width || CODDY_AI_DEFAULT_W),
+        height: Math.round(widget.offsetHeight || r.height || CODDY_AI_DEFAULT_H)
+    };
+}
+
+function applyCoddyAiRect(widget, rect) {
+    if (!widget || !rect) return;
+    widget.style.left = `${rect.left}px`;
+    widget.style.top = `${rect.top}px`;
+    widget.style.width = `${rect.width}px`;
+    if (!isCoddyAiMinimized) {
+        widget.style.height = `${rect.height}px`;
+    }
+}
+
+function saveCoddyAiLayout(widget) {
+    if (!widget) return;
+    try {
+        const current = readWidgetRect(widget);
+        const heightToSave = isCoddyAiMinimized && coddyAiRestoreRect
+            ? coddyAiRestoreRect.height
+            : current.height;
+        localStorage.setItem(CODDY_AI_LAYOUT_KEY, JSON.stringify({
+            left: current.left,
+            top: current.top,
+            width: current.width,
+            height: heightToSave,
+            expanded: isCoddyAiExpanded
+        }));
+    } catch (e) {}
+}
+
+function loadCoddyAiLayout() {
+    try {
+        const raw = localStorage.getItem(CODDY_AI_LAYOUT_KEY);
+        if (!raw) return null;
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object") return parsed;
+    } catch (e) {}
+    return null;
+}
+
+function updateCoddyAiExpandBtn() {
+    const widget = document.getElementById("coddy-ai-widget");
+    const btn = document.getElementById("coddy-ai-expand-btn");
+    if (widget) {
+        widget.classList.toggle("ai-expanded", isCoddyAiExpanded);
+    }
+    if (btn) {
+        btn.innerHTML = isCoddyAiExpanded
+            ? '<i class="fa-solid fa-compress"></i>'
+            : '<i class="fa-solid fa-expand"></i>';
+        btn.title = isCoddyAiExpanded ? "Eski Boyuta Al" : "Pencereyi Büyüt";
+    }
+}
+
 function toggleCoddyAiWidget() {
     const widget = document.getElementById("coddy-ai-widget");
     if (!widget) return;
     if (widget.classList.contains("hidden")) {
         widget.classList.remove("hidden");
         syncAiWidgetIdentity();
-        // Başlangıç konumlandırması (ekran boyutuna göre güvenli yerleşim)
-        const isMobile = window.innerWidth <= 768;
-        if (!widget.style.left || !widget.style.top) {
-            if (isMobile) {
-                widget.style.left = "8px";
-                widget.style.top = "10px";
-            } else {
-                widget.style.left = "95px";
-                widget.style.top = "85px";
+
+        const saved = loadCoddyAiLayout();
+        if (saved) {
+            isCoddyAiExpanded = Boolean(saved.expanded);
+            const clamped = clampCoddyAiRect(saved);
+            if (!isCoddyAiMinimized) {
+                coddyAiRestoreRect = clamped;
             }
+            applyCoddyAiRect(widget, clamped);
         } else {
-            // Eğer daha önce kaydedilen konum ekran dışına taştıysa ekran içine çek
-            const rect = widget.getBoundingClientRect();
-            if (rect.right > window.innerWidth || rect.bottom > window.innerHeight) {
-                if (isMobile) {
-                    widget.style.left = "8px";
-                    widget.style.top = "10px";
-                } else {
-                    widget.style.left = "95px";
-                    widget.style.top = "85px";
-                }
-            }
+            const defRect = getDefaultCoddyAiRect();
+            applyCoddyAiRect(widget, defRect);
         }
+
+        updateCoddyAiExpandBtn();
         initDraggableCoddyAi();
     } else {
         widget.classList.add("hidden");
@@ -9482,14 +9716,58 @@ function minimizeCoddyAiWidget() {
     const body = document.getElementById("coddy-ai-body");
     if (!widget || !body) return;
 
-    isCoddyAiMinimized = !isCoddyAiMinimized;
-    if (isCoddyAiMinimized) {
+    if (!isCoddyAiMinimized) {
+        coddyAiRestoreRect = readWidgetRect(widget);
+        isCoddyAiMinimized = true;
         body.style.display = "none";
         widget.style.height = "46px";
+        widget.classList.add("ai-minimized");
     } else {
+        isCoddyAiMinimized = false;
+        widget.classList.remove("ai-minimized");
         body.style.display = "flex";
-        widget.style.height = window.innerWidth <= 768 ? "min(490px, calc(100dvh - 80px))" : "520px";
+        const baseRect = coddyAiRestoreRect || readWidgetRect(widget);
+        const clamped = clampCoddyAiRect({
+            left: parseFloat(widget.style.left) || baseRect.left,
+            top: parseFloat(widget.style.top) || baseRect.top,
+            width: parseFloat(widget.style.width) || baseRect.width,
+            height: baseRect.height || CODDY_AI_DEFAULT_H
+        });
+        applyCoddyAiRect(widget, clamped);
     }
+}
+
+function toggleExpandCoddyAiWidget() {
+    const widget = document.getElementById("coddy-ai-widget");
+    if (!widget) return;
+
+    if (isCoddyAiMinimized) {
+        minimizeCoddyAiWidget();
+    }
+
+    const vw = window.innerWidth;
+    const vh = window.innerHeight;
+
+    if (!isCoddyAiExpanded) {
+        coddyAiRestoreRect = readWidgetRect(widget);
+        const expW = Math.min(780, Math.max(300, vw - 32));
+        const expH = Math.min(740, Math.max(320, vh - 32));
+        const expandedRect = clampCoddyAiRect({
+            left: Math.round((vw - expW) / 2),
+            top: Math.round((vh - expH) / 2),
+            width: expW,
+            height: expH
+        }, vw, vh);
+        isCoddyAiExpanded = true;
+        applyCoddyAiRect(widget, expandedRect);
+    } else {
+        isCoddyAiExpanded = false;
+        const restoreTarget = coddyAiRestoreRect || getDefaultCoddyAiRect(vw, vh);
+        applyCoddyAiRect(widget, clampCoddyAiRect(restoreTarget, vw, vh));
+    }
+
+    updateCoddyAiExpandBtn();
+    saveCoddyAiLayout(widget);
 }
 
 function initDraggableCoddyAi() {
@@ -9499,85 +9777,145 @@ function initDraggableCoddyAi() {
     widget.dataset.draggableInitialized = "true";
 
     let isDragging = false;
+    let isResizing = false;
+    let resizeDir = "";
     let startX = 0;
     let startY = 0;
-    let initialLeft = 0;
-    let initialTop = 0;
+    let startRect = null;
+
+    function getClientPoint(e) {
+        if (e.touches && e.touches.length === 1) {
+            return { x: e.touches[0].clientX, y: e.touches[0].clientY };
+        }
+        return { x: e.clientX, y: e.clientY };
+    }
+
+    function beginInteraction() {
+        document.body.classList.add("coddy-ai-interacting");
+    }
+
+    function finishInteraction() {
+        if (!isDragging && !isResizing) return;
+        isDragging = false;
+        isResizing = false;
+        resizeDir = "";
+        startRect = null;
+        handle.style.cursor = "move";
+        document.body.classList.remove("coddy-ai-interacting");
+        saveCoddyAiLayout(widget);
+    }
 
     function startDrag(clientX, clientY, target) {
         if (target.closest(".ai-ctl-btn") || target.closest("button")) return false;
         isDragging = true;
         startX = clientX;
         startY = clientY;
-
-        const rect = widget.getBoundingClientRect();
-        initialLeft = rect.left;
-        initialTop = rect.top;
-
+        startRect = readWidgetRect(widget);
         handle.style.cursor = "grabbing";
+        beginInteraction();
         return true;
     }
 
-    function moveDrag(clientX, clientY) {
-        if (!isDragging) return;
+    function moveInteraction(clientX, clientY) {
+        if (isDragging && startRect) {
+            const dx = clientX - startX;
+            const dy = clientY - startY;
+            const maxLeft = Math.max(8, window.innerWidth - widget.offsetWidth - 8);
+            const maxTop = Math.max(8, window.innerHeight - widget.offsetHeight - 8);
+            const newLeft = Math.max(8, Math.min(startRect.left + dx, maxLeft));
+            const newTop = Math.max(8, Math.min(startRect.top + dy, maxTop));
+            widget.style.left = `${Math.round(newLeft)}px`;
+            widget.style.top = `${Math.round(newTop)}px`;
+            return;
+        }
 
-        const dx = clientX - startX;
-        const dy = clientY - startY;
-
-        let newLeft = initialLeft + dx;
-        let newTop = initialTop + dy;
-
-        // Ekran sınırlarını koruma (hem masaüstü hem mobilde taşma engeli)
-        const maxLeft = Math.max(8, window.innerWidth - widget.offsetWidth - 8);
-        const maxTop = Math.max(8, window.innerHeight - widget.offsetHeight - 8);
-
-        newLeft = Math.max(8, Math.min(newLeft, maxLeft));
-        newTop = Math.max(8, Math.min(newTop, maxTop));
-
-        widget.style.left = `${newLeft}px`;
-        widget.style.top = `${newTop}px`;
-    }
-
-    function endDrag() {
-        if (isDragging) {
-            isDragging = false;
-            handle.style.cursor = "move";
+        if (isResizing && startRect) {
+            const dx = clientX - startX;
+            const dy = clientY - startY;
+            const nextRect = computeCoddyAiResizedRect(startRect, resizeDir, dx, dy);
+            applyCoddyAiRect(widget, nextRect);
         }
     }
 
-    // Masaüstü Fare Olayları
+    // Başlıktan sürükleme (Fare + Dokunmatik)
     handle.addEventListener("mousedown", (e) => {
+        if (e.button !== 0) return;
         if (startDrag(e.clientX, e.clientY, e.target)) {
             e.preventDefault();
         }
     });
 
-    window.addEventListener("mousemove", (e) => {
-        moveDrag(e.clientX, e.clientY);
+    handle.addEventListener("dblclick", (e) => {
+        if (e.target.closest(".ai-ctl-btn") || e.target.closest("button")) return;
+        toggleExpandCoddyAiWidget();
     });
 
-    window.addEventListener("mouseup", endDrag);
-
-    // Mobil & Tablet Dokunma (Touch) Olayları
     handle.addEventListener("touchstart", (e) => {
         if (e.touches && e.touches.length === 1) {
-            const touch = e.touches[0];
-            if (startDrag(touch.clientX, touch.clientY, e.target)) {
+            const pt = getClientPoint(e);
+            if (startDrag(pt.x, pt.y, e.target)) {
                 e.preventDefault();
             }
         }
     }, { passive: false });
 
+    // Kenar & Köşe tutamaçlarından yeniden boyutlandırma (Fare + Dokunmatik)
+    widget.querySelectorAll(".ai-resize-handle").forEach((grip) => {
+        const startResize = (clientX, clientY) => {
+            if (isCoddyAiMinimized) return;
+            isResizing = true;
+            resizeDir = grip.dataset.resize || "se";
+            startX = clientX;
+            startY = clientY;
+            startRect = readWidgetRect(widget);
+            if (isCoddyAiExpanded) {
+                isCoddyAiExpanded = false;
+                updateCoddyAiExpandBtn();
+            }
+            beginInteraction();
+        };
+
+        grip.addEventListener("mousedown", (e) => {
+            if (e.button !== 0) return;
+            e.preventDefault();
+            e.stopPropagation();
+            startResize(e.clientX, e.clientY);
+        });
+
+        grip.addEventListener("touchstart", (e) => {
+            if (e.touches && e.touches.length === 1) {
+                e.preventDefault();
+                e.stopPropagation();
+                const pt = getClientPoint(e);
+                startResize(pt.x, pt.y);
+            }
+        }, { passive: false });
+    });
+
+    window.addEventListener("mousemove", (e) => {
+        if (isDragging || isResizing) {
+            moveInteraction(e.clientX, e.clientY);
+        }
+    });
+
+    window.addEventListener("mouseup", finishInteraction);
+
     window.addEventListener("touchmove", (e) => {
-        if (isDragging && e.touches && e.touches.length === 1) {
-            const touch = e.touches[0];
-            moveDrag(touch.clientX, touch.clientY);
-            e.preventDefault(); // Sürüklerken sayfanın arkada kaymasını engeller
+        if ((isDragging || isResizing) && e.touches && e.touches.length === 1) {
+            const pt = getClientPoint(e);
+            moveInteraction(pt.x, pt.y);
+            e.preventDefault();
         }
     }, { passive: false });
 
-    window.addEventListener("touchend", endDrag);
-    window.addEventListener("touchcancel", endDrag);
+    window.addEventListener("touchend", finishInteraction);
+    window.addEventListener("touchcancel", finishInteraction);
+
+    window.addEventListener("resize", () => {
+        if (widget.classList.contains("hidden")) return;
+        const clamped = clampCoddyAiRect(readWidgetRect(widget));
+        applyCoddyAiRect(widget, clamped);
+    });
 }
 
 let coddyConversationHistory = [];

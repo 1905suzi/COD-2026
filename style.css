@@ -1875,9 +1875,11 @@ body {
     left: 95px;
     top: 80px;
     width: 380px;
+    min-width: 310px;
     max-width: calc(100vw - 16px);
     height: 520px;
-    max-height: calc(100dvh - 80px);
+    min-height: 46px;
+    max-height: calc(100dvh - 16px);
     background: rgba(15, 23, 42, 0.94);
     backdrop-filter: blur(25px);
     -webkit-backdrop-filter: blur(25px);
@@ -1890,6 +1892,7 @@ body {
     overflow: hidden;
     animation: coddyPopIn 0.3s ease;
     box-sizing: border-box;
+    transition: box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
 .coddy-ai-handle {
@@ -1960,6 +1963,118 @@ body {
     border-radius: 14px;
     border-bottom-right-radius: 4px;
     color: #ffffff;
+}
+
+body.coddy-ai-interacting,
+body.coddy-ai-interacting * {
+    user-select: none !important;
+}
+
+body.coddy-ai-interacting iframe {
+    pointer-events: none !important;
+}
+
+.ai-drag-grip {
+    color: #64748b;
+    font-size: 11px;
+    margin-right: -2px;
+}
+
+#coddy-ai-widget.ai-expanded {
+    box-shadow: 0 30px 80px rgba(0, 0, 0, 0.8), 0 0 45px rgba(0, 242, 254, 0.28);
+    border-color: rgba(0, 242, 254, 0.65);
+}
+
+#coddy-ai-widget.ai-minimized .ai-resize-handle {
+    display: none;
+}
+
+.ai-resize-handle {
+    position: absolute;
+    z-index: 20;
+    touch-action: none;
+}
+
+.ai-resize-e {
+    top: 44px;
+    right: 0;
+    width: 7px;
+    bottom: 14px;
+    cursor: ew-resize;
+}
+
+.ai-resize-w {
+    top: 44px;
+    left: 0;
+    width: 7px;
+    bottom: 14px;
+    cursor: ew-resize;
+}
+
+.ai-resize-s {
+    left: 14px;
+    right: 14px;
+    bottom: 0;
+    height: 7px;
+    cursor: ns-resize;
+}
+
+.ai-resize-se {
+    right: 0;
+    bottom: 0;
+    width: 16px;
+    height: 16px;
+    cursor: nwse-resize;
+}
+
+.ai-resize-se::after {
+    content: "";
+    position: absolute;
+    right: 5px;
+    bottom: 5px;
+    width: 7px;
+    height: 7px;
+    border-right: 2px solid rgba(56, 189, 248, 0.55);
+    border-bottom: 2px solid rgba(56, 189, 248, 0.55);
+    border-bottom-right-radius: 2px;
+    pointer-events: none;
+}
+
+.ai-resize-sw {
+    left: 0;
+    bottom: 0;
+    width: 16px;
+    height: 16px;
+    cursor: nesw-resize;
+}
+
+#coddy-ai-widget .ai-quick-pills,
+#coddy-ai-chat-stream {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(56, 189, 248, 0.45) rgba(15, 23, 42, 0.35);
+}
+
+#coddy-ai-widget .ai-quick-pills::-webkit-scrollbar,
+#coddy-ai-chat-stream::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+}
+
+#coddy-ai-widget .ai-quick-pills::-webkit-scrollbar-track,
+#coddy-ai-chat-stream::-webkit-scrollbar-track {
+    background: rgba(15, 23, 42, 0.35);
+    border-radius: 6px;
+}
+
+#coddy-ai-widget .ai-quick-pills::-webkit-scrollbar-thumb,
+#coddy-ai-chat-stream::-webkit-scrollbar-thumb {
+    background: rgba(56, 189, 248, 0.45);
+    border-radius: 6px;
+}
+
+#coddy-ai-widget .ai-quick-pills::-webkit-scrollbar-thumb:hover,
+#coddy-ai-chat-stream::-webkit-scrollbar-thumb:hover {
+    background: rgba(56, 189, 248, 0.72);
 }
 
 /* ============================================================ */
@@ -2952,7 +3067,7 @@ body.mentor-mode #view-book {
     #coddy-ai-widget {
         width: calc(100vw - 16px);
         max-width: calc(100vw - 16px);
-        max-height: calc(100dvh - 80px);
+        max-height: calc(100dvh - 16px);
         border-radius: 16px;
     }
 
