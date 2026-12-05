@@ -4721,3 +4721,317 @@ button,
         grid-template-columns: 1fr;
     }
 }
+
+/* ============================================================
+   COD+ MAVİ IDE BİLDİRİM & HATA DOĞRULAMA PANELİ
+   ============================================================ */
+.coddy-ide-dialog-overlay {
+    position: fixed;
+    inset: 0;
+    z-index: 12500;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    background: rgba(4, 10, 24, 0.72);
+    backdrop-filter: blur(6px);
+}
+
+.coddy-ide-dialog-overlay.hidden {
+    display: none !important;
+}
+
+.coddy-ide-dialog-box {
+    width: 100%;
+    max-width: 470px;
+    background: linear-gradient(165deg, #0d1a33 0%, #091326 60%, #071020 100%);
+    border: 1.5px solid rgba(56, 189, 248, 0.58);
+    border-radius: 16px;
+    box-shadow: 0 22px 54px rgba(2, 6, 23, 0.8),
+                inset 0 1px 0 rgba(125, 211, 252, 0.16),
+                0 0 28px rgba(56, 189, 248, 0.16);
+    color: #f1f5f9;
+    overflow: hidden;
+    animation: ideDialogPop 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes ideDialogPop {
+    from { opacity: 0; transform: scale(0.95) translateY(8px); }
+    to { opacity: 1; transform: scale(1) translateY(0); }
+}
+
+.coddy-ide-dialog-topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px;
+    background: rgba(14, 30, 58, 0.85);
+    border-bottom: 1px solid rgba(56, 189, 248, 0.22);
+}
+
+.coddy-ide-dialog-source {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-family: 'Fira Code', monospace;
+    font-size: 11.5px;
+    font-weight: 600;
+    color: #93c5fd;
+    letter-spacing: 0.2px;
+}
+
+.ide-dialog-dot {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: #38bdf8;
+    box-shadow: 0 0 8px rgba(56, 189, 248, 0.65);
+}
+
+.coddy-ide-dialog-close {
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+    border: 1px solid rgba(148, 163, 184, 0.18);
+    background: rgba(255, 255, 255, 0.04);
+    color: #94a3b8;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 13px;
+    transition: all 0.18s ease;
+}
+
+.coddy-ide-dialog-close:hover {
+    background: rgba(56, 189, 248, 0.15);
+    border-color: rgba(56, 189, 248, 0.4);
+    color: #f8fafc;
+}
+
+.coddy-ide-dialog-content {
+    padding: 18px 20px 14px 20px;
+}
+
+.coddy-ide-dialog-head {
+    display: flex;
+    align-items: center;
+    gap: 11px;
+    margin-bottom: 12px;
+}
+
+.coddy-dialog-icon-badge {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 16px;
+    flex-shrink: 0;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.3);
+    color: #7dd3fc;
+}
+
+.coddy-ide-dialog-head h3 {
+    margin: 0;
+    font-size: 15.5px;
+    font-weight: 700;
+    line-height: 1.3;
+    color: #7dd3fc;
+}
+
+/* Dengeli renk tonları (çok göz alıcı değil, çok soluk da değil) */
+.coddy-ide-dialog-box.kind-error .coddy-dialog-icon-badge {
+    background: rgba(235, 122, 122, 0.12);
+    border-color: rgba(235, 122, 122, 0.35);
+    color: #eb7a7a;
+}
+.coddy-ide-dialog-box.kind-error .coddy-ide-dialog-head h3 {
+    color: #eb7a7a;
+}
+
+.coddy-ide-dialog-box.kind-warning .coddy-dialog-icon-badge {
+    background: rgba(227, 179, 99, 0.12);
+    border-color: rgba(227, 179, 99, 0.35);
+    color: #e3b363;
+}
+.coddy-ide-dialog-box.kind-warning .coddy-ide-dialog-head h3 {
+    color: #e3b363;
+}
+
+.coddy-ide-dialog-box.kind-success .coddy-dialog-icon-badge {
+    background: rgba(94, 199, 163, 0.12);
+    border-color: rgba(94, 199, 163, 0.35);
+    color: #5ec7a3;
+}
+.coddy-ide-dialog-box.kind-success .coddy-ide-dialog-head h3 {
+    color: #5ec7a3;
+}
+
+.coddy-dialog-body {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    max-height: 46vh;
+    overflow-y: auto;
+    padding-right: 2px;
+}
+
+.coddy-dialog-text {
+    margin: 0;
+    font-size: 13.5px;
+    line-height: 1.55;
+    color: #f1f5f9;
+    font-weight: 400;
+    word-break: break-word;
+}
+
+.coddy-dialog-detail {
+    padding: 10px 12px;
+    border-radius: 10px;
+    font-size: 13.5px;
+    line-height: 1.52;
+    word-break: break-word;
+}
+
+.coddy-dialog-detail.error-accent {
+    background: rgba(235, 122, 122, 0.08);
+    border: 1px solid rgba(217, 107, 107, 0.24);
+    border-left: 3px solid #d96b6b;
+    color: #f09a9a;
+}
+
+.coddy-dialog-detail.warning-accent {
+    background: rgba(227, 179, 99, 0.08);
+    border: 1px solid rgba(207, 160, 80, 0.24);
+    border-left: 3px solid #cfa050;
+    color: #ebd08f;
+}
+
+.coddy-dialog-detail.success-accent {
+    background: rgba(94, 199, 163, 0.08);
+    border: 1px solid rgba(94, 199, 163, 0.24);
+    border-left: 3px solid #5ec7a3;
+    color: #86d8bc;
+}
+
+code.ide-inline-code {
+    font-family: 'Fira Code', monospace;
+    font-size: 12px;
+    padding: 1px 6px;
+    border-radius: 6px;
+    background: rgba(56, 189, 248, 0.12);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    color: #7dd3fc;
+}
+
+.coddy-dialog-meta {
+    margin-top: 12px;
+    padding: 8px 11px;
+    border-radius: 10px;
+    background: rgba(15, 31, 61, 0.85);
+    border: 1px solid rgba(56, 189, 248, 0.2);
+    font-size: 12px;
+    font-weight: 500;
+    color: #e5a269;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+}
+
+.coddy-dialog-meta.lost {
+    color: #eb848e;
+    border-color: rgba(235, 132, 142, 0.28);
+}
+
+.coddy-dialog-meta.hidden {
+    display: none !important;
+}
+
+.coddy-ide-dialog-actions {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 10px;
+    padding: 12px 20px 16px 20px;
+    border-top: 1px solid rgba(56, 189, 248, 0.14);
+    background: rgba(8, 18, 38, 0.6);
+    flex-wrap: wrap;
+}
+
+.coddy-ide-dialog-ai-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 7px;
+    padding: 9px 14px;
+    border-radius: 10px;
+    border: 1px solid rgba(125, 211, 252, 0.38);
+    background: rgba(30, 58, 108, 0.55);
+    color: #dbeafe;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    margin-right: auto;
+}
+
+.coddy-ide-dialog-ai-btn:hover {
+    background: rgba(37, 99, 235, 0.35);
+    border-color: rgba(125, 211, 252, 0.65);
+    color: #ffffff;
+}
+
+.coddy-ide-dialog-ai-btn.hidden {
+    display: none !important;
+}
+
+.coddy-ide-dialog-ok-btn {
+    min-width: 104px;
+    padding: 9px 22px;
+    border-radius: 10px;
+    border: 1px solid rgba(125, 211, 252, 0.4);
+    background: linear-gradient(135deg, #2563eb, #0284c7);
+    color: #ffffff;
+    font-size: 13px;
+    font-weight: 600;
+    cursor: pointer;
+    box-shadow: 0 6px 18px rgba(2, 132, 199, 0.32);
+    transition: all 0.18s ease;
+}
+
+.coddy-ide-dialog-ok-btn:hover {
+    filter: brightness(1.08);
+    transform: translateY(-1px);
+}
+
+/* Profil Modalı Sağ Üst Ayarlar Butonu */
+.profile-settings-top-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    padding: 6px 12px;
+    border-radius: 10px;
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    background: rgba(15, 23, 42, 0.78);
+    color: #cbd5e1;
+    font-size: 12.5px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.18s ease;
+    white-space: nowrap;
+}
+
+.profile-settings-top-btn:hover {
+    background: rgba(30, 58, 108, 0.65);
+    border-color: rgba(56, 189, 248, 0.55);
+    color: #f8fafc;
+}
+
+.profile-settings-top-btn.active {
+    background: rgba(37, 99, 235, 0.25);
+    border-color: rgba(56, 189, 248, 0.72);
+    color: #7dd3fc;
+}
+

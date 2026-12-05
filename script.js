@@ -1501,6 +1501,9 @@ function switchView(viewName) {
         renderTasks();
     }
 
+    if (typeof syncAiWidgetIdentity === "function") {
+        syncAiWidgetIdentity();
+    }
     updateMentorQuickToggleBtn();
 }
 
@@ -1933,6 +1936,9 @@ function startLesson(id) {
     }
 
     const langKey = getLanguageKey(selectedLang || (userProfile && userProfile.selectedLanguage) || 'html');
+    if (typeof lessonHintAskCounts === "object" && lessonHintAskCounts) {
+        lessonHintAskCounts[`${langKey}:${id}`] = 0;
+    }
     if (typeof setCourseDataForLang === 'function') {
         courseData = setCourseDataForLang(langKey);
     }
@@ -2036,14 +2042,18 @@ function startLesson(id) {
         }
     }
     
-    // Ders Kod Editörünü doldur
+    // Ders Kod Editörünü doldur (yorum satırından sonra temiz boş satır bırak)
+    let starterCode = lesson.initialCode || "";
+    if (/-->\r?\n?$/.test(starterCode) && !/\n\s*\n$/.test(starterCode)) {
+        starterCode = starterCode.replace(/\s*$/, "\n\n");
+    }
     const lessonEditor = document.getElementById("lesson-code-editor");
     if (lessonEditor) {
-        lessonEditor.value = lesson.initialCode || "";
+        lessonEditor.value = starterCode;
     }
     const mainEditor = document.getElementById("code-editor");
     if (mainEditor) {
-        mainEditor.value = lesson.initialCode || "";
+        mainEditor.value = starterCode;
     }
 
     // Ders adım rozeti ve dosya adı rozeti
@@ -2091,18 +2101,269 @@ function startLesson(id) {
         }
     }
 
-    // İnteraktif Ders Ekranına geç
+    // İnteraktif Ders Ekranına geç (Başlangıçta otomatik çalıştırma yapılmaz; kullanıcı Çalıştır'a basınca çıktı üretilir)
     switchView('lesson');
     setupLessonEditorAutoListeners();
-    runLessonCode();
+    resetLessonOutputPanel(langKey);
+    window.lastRunCodeState = { lang: langKey, hasError: false, error: null, output: '' };
     window._inStartLesson = false;
 }
 
-// İnteraktif Ders Kodunu Çalıştır
-function runLessonCode(isLiveUpdate = false) {
-    if (!window._inStartLesson) {
-        hasRunCurrentCode = true;
+const HTML_VOID_TAGS = new Set([
+    'area', 'base', 'br', 'col', 'embed', 'hr', 'img', 'input',
+    'link', 'meta', 'param', 'source', 'track', 'wbr'
+]);
+
+// Otomatik eklenen '<!-- GÖREV: ... -->' bilgi satırının sonundaki '>' yanlışlıkla silinse bile
+// öğrencinin yazdığı geçerli HTML kodunu yutmasını engeller.
+function sanitizeAutoTaskHtmlComment(rawCode) {
+    return String(rawCode || '')
+        .replace(/^[ \t]*<!--\s*GÖREV:[^\r\n]*?-->[ \t]*(?:\r?\n)?/gim, '')
+        .replace(/^[ \t]*<!--\s*GÖREV:[^\r\n]*?--(?=\s*(?:<|$|\r?\n))[ \t]*(?:\r?\n)?/gim, '')
+        .replace(/^[ \t]*<!--\s*GÖREV:[^\r\n]*(?:\r?\n)?/gim, '');
+}
+
+function validateStrictHtmlOutput(rawCode) {
+    const withoutTaskBanner = sanitizeAutoTaskHtmlComment(rawCode);
+    const cleaned = withoutTaskBanner
+        .replace(/<!--[\s\S]*?-->/g, '')
+        .replace(/<!DOCTYPE\b[^>]*>/gi, '');
+
+    if (cleaned.includes('<!--')) {
+        return {
+            valid: false,
+            empty: false,
+            error: "Kapanmamış HTML yorum satırı tespit edildi. Açtığınız yorum satırının sonunu '-->' ile kapatmalısınız."
+        };
     }
+
+    if (!cleaned.trim()) {
+        return { valid: false, empty: true, error: null };
+    }
+
+    const stack = [];
+    let hasAnyTag = false;
+    let i = 0;
+    const len = cleaned.length;
+
+    while (i < len) {
+        const lt = cleaned.indexOf('<', i);
+        const textSegment = lt === -1 ? cleaned.slice(i) : cleaned.slice(i, lt);
+        if (textSegment.trim().length > 0 && stack.length === 0) {
+            const snippet = textSegment.trim().slice(0, 36);
+            return {
+                valid: false,
+                empty: false,
+                error: `Etiket dışı ham metin bulundu: "${snippet}". Web çıktısı alabilmek için metninizi uygun HTML açılış ve kapanış etiketleri (<etiket>içerik</etiket>) içine alın.`
+            };
+        }
+
+        if (lt === -1) break;
+
+        // Kapanmamış '<' karakteri veya özellik içindeki tırnakları atlayarak '>' ara
+        let j = lt + 1;
+        let quote = null;
+        let gt = -1;
+        while (j < len) {
+            const ch = cleaned[j];
+            if (quote) {
+                if (ch === quote) quote = null;
+            } else {
+                if (ch === '"' || ch === "'") quote = ch;
+                else if (ch === '>') { gt = j; break; }
+            }
+            j++;
+        }
+
+        if (gt === -1) {
+            const snippet = cleaned.slice(lt, lt + 30).trim();
+            return {
+                valid: false,
+                empty: false,
+                error: `Kapanmamış etiket sözdizimi: "${snippet}". Etiketin sonunu '>' karakteriyle kapatın.`
+            };
+        }
+
+        const inner = cleaned.slice(lt + 1, gt).trim();
+        const tagMatch = inner.match(/^(\/)?\s*([a-zA-Z][a-zA-Z0-9-]*)\b([\s\S]*)$/);
+        if (!tagMatch) {
+            const snippet = cleaned.slice(lt, gt + 1).trim();
+            return {
+                valid: false,
+                empty: false,
+                error: `Geçersiz HTML etiketi: "${snippet}". Etiketler geçerli bir etiket adıyla ve <etiket>içerik</etiket> yapısında yazılmalıdır.`
+            };
+        }
+
+        hasAnyTag = true;
+        const isClosing = !!tagMatch[1];
+        const tagName = tagMatch[2].toLowerCase();
+        const isSelfClosing = inner.endsWith('/') || HTML_VOID_TAGS.has(tagName);
+
+        if (isClosing) {
+            if (stack.length === 0) {
+                return {
+                    valid: false,
+                    empty: false,
+                    error: `Açılış etiketi olmadan </${tagName}> kapanış etiketi kullanılmış.`
+                };
+            }
+            const top = stack[stack.length - 1];
+            if (top !== tagName) {
+                return {
+                    valid: false,
+                    empty: false,
+                    error: `Etiket uyuşmazlığı: <${top}> açıldı ancak </${tagName}> ile kapatılmaya çalışıldı.`
+                };
+            }
+            stack.pop();
+            i = gt + 1;
+            continue;
+        }
+
+        if (tagName === 'style' || tagName === 'script') {
+            if (isSelfClosing) {
+                i = gt + 1;
+                continue;
+            }
+            const closeRe = new RegExp(`<\\/\\s*${tagName}\\s*>`, 'i');
+            const rest = cleaned.slice(gt + 1);
+            const closeMatch = closeRe.exec(rest);
+            if (!closeMatch) {
+                return {
+                    valid: false,
+                    empty: false,
+                    error: `<${tagName}> etiketi kapatılmamış. Sonuna </${tagName}> ekleyin.`
+                };
+            }
+            i = gt + 1 + closeMatch.index + closeMatch[0].length;
+            continue;
+        }
+
+        if (!isSelfClosing) {
+            stack.push(tagName);
+        }
+        i = gt + 1;
+    }
+
+    if (!hasAnyTag) {
+        return {
+            valid: false,
+            empty: false,
+            error: "Geçerli bir HTML etiketi bulunamadı. Ekran çıktısı alabilmek için metninizi uygun HTML etiketleri (<etiket>içerik</etiket>) içine yazmalısınız."
+        };
+    }
+
+    if (stack.length > 0) {
+        const unclosed = stack[stack.length - 1];
+        return {
+            valid: false,
+            empty: false,
+            error: `<${unclosed}> etiketi kapatılmamış. Sonuna </${unclosed}> eklemelisiniz.`
+        };
+    }
+
+    return { valid: true, empty: false, error: null };
+}
+
+function renderHtmlOutputPlaceholder(frameDoc) {
+    if (!frameDoc) return;
+    frameDoc.open();
+    frameDoc.write(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="utf-8">
+            <style>
+                body { font-family: system-ui, -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; background: #0b1426; color: #94a3b8; }
+                .hint-box { text-align: center; border: 1.5px dashed rgba(56, 189, 248, 0.35); background: rgba(13, 26, 51, 0.72); border-radius: 14px; padding: 24px; max-width: 82%; }
+                .hint-icon { font-size: 26px; margin-bottom: 8px; color: #38bdf8; }
+                .hint-text { font-size: 13px; font-weight: 500; line-height: 1.55; color: #cbd5e1; }
+                .hint-text strong { color: #f8fafc; }
+            </style>
+        </head>
+        <body>
+            <div class="hint-box">
+                <div class="hint-icon">&lt;/&gt;</div>
+                <div class="hint-text">Web çıktısı burada görüntülenecektir.<br>Kodunuzu yazdıktan sonra <strong>Çalıştır</strong> butonuna basın.</div>
+            </div>
+        </body>
+        </html>
+    `);
+    frameDoc.close();
+}
+
+function renderHtmlOutputError(frameDoc, errorMessage) {
+    if (!frameDoc) return;
+    frameDoc.open();
+    frameDoc.write(`
+        <!DOCTYPE html>
+        <html>
+        <head>
+            <meta charset="utf-8">
+            <style>
+                body { font-family: system-ui, -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; padding: 18px; box-sizing: border-box; background: #0b1426; color: #f1f5f9; }
+                .err-card { width: 100%; max-width: 440px; background: linear-gradient(165deg, #0d1a33, #081224); border: 1.5px solid rgba(56, 189, 248, 0.5); border-radius: 14px; padding: 18px; box-shadow: 0 14px 36px rgba(2, 6, 23, 0.65); }
+                .err-title { font-size: 14.5px; font-weight: 700; color: #eb7a7a; margin: 0 0 10px 0; }
+                .err-detail { font-size: 13px; line-height: 1.55; color: #f09a9a; background: rgba(235, 122, 122, 0.08); border: 1px solid rgba(217, 107, 107, 0.24); border-left: 3px solid #d96b6b; border-radius: 9px; padding: 10px 12px; margin-bottom: 10px; }
+                .err-note { font-size: 12px; line-height: 1.5; color: #e2e8f0; margin: 0; }
+            </style>
+        </head>
+        <body>
+            <div class="err-card">
+                <h4 class="err-title">HTML Çıktısı Üretilemedi</h4>
+                <div class="err-detail">${escapeHtml(errorMessage || 'Geçersiz HTML sözdizimi.')}</div>
+                <p class="err-note">Etiketsiz düz metin veya kapatılmamış etiketlerle web çıktısı oluşturulmaz. Düzelttikten sonra tekrar <strong>Çalıştır</strong> butonuna basın.</p>
+            </div>
+        </body>
+        </html>
+    `);
+    frameDoc.close();
+}
+
+function resetLessonOutputPanel(langKey) {
+    const aiLinesBox = document.getElementById("lesson-output-ai-lines");
+    if (aiLinesBox) aiLinesBox.style.display = "none";
+
+    const outputFrame = document.getElementById("lesson-output-frame");
+    const outputConsole = document.getElementById("lesson-output-console");
+    const outputBadge = document.getElementById("lesson-output-badge");
+    const outputTitle = document.getElementById("lesson-output-title");
+
+    if (langKey === 'html' || langKey === 'css') {
+        if (outputFrame) {
+            outputFrame.style.display = "block";
+            const frameDoc = outputFrame.contentDocument || outputFrame.contentWindow.document;
+            renderHtmlOutputPlaceholder(frameDoc);
+        }
+        if (outputConsole) outputConsole.style.display = "none";
+        if (outputBadge) {
+            outputBadge.innerText = "HTML/CSS Önizleme";
+            outputBadge.style.color = "#38bdf8";
+            outputBadge.style.background = "rgba(56,189,248,0.15)";
+        }
+        if (outputTitle) outputTitle.innerText = "Web Çıktısı";
+    } else {
+        if (outputFrame) outputFrame.style.display = "none";
+        if (outputConsole) {
+            outputConsole.style.display = "block";
+            outputConsole.innerHTML = `
+                <div class="term-line term-prompt" style="color:#64748b; margin-bottom:6px;">[${langKey.toUpperCase()} Konsolu Hazır]</div>
+                <div class="term-line" style="color:#94a3b8; font-style:italic; padding:10px 0;">(Çıktı almak için editöre kodunuzu yazıp 'Çalıştır' butonuna basın)</div>
+            `;
+        }
+        if (outputBadge) {
+            outputBadge.innerText = `${langKey.toUpperCase()} Console`;
+            outputBadge.style.color = "#4ade80";
+            outputBadge.style.background = "rgba(74,222,128,0.15)";
+        }
+        if (outputTitle) outputTitle.innerText = "Terminal / Konsol";
+    }
+}
+
+// İnteraktif Ders Kodunu Çalıştır (Yalnızca Çalıştır butonuna basıldığında çalışır)
+function runLessonCode() {
+    hasRunCurrentCode = true;
     const aiLinesBox = document.getElementById("lesson-output-ai-lines");
     if (aiLinesBox) aiLinesBox.style.display = "none";
 
@@ -2121,41 +2382,35 @@ function runLessonCode(isLiveUpdate = false) {
         if (outputFrame) outputFrame.style.display = "block";
         if (outputConsole) outputConsole.style.display = "none";
         if (outputBadge) {
-            outputBadge.innerText = "HTML/CSS Live";
+            outputBadge.innerText = "HTML/CSS Önizleme";
             outputBadge.style.color = "#38bdf8";
             outputBadge.style.background = "rgba(56,189,248,0.15)";
         }
-        if (outputTitle) outputTitle.innerText = "Canlı Web Görünümü";
+        if (outputTitle) outputTitle.innerText = "Web Çıktısı";
 
         if (outputFrame) {
             const frameDoc = outputFrame.contentDocument || outputFrame.contentWindow.document;
-            const strippedHtml = code.replace(/<!--[\s\S]*?-->/g, '').trim();
+            const htmlCheck = validateStrictHtmlOutput(code);
 
-            frameDoc.open();
-            if (!strippedHtml) {
-                // Kod boş veya sadece yorum satırlarından ibaretse temiz yer tutucu göster, hayalet metin basma!
-                frameDoc.write(`
-                    <!DOCTYPE html>
-                    <html>
-                    <head>
-                        <meta charset="utf-8">
-                        <style>
-                            body { font-family: system-ui, -apple-system, sans-serif; display: flex; align-items: center; justify-content: center; height: 100vh; margin: 0; background: #ffffff; color: #94a3b8; }
-                            .hint-box { text-align: center; border: 2px dashed #cbd5e1; border-radius: 14px; padding: 24px; max-width: 82%; }
-                            .hint-icon { font-size: 32px; margin-bottom: 8px; }
-                            .hint-text { font-size: 13px; font-weight: 500; line-height: 1.5; color: #64748b; }
-                        </style>
-                    </head>
-                    <body>
-                        <div class="hint-box">
-                            <div class="hint-icon">🌐</div>
-                            <div class="hint-text">Canlı web önizlemesi burada görüntülenecektir.<br>Editöre kodunuzu yazıp <strong>'Çalıştır'</strong> butonuna basın.</div>
-                        </div>
-                    </body>
-                    </html>
-                `);
-                window.lastRunCodeState = { lang: 'html', hasError: false, error: null, output: '' };
+            if (htmlCheck.empty) {
+                renderHtmlOutputPlaceholder(frameDoc);
+                window.lastRunCodeState = {
+                    lang: langKey,
+                    hasError: true,
+                    error: 'Lütfen önce geçerli HTML etiketleriyle kodunuzu yazın.',
+                    output: ''
+                };
+            } else if (!htmlCheck.valid) {
+                renderHtmlOutputError(frameDoc, htmlCheck.error);
+                window.lastRunCodeState = {
+                    lang: langKey,
+                    hasError: true,
+                    error: htmlCheck.error,
+                    output: ''
+                };
             } else {
+                const renderableHtml = sanitizeAutoTaskHtmlComment(code);
+                frameDoc.open();
                 frameDoc.write(`
                     <!DOCTYPE html>
                     <html>
@@ -2166,13 +2421,13 @@ function runLessonCode(isLiveUpdate = false) {
                         </style>
                     </head>
                     <body>
-                        ${code}
+                        ${renderableHtml}
                     </body>
                     </html>
                 `);
-                window.lastRunCodeState = { lang: 'html', hasError: false, error: null, output: code };
+                frameDoc.close();
+                window.lastRunCodeState = { lang: langKey, hasError: false, error: null, output: renderableHtml };
             }
-            frameDoc.close();
         }
     } else {
         if (outputFrame) outputFrame.style.display = "none";
@@ -2210,21 +2465,14 @@ function runLessonCode(isLiveUpdate = false) {
     }
 }
 
-// Editör Dinleyicisi: Kullanıcı yazdıkça canlı önizleme ve bayrak güncelleme
+// Editör Dinleyicisi: Kullanıcı yazdıkça otomatik çıktı üretmez, yalnızca yeniden Çalıştır bayrağını sıfırlar
 function setupLessonEditorAutoListeners() {
     const editor = document.getElementById("lesson-code-editor");
     if (!editor || editor._hasAutoInputBound) return;
     editor._hasAutoInputBound = true;
 
     editor.addEventListener("input", () => {
-        hasRunCurrentCode = false; // Kod değişti, dersi tamamlamadan önce tekrar çalıştırılmalı!
-        const langKey = getLanguageKey(selectedLang || (userProfile && userProfile.selectedLanguage) || 'html');
-        if (langKey === 'html' || langKey === 'css') {
-            clearTimeout(window._liveHtmlDebounce);
-            window._liveHtmlDebounce = setTimeout(() => {
-                runLessonCode(true);
-            }, 300);
-        }
+        hasRunCurrentCode = false; // Kod değişti, dersi tamamlamadan önce tekrar Çalıştır'a basılmalı
     });
 }
 
@@ -2708,22 +2956,30 @@ function runCode() {
     if (activeSandboxLang === 'HTML') {
         if (outputFrame) outputFrame.style.display = "block";
         if (outputConsole) outputConsole.style.display = "none";
-        
+
         const frameDoc = outputFrame.contentDocument || outputFrame.contentWindow.document;
-        frameDoc.open();
-        frameDoc.write(`
-            <script>
-                window.onerror = function(msg, url, line) {
-                    window.parent.postMessage({type: 'js_error', message: msg, line: line}, '*');
-                    return false;
-                };
-            <\/script>
-            <style>
-                body { font-family: system-ui, -apple-system, sans-serif; padding: 12px; color: #1e293b; }
-            </style>
-            ${code}
-        `);
-        frameDoc.close();
+        const htmlCheck = validateStrictHtmlOutput(code);
+        if (htmlCheck.empty) {
+            renderHtmlOutputPlaceholder(frameDoc);
+        } else if (!htmlCheck.valid) {
+            renderHtmlOutputError(frameDoc, htmlCheck.error);
+        } else {
+            const renderableHtml = sanitizeAutoTaskHtmlComment(code);
+            frameDoc.open();
+            frameDoc.write(`
+                <script>
+                    window.onerror = function(msg, url, line) {
+                        window.parent.postMessage({type: 'js_error', message: msg, line: line}, '*');
+                        return false;
+                    };
+                <\/script>
+                <style>
+                    body { font-family: system-ui, -apple-system, sans-serif; padding: 12px; color: #1e293b; }
+                </style>
+                ${renderableHtml}
+            `);
+            frameDoc.close();
+        }
     } else {
         if (outputFrame) outputFrame.style.display = "none";
         if (outputConsole) outputConsole.style.display = "block";
@@ -3700,7 +3956,7 @@ let currentLessonAttempts = 0;
 
 function stripCodeComments(code, langKey) {
     if (!code) return "";
-    let cleaned = code
+    let cleaned = sanitizeAutoTaskHtmlComment(code)
         .replace(/\/\*[\s\S]*?\*\//g, "")
         .replace(/<!--[\s\S]*?-->/g, "")
         .replace(/(^|[\s;{}()])\/\/.*$/gm, "$1");
@@ -3734,53 +3990,53 @@ function validateLessonCodeSolution(rawCode, cleanCode, lesson, langKey) {
     const normClean = normalizeSpaces(cleanTrimmed);
     const mustInclude = lesson.mustInclude || [];
 
-    // 1. HTML Kontrolleri (yorumlar temizlenmiş cleanTrimmed üzerinden denetlenir)
+    // 1. HTML Kontrolleri (yorumlar temizlenmiş cleanTrimmed üzerinden denetlenir; cevabı doğrudan sızdırmaz)
     if (langKey === 'html') {
         for (let rule of mustInclude) {
             const ruleLower = rule.toLowerCase();
             if (ruleLower === '<h1' || ruleLower === '<h1>') {
                 if (!/<h1\b[^>]*>[\s\S]*?<\/h1>/i.test(cleanTrimmed)) {
-                    return { valid: false, error: "Lütfen açılış ve kapanış etiketleriyle tam bir <h1>...</h1> başlığı ekleyin." };
+                    return { valid: false, error: "Görevde istenen ana başlık etiketi eksik veya doğru kapatılmamış. Teori bölümündeki başlık etiketini kontrol edin." };
                 }
             } else if (ruleLower === '<p' || ruleLower === '<p>') {
                 if (!/<p\b[^>]*>[\s\S]*?<\/p>/i.test(cleanTrimmed)) {
-                    return { valid: false, error: "Lütfen açılış ve kapanış etiketleriyle tam bir <p>...</p> paragrafı ekleyin." };
+                    return { valid: false, error: "Görevde istenen paragraf etiketi eksik veya doğru kapatılmamış. Teori bölümünü gözden geçirin." };
                 }
             } else if (ruleLower === '<b' || ruleLower === '<b>' || ruleLower === '</b>') {
                 if (!/<(b|strong)\b[^>]*>[\s\S]*?<\/(b|strong)>/i.test(cleanTrimmed)) {
-                    return { valid: false, error: "Lütfen metinde kalınlaştırma yapmak için <b>...</b> veya <strong>...</strong> etiketi ekleyin." };
+                    return { valid: false, error: "Metni kalınlaştırmak için gereken vurgu etiketi eksik veya doğru kapatılmamış." };
                 }
             } else if (ruleLower === '<ul' || ruleLower === '<ul>') {
                 if (!/<ul\b[^>]*>[\s\S]*?<\/ul>/i.test(cleanTrimmed)) {
-                    return { valid: false, error: "Lütfen <ul>...</ul> liste etiketini kullanın." };
+                    return { valid: false, error: "Sırasız liste kapsayıcı etiketi eksik veya doğru kapatılmamış." };
                 }
             } else if (ruleLower === '<li' || ruleLower === '<li>') {
                 if (!/<li\b[^>]*>[\s\S]*?<\/li>/i.test(cleanTrimmed)) {
-                    return { valid: false, error: "Lütfen liste içine en az bir <li>...</li> öğesi ekleyin." };
+                    return { valid: false, error: "Liste içine en az bir liste öğesi etiketi eklemelisiniz." };
                 }
             } else if (ruleLower === '<a' || ruleLower === 'href=') {
                 if (!/<a\b[^>]*href\s*=\s*['"][^'"]+['"][^>]*>[\s\S]*?<\/a>/i.test(cleanTrimmed)) {
-                    return { valid: false, error: "Lütfen geçerli bir href özniteliğine sahip <a href='...'>...</a> bağlantısı ekleyin." };
+                    return { valid: false, error: "Bağlantı etiketi veya yönlendirme (href) özniteliği eksik." };
                 }
             } else if (ruleLower === '<img' || ruleLower === 'src=') {
                 if (!/<img\b[^>]*src\s*=\s*['"][^'"]+['"][^>]*>/i.test(cleanTrimmed)) {
-                    return { valid: false, error: "Lütfen geçerli bir src yoluna sahip <img src='...'> görsel etiketi ekleyin." };
+                    return { valid: false, error: "Görsel etiketi veya kaynak yolu (src) özniteliği eksik." };
                 }
             } else if (ruleLower === '<table' || ruleLower === '<table>') {
                 if (!/<table\b[^>]*>[\s\S]*?<\/table>/i.test(cleanTrimmed)) {
-                    return { valid: false, error: "Lütfen <table>...</table> tablo yapısını ekleyin." };
+                    return { valid: false, error: "Tablo kapsayıcı etiketi eksik veya doğru kapatılmamış." };
                 }
             } else if (ruleLower === '<form' || ruleLower === '<form>') {
                 if (!/<form\b[^>]*>[\s\S]*?<\/form>/i.test(cleanTrimmed)) {
-                    return { valid: false, error: "Lütfen <form>...</form> form etiketini ekleyin." };
+                    return { valid: false, error: "Form kapsayıcı etiketi eksik veya doğru kapatılmamış." };
                 }
             } else if (ruleLower === '<input') {
                 if (!/<input\b[^>]*>/i.test(cleanTrimmed)) {
-                    return { valid: false, error: "Lütfen form içine bir <input> girdi alanı ekleyin." };
+                    return { valid: false, error: "Form içine bir kullanıcı veri giriş alanı etiketi eklemelisiniz." };
                 }
             } else {
                 if (!normClean.includes(normalizeSpaces(rule))) {
-                    return { valid: false, error: lesson.errorMsg || `Kodunuzda '${rule}' kuralı eksik!` };
+                    return { valid: false, error: lesson.errorMsg || "Kodunuzda görevdeki beklenen yapı eksik. Teori kartını kontrol ederek tekrar deneyin." };
                 }
             }
         }
@@ -3910,35 +4166,72 @@ function completeCurrentLesson() {
     if (!isMiniProject && lesson.quiz && lesson.quiz.options && lesson.quiz.options.length > 0) {
         const selected = document.querySelector('input[name="quiz_answer"]:checked');
         if (!selected) {
-            alert("⚠️ Lütfen dersi tamamlamadan önce yandaki mini testi cevaplayın!");
+            showCoddyDialog("", {
+                source: "COD+ IDE · Sistem Doğrulama",
+                kind: "warning",
+                title: "Mini Test Cevaplanmadı",
+                errorDetail: "Dersi tamamlamadan önce sol paneldeki mini test sorusunu işaretlemelisiniz.",
+                body: "Doğru şıkkı seçtikten sonra 'Dersi Tamamla' butonuna tekrar basın."
+            });
             return;
         }
         
         if (parseInt(selected.value) !== lesson.quiz.correctIndex) {
             currentLessonAttempts++;
             const hRes = registerHeartMistake(lesson);
-            alert("❌ Mini test cevabınız yanlış! Lütfen teoriyi tekrar inceleyip doğru şıkkı bulun." + formatHeartFeedback(hRes));
+            const selectedOpt = (lesson.quiz.options[parseInt(selected.value)] || "");
+            showCoddyDialog("", {
+                source: "COD+ IDE · Sistem Doğrulama",
+                kind: "error",
+                title: "Mini Test Cevabı Yanlış",
+                errorDetail: "Seçilen şık dersin kavramıyla eşleşmiyor. Teori bölümünü kısaca tekrar gözden geçirin.",
+                body: "Doğru seçeneği işaretleyip yeniden deneyebilirsiniz.",
+                meta: formatHeartFeedback(hRes).trim(),
+                metaLost: !!hRes.lostHeart,
+                aiHintPrompt: `"${lesson.title}" dersindeki "${lesson.quiz.question}" sorusunda "${selectedOpt}" seçeneğini seçtim ama yanlış çıktı. Cevabı direkt vermeden mantığını ipucuyla açıklar mısın?`,
+                onClose: () => {
+                    if (userHearts <= 0) {
+                        openHeartsModal("💔 3 yanlış sonucu son canın da tükendi! 3 hızlı soruyu doğru çözerek hemen +1 ❤️ can kazanabilirsin.");
+                    }
+                }
+            });
             checkFailure(lesson);
-            if (userHearts <= 0) {
-                openHeartsModal("💔 3 yanlış sonucu son canın da tükendi! 3 hızlı soruyu doğru çözerek hemen +1 ❤️ can kazanabilirsin.");
-            }
             return;
         }
     }
 
     // 2. Kod Boşluk / Şablon Kontrolü
     if (!strippedEditorText) {
-        alert("❌ Kod Alanı Boş!\n\nLütfen dersi tamamlamak için editöre kodunuzu yazın.");
+        showCoddyDialog("", {
+            source: "COD+ IDE · Sistem Doğrulama",
+            kind: "error",
+            title: "Kod Alanı Boş",
+            errorDetail: "Editörde çalıştırılabilir bir kod bulunamadı.",
+            body: "Dersi tamamlamak için görevde istenen kodu editöre yazıp 'Çalıştır' butonuna basın."
+        });
         return;
     }
     if (lesson.initialCode && rawEditorText.trim() === lesson.initialCode.trim()) {
-        alert("⚠️ Başlangıç Şablonunu Değiştirmediniz!\n\nLütfen dersin görevini yerine getiren kendi kodunuzu yazıp tekrar 'Çalıştır' butonuna basın.");
+        showCoddyDialog("", {
+            source: "COD+ IDE · Sistem Doğrulama",
+            kind: "warning",
+            title: "Başlangıç Şablonunu Değiştirmediniz",
+            errorDetail: "Editördeki kod hâlâ dersin başlangıç şablonuyla aynı.",
+            body: "Lütfen dersin görevini yerine getiren kendi kodunuzu yazıp tekrar 'Çalıştır' butonuna basın.",
+            aiHintPrompt: `"${lesson.title}" dersinde başlangıç şablonunu nasıl düzenlemem gerekiyor? Kodu yazmadan küçük bir ipucu verir misin?`
+        });
         return;
     }
 
     // 3. Kod Çalıştırıldı mı Kontrolü (TÜM DERSLER İÇİN ZORUNLU!)
     if (!hasRunCurrentCode) {
-        alert("⚠️ Kodunuzu Test Edin:\n\nDersi tamamlamadan önce lütfen yazdığınız kodu 'Çalıştır' butonuna basarak test edin!");
+        showCoddyDialog("", {
+            source: "COD+ IDE · Sistem Doğrulama",
+            kind: "warning",
+            title: "Önce Kodunuzu Test Edin",
+            errorDetail: "Dersi tamamlamadan önce yazdığınız kodu çalıştırmanız gerekiyor.",
+            body: "Sağ üstteki yeşil 'Çalıştır' butonuna basarak çıktıyı gözlemleyin, ardından dersi tamamlayın."
+        });
         return;
     }
 
@@ -3946,11 +4239,23 @@ function completeCurrentLesson() {
     if (window.lastRunCodeState && window.lastRunCodeState.hasError) {
         currentLessonAttempts++;
         const hRes = registerHeartMistake(lesson);
-        alert(`❌ Kodunuzda Hata Var!\n\n${window.lastRunCodeState.error || 'Sözdizimi hatası'}\n\nLütfen hatayı düzeltip tekrar 'Çalıştır' butonuna basın.` + formatHeartFeedback(hRes));
+        const runtimeErr = window.lastRunCodeState.error || 'Sözdizimi hatası';
+        showCoddyDialog("", {
+            source: "COD+ IDE · Sistem Doğrulama",
+            kind: "error",
+            title: "Kodunuzda Çalıştırma Hatası Var",
+            errorDetail: runtimeErr,
+            body: "Hatayı düzelttikten sonra tekrar 'Çalıştır' butonuna basın.",
+            meta: formatHeartFeedback(hRes).trim(),
+            metaLost: !!hRes.lostHeart,
+            aiHintPrompt: `"${lesson.title}" dersinde şu çalıştırma hatasını aldım: "${runtimeErr}". Yazdığım kod:\n${rawEditorText}\nHatanın nedenini cevabı vermeden ipucuyla açıklar mısın?`,
+            onClose: () => {
+                if (userHearts <= 0) {
+                    openHeartsModal("💔 3 yanlış sonucu son canın da tükendi! 3 hızlı soruyu doğru çözerek hemen +1 ❤️ can kazanabilirsin.");
+                }
+            }
+        });
         checkFailure(lesson);
-        if (userHearts <= 0) {
-            openHeartsModal("💔 3 yanlış sonucu son canın da tükendi! 3 hızlı soruyu doğru çözerek hemen +1 ❤️ can kazanabilirsin.");
-        }
         return;
     }
 
@@ -3959,11 +4264,22 @@ function completeCurrentLesson() {
     if (!valResult.valid) {
         currentLessonAttempts++;
         const hRes = registerHeartMistake(lesson);
-        alert(`❌ Kodunuz Eksik veya Yanlış!\n\n${valResult.error}` + formatHeartFeedback(hRes));
+        showCoddyDialog("", {
+            source: "COD+ IDE · Sistem Doğrulama",
+            kind: "error",
+            title: "Kodunuz Eksik veya Yanlış",
+            errorDetail: valResult.error,
+            body: "Eksik ya da hatalı kısmı düzeltip 'Çalıştır' butonuna bastıktan sonra tekrar kontrol edin.",
+            meta: formatHeartFeedback(hRes).trim(),
+            metaLost: !!hRes.lostHeart,
+            aiHintPrompt: `"${lesson.title}" dersinde sistem şu doğrulama hatasını verdi: "${valResult.error}". Yazdığım kod:\n${rawEditorText}\nBana cevabı doğrudan vermeden nereyi düzeltmem gerektiğini Sokratik bir ipucuyla anlatır mısın?`,
+            onClose: () => {
+                if (userHearts <= 0) {
+                    openHeartsModal("💔 3 yanlış sonucu son canın da tükendi! 3 hızlı soruyu doğru çözerek hemen +1 ❤️ can kazanabilirsin.");
+                }
+            }
+        });
         checkFailure(lesson);
-        if (userHearts <= 0) {
-            openHeartsModal("💔 3 yanlış sonucu son canın da tükendi! 3 hızlı soruyu doğru çözerek hemen +1 ❤️ can kazanabilirsin.");
-        }
         return;
     }
 
@@ -4449,10 +4765,10 @@ const SHOP_FRAMES = {
 };
 
 const SHOP_CODDY_THEMES = {
-    cyber_blue: { id: 'cyber_blue', name: 'Siber Mavi', price: 0, accent: '#00f2fe', desc: 'Varsayılan COD+ neon mavi asistan ışığı.' },
-    emerald: { id: 'emerald', name: 'Zümrüt Yeşil', price: 100, accent: '#10b981', desc: 'Canlı zümrüt yeşili Coddy göz/anten rengi.' },
+    cyber_blue: { id: 'cyber_blue', name: 'Siber Mavi', price: 0, accent: '#00f2fe', desc: 'Varsayılan COD+ Asistan neon mavi robot ışığı.' },
+    emerald: { id: 'emerald', name: 'Zümrüt Yeşil', price: 100, accent: '#10b981', desc: 'Canlı zümrüt yeşili COD+ Asistan göz ve anten rengi.' },
     neon_purple: { id: 'neon_purple', name: 'Mor Neon', price: 100, accent: '#c084fc', desc: 'Fütüristik mor neon enerji halkası.' },
-    gold: { id: 'gold', name: 'Altın Parıltı', price: 100, accent: '#fbbf24', desc: 'Prestijli altın sarısı Coddy asistan teması.' }
+    gold: { id: 'gold', name: 'Altın Parıltı', price: 100, accent: '#fbbf24', desc: 'Prestijli altın sarısı COD+ Asistan teması.' }
 };
 
 const SHOP_TL_PACKS = [
@@ -4733,10 +5049,10 @@ function buyOrEquipCoddyTheme(themeId) {
         userGems -= theme.price;
         shopState.ownedCoddyThemes.push(themeId);
         shopState.equippedCoddyTheme = themeId;
-        showShopToast(`🤖 Coddy Asistan "${theme.name}" teması açıldı ve uygulandı!`);
+        showShopToast(`COD+ Asistan "${theme.name}" teması açıldı ve uygulandı!`);
     } else {
         shopState.equippedCoddyTheme = themeId;
-        showShopToast(`🤖 Coddy Asistan "${theme.name}" teması seçildi!`);
+        showShopToast(`COD+ Asistan "${theme.name}" teması seçildi!`);
     }
     applyCoddyTheme();
     saveShopState();
@@ -7391,6 +7707,18 @@ function submitNewTask() {
     tasks.unshift(newTask);
     saveTasks(tasks);
 
+    if (typeof recordMentorEvent === "function") {
+        recordMentorEvent("task_assigned", {
+            project_id: projId,
+            project_title: newTask.projectTitle,
+            task_id: newTask.id,
+            task_title: title,
+            assignee: assignee,
+            tech: tech,
+            feedback: desc
+        });
+    }
+
     closeAssignTaskModal();
     alert(`📋 "${title}" görevi başarıyla oluşturuldu ve ${assignee} adlı üyeye atandı!`);
 }
@@ -7665,6 +7993,18 @@ function confirmTaskApproval() {
                 task.mentorFeedback = feedback;
                 learnMentorAdvice(task.title, feedback);
             }
+            if (typeof recordMentorEvent === "function") {
+                recordMentorEvent("advisor_supervision_note", {
+                    project_id: task.projectId,
+                    project_title: task.projectTitle,
+                    task_id: task.id,
+                    task_title: task.title,
+                    assignee: task.assignee,
+                    tech: task.tech,
+                    feedback: feedback || "(Gözetim incelemesi)",
+                    metadata: { stage: "advisor_preview" }
+                });
+            }
             saveTasks(tasks);
             closeReviewTaskModal();
             renderTasks();
@@ -7676,6 +8016,19 @@ function confirmTaskApproval() {
         task.status = "manager_approved";
         task.managerApprovedBy = (userProfile.username || 'Deniz Kaya') + ' (Proje Yöneticisi)';
         task.managerFeedback = feedback || "Proje yöneticisi tarafından incelendi ve onaylandı.";
+
+        if (typeof recordMentorEvent === "function") {
+            recordMentorEvent("manager_task_approved", {
+                project_id: task.projectId,
+                project_title: task.projectTitle,
+                task_id: task.id,
+                task_title: task.title,
+                assignee: task.assignee,
+                tech: task.tech,
+                feedback: task.managerFeedback,
+                metadata: { stage: "manager_review" }
+            });
+        }
 
         saveTasks(tasks);
         closeReviewTaskModal();
@@ -7695,6 +8048,19 @@ function confirmTaskApproval() {
         task.advisorApprovedBy = (userProfile.username || 'Danışman') + ' (Danışman)';
         task.mentorFeedback = feedback || "Danışman nihai kontrolü tamamlandı, görev başarıyla onaylandı.";
         learnMentorAdvice(task.title, task.mentorFeedback);
+
+        if (typeof recordMentorEvent === "function") {
+            recordMentorEvent("advisor_task_approved", {
+                project_id: task.projectId,
+                project_title: task.projectTitle,
+                task_id: task.id,
+                task_title: task.title,
+                assignee: task.assignee,
+                tech: task.tech,
+                feedback: task.mentorFeedback,
+                metadata: { stage: "advisor_final", xp_awarded: 50 }
+            });
+        }
 
         saveTasks(tasks);
         closeReviewTaskModal();
@@ -7722,6 +8088,19 @@ function confirmTaskRevision() {
 
     if (userProfile.role === 'danisman') {
         learnMentorAdvice(task.title, feedback);
+    }
+
+    if (typeof recordMentorEvent === "function") {
+        recordMentorEvent("task_revision_requested", {
+            project_id: task.projectId,
+            project_title: task.projectTitle,
+            task_id: task.id,
+            task_title: task.title,
+            assignee: task.assignee,
+            tech: task.tech,
+            feedback: feedback,
+            metadata: { author_role: authorRole }
+        });
     }
 
     saveTasks(tasks);
@@ -8205,6 +8584,72 @@ function learnMentorAdvice(topic, feedback) {
 }
 
 // ============================================================
+// DANIŞMAN DAVRANIŞ OLAY KAYDI (MENTOR BEHAVIOR EVENTS LOG)
+// ============================================================
+const ESMA_MENTOR_LEARN_ENDPOINT = window.ESMA_MENTOR_LEARN_ENDPOINT || (
+    (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))
+        ? 'http://localhost:5000/api/ai/mentor-learn'
+        : 'https://cod2026-socratic-ai.onrender.com/api/ai/mentor-learn'
+);
+
+function getMentorEvents() {
+    try {
+        const saved = localStorage.getItem("codplus_mentor_events");
+        if (saved) {
+            const parsed = JSON.parse(saved);
+            if (Array.isArray(parsed)) return parsed;
+        }
+    } catch (e) {}
+    return [];
+}
+
+function saveMentorEvents(events) {
+    try {
+        const capped = Array.isArray(events) ? events.slice(0, 100) : [];
+        localStorage.setItem("codplus_mentor_events", JSON.stringify(capped));
+    } catch (e) {}
+}
+
+function recordMentorEvent(eventType, payload = {}) {
+    if (!eventType) return null;
+    const evt = {
+        id: "mevt_" + Date.now() + "_" + Math.random().toString(36).slice(2, 6),
+        type: eventType,
+        mentor_name: (userProfile && (userProfile.username || userProfile.name)) || "Danışman",
+        mentor_email: (userProfile && userProfile.email) || "",
+        mentor_role: (userProfile && userProfile.role) || "ogrenci",
+        project_id: payload.project_id || null,
+        project_title: payload.project_title || null,
+        task_id: payload.task_id || null,
+        task_title: payload.task_title || null,
+        assignee: payload.assignee || null,
+        tech: payload.tech || null,
+        feedback: payload.feedback || "",
+        metadata: payload.metadata || {},
+        timestamp: new Date().toISOString()
+    };
+
+    const events = getMentorEvents();
+    events.unshift(evt);
+    saveMentorEvents(events);
+
+    if (ESMA_MENTOR_LEARN_ENDPOINT && typeof fetch === "function") {
+        try {
+            fetch(ESMA_MENTOR_LEARN_ENDPOINT, {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                    user_id: evt.mentor_email || evt.mentor_name,
+                    event: evt
+                })
+            }).catch(() => {});
+        } catch (e) {}
+    }
+
+    return evt;
+}
+
+// ============================================================
 // ARKADAŞLIK VE İLETİŞİM AĞI MODÜLÜ
 // ============================================================
 
@@ -8643,11 +9088,64 @@ function inviteActiveChatFriendToDuel() {
 
 let isCoddyAiMinimized = false;
 
+function getAiPersonaMeta(mode = null) {
+    const resolved = mode || (typeof resolveCoddyAiMode === "function" ? resolveCoddyAiMode("", null) : "general_assistant");
+    if (resolved === "lesson_socratic") {
+        return {
+            mode: resolved,
+            name: "COD+ Koç",
+            badge: "Sokratik Koç",
+            color: "#38bdf8",
+            placeholder: "COD+ Koç'tan kademeli ipucu iste..."
+        };
+    }
+    if (resolved === "mentor_clone") {
+        return {
+            mode: resolved,
+            name: "COD+ Mentör",
+            badge: "Danışman",
+            color: "#c084fc",
+            placeholder: "COD+ Mentör'e proje veya ekip sorusu sor..."
+        };
+    }
+    if (resolved === "project_copilot") {
+        return {
+            mode: resolved,
+            name: "COD+ Asistan",
+            badge: "Proje Copilot",
+            color: "#34d399",
+            placeholder: "COD+ Asistan ile kod veya mimari geliştir..."
+        };
+    }
+    return {
+        mode: resolved,
+        name: "COD+ Asistan",
+        badge: "Asistan",
+        color: "#00f2fe",
+        placeholder: "COD+ Asistan'a bir soru sor..."
+    };
+}
+
+function syncAiWidgetIdentity(mode = null) {
+    const meta = getAiPersonaMeta(mode);
+    const titleEl = document.getElementById("coddy-ai-title-text");
+    const badgeEl = document.getElementById("coddy-ai-brand-badge");
+    const inputEl = document.getElementById("coddy-ai-input");
+    if (titleEl) titleEl.innerText = meta.name;
+    if (badgeEl) {
+        badgeEl.innerText = meta.badge;
+        badgeEl.style.color = meta.color;
+    }
+    if (inputEl) inputEl.placeholder = meta.placeholder;
+    return meta;
+}
+
 function toggleCoddyAiWidget() {
     const widget = document.getElementById("coddy-ai-widget");
     if (!widget) return;
     if (widget.classList.contains("hidden")) {
         widget.classList.remove("hidden");
+        syncAiWidgetIdentity();
         // Başlangıç konumlandırması (ekran boyutuna göre güvenli yerleşim)
         const isMobile = window.innerWidth <= 768;
         if (!widget.style.left || !widget.style.top) {
@@ -8780,55 +9278,241 @@ function initDraggableCoddyAi() {
     window.addEventListener("touchcancel", endDrag);
 }
 
+let coddyConversationHistory = [];
+let lessonHintAskCounts = {};
+let pendingCoddyAiMode = null;
+
+function getUserAiRankInfo() {
+    const role = (userProfile && userProfile.role) || 'ogrenci';
+    const xp = (typeof userXp !== 'undefined' ? userXp : ((userProfile && userProfile.xp) || 0)) || 0;
+    if (role === 'danisman') {
+        return { rank: 'Danışman', isAdvanced: true, xp };
+    }
+    const savedLevel = (userProfile && userProfile.level) || 'Çırak';
+    let rank = 'Çırak';
+    if (xp >= 3500) rank = 'Uzman';
+    else if (xp >= 1500) rank = 'Usta';
+    else if (xp >= 500) rank = 'Kalfa';
+    else if (['Kalfa', 'Usta', 'Uzman'].includes(savedLevel)) rank = savedLevel;
+
+    const isAdvanced = xp >= 500 || ['Kalfa', 'Usta', 'Uzman'].includes(rank);
+    return { rank, isAdvanced, xp };
+}
+
+function resolveCoddyAiMode(query = "", explicitMode = null) {
+    if (
+        explicitMode === "lesson_socratic" ||
+        explicitMode === "mentor_clone" ||
+        explicitMode === "project_copilot" ||
+        explicitMode === "general_assistant"
+    ) {
+        return explicitMode;
+    }
+    if (pendingCoddyAiMode) {
+        const chosen = pendingCoddyAiMode;
+        pendingCoddyAiMode = null;
+        return chosen;
+    }
+
+    const q = String(query || "").toLowerCase();
+    const isMentorRole = !!(userProfile && userProfile.role === "danisman");
+    const activeView = (typeof currentActiveView !== "undefined" && currentActiveView) ? currentActiveView : "map";
+    const rankInfo = getUserAiRankInfo();
+    const hasProjectTrack = !!(userProfile && userProfile.registeredWithProject);
+
+    if (activeView === "lesson") {
+        if (/\b(klon|danışman|mentör|mentor|görev dağıt)\b/i.test(q)) {
+            return "mentor_clone";
+        }
+        return "lesson_socratic";
+    }
+
+    if (isMentorRole || /\b(klon|danışman|mentör|mentor|revize|onay|görev ata|standart)\b/i.test(q)) {
+        return "mentor_clone";
+    }
+
+    if ((activeView === "projects" || activeView === "tasks" || activeView === "ide") && (rankInfo.isAdvanced || hasProjectTrack)) {
+        return "project_copilot";
+    }
+
+    if (rankInfo.isAdvanced && /\b(proje|kod|fonksiyon|api|sql|sorgu|hata|debug|mimari|bileşen|component|nasıl yazarım|örnek kod|geliştir)\b/i.test(q)) {
+        return "project_copilot";
+    }
+
+    return "general_assistant";
+}
+
+function getLessonHintKey(langKey, lessonId) {
+    return `${langKey || "html"}:${lessonId || 0}`;
+}
+
+function computeLessonHintTier(langKey, lessonId, increment = false) {
+    const key = getLessonHintKey(langKey, lessonId);
+    const prevAsks = lessonHintAskCounts[key] || 0;
+    const nextAsks = increment ? prevAsks + 1 : prevAsks;
+    if (increment) lessonHintAskCounts[key] = nextAsks;
+
+    const attempts = (typeof currentLessonAttempts !== "undefined" && currentLessonAttempts > 0) ? currentLessonAttempts : 0;
+    const score = Math.max(nextAsks, attempts >= 2 ? 3 : attempts === 1 ? 2 : 1);
+    return Math.min(3, Math.max(1, score));
+}
+
 function quickAiPrompt(type) {
     const input = document.getElementById("coddy-ai-input");
     if (!input) return;
 
+    const rankInfo = getUserAiRankInfo();
+    let explicitMode = null;
     if (type === 'proje_fikri') {
         input.value = "Bana portföyüm için geliştirebileceğim yaratıcı bir proje fikri ve aranan roller önerir misin?";
+        explicitMode = (rankInfo.isAdvanced || (userProfile && userProfile.registeredWithProject)) ? 'project_copilot' : 'general_assistant';
     } else if (type === 'kod_ipucu') {
-        input.value = "Aktif dersimdeki kodlama görevini çözmem için bana bir ipucu verir misin?";
+        if (typeof currentActiveView !== "undefined" && currentActiveView === "lesson") {
+            input.value = "Aktif dersimdeki kodlama görevini çözmem için bana ipucu verir misin?";
+            explicitMode = "lesson_socratic";
+        } else {
+            input.value = "Projemdeki mimari ve kodlama adımları için teknik destek ve örnek yapı önerir misin?";
+            explicitMode = (userProfile && userProfile.role === "danisman") ? "mentor_clone" : "project_copilot";
+        }
     } else if (type === 'mentor_tavsiye') {
         input.value = "Bir mentör olarak ekibimi nasıl daha verimli yönetebilir ve arkadaşlarımla proje geliştirebilirim?";
+        explicitMode = "mentor_clone";
     } else if (type === 'hangi_dil') {
         input.value = "Sıfırdan başlayan veya uzmanlaşmak isteyen biri için SQL, Python ve C++ dillerinin temel farkları nelerdir?";
+        explicitMode = "general_assistant";
     } else if (type === 'mentor_klon') {
-        input.value = "Danışmanımızın ekibe verdiği mimari tavsiyeleri ve proje standartlarını analiz edip özetler misin?";
+        input.value = "Danışmanımızın ekibe verdiği mimari tavsiyeleri, görev kararlarını ve proje standartlarını analiz edip özetler misin?";
+        explicitMode = "mentor_clone";
     }
-    submitCoddyAiMessage();
+    submitCoddyAiMessage(explicitMode);
 }
 
-function buildEsmaAiContext() {
+function buildEsmaAiContext(mode = null) {
+    const activeView = (typeof currentActiveView !== 'undefined' && currentActiveView) ? currentActiveView : 'map';
+    const effectiveMode = mode || resolveCoddyAiMode("", null);
+    const isLessonSocratic = (effectiveMode === "lesson_socratic");
     const langKey = getLanguageKey(selectedLang || (userProfile && userProfile.selectedLanguage) || 'html');
-    const activeCourses = (typeof getActiveCourseData === 'function') ? getActiveCourseData(langKey) : (courseData || []);
-    const lesson = (activeCourses && currentLessonId) ? activeCourses.find(l => l.id === currentLessonId) : null;
-    const editorEl = document.getElementById("lesson-code-editor") || document.getElementById("code-editor");
+    const rankInfo = getUserAiRankInfo();
+
+    const activeCourses = isLessonSocratic
+        ? ((typeof getActiveCourseData === 'function') ? getActiveCourseData(langKey) : (courseData || []))
+        : [];
+    const lesson = (isLessonSocratic && activeCourses && currentLessonId)
+        ? activeCourses.find(l => l.id === currentLessonId)
+        : null;
+
+    const lessonEditorEl = document.getElementById("lesson-code-editor");
+    const ideEditorEl = document.getElementById("code-editor");
     const stripHtml = (s) => String(s || '').replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+
+    const lessonCatalog = isLessonSocratic && Array.isArray(activeCourses)
+        ? activeCourses.map(l => ({
+            id: l.id,
+            title: l.title,
+            unit: l.unit || Math.ceil((l.id || 1) / 10),
+            desc: l.desc || '',
+            is_mini_project: !!(l.isMiniProject || (l.title && /MİNİ PROJE|BİTİRME PROJESİ/i.test(l.title)))
+        }))
+        : [];
+
+    let studentCode = '';
+    if (isLessonSocratic && lessonEditorEl) {
+        studentCode = lessonEditorEl.value;
+    } else if (!isLessonSocratic && activeView === 'ide' && ideEditorEl) {
+        studentCode = ideEditorEl.value;
+    }
+
+    const canProvideCode = !isLessonSocratic && (
+        effectiveMode === 'project_copilot' ||
+        effectiveMode === 'mentor_clone' ||
+        rankInfo.isAdvanced
+    );
+
+    let activeProjects = [];
+    let activeTasks = [];
+    if (effectiveMode === 'mentor_clone' || effectiveMode === 'project_copilot') {
+        if (typeof getProjects === 'function') {
+            activeProjects = getProjects().slice(0, 8).map(p => ({
+                id: p.id,
+                title: p.title,
+                category: p.category || (p.isCorporate ? 'Kurumsal / Yarışma' : 'Topluluk'),
+                tech: p.tech || [],
+                manager: p.manager || p.creator || null,
+                advisor: p.advisor || null,
+                members_count: Array.isArray(p.members) ? p.members.length : 0
+            }));
+        }
+        if (typeof getTasks === 'function') {
+            activeTasks = getTasks().slice(0, 12).map(t => ({
+                title: t.title,
+                project_title: t.projectTitle || '',
+                assignee: t.assignee || '',
+                tech: t.tech || '',
+                status: t.status || '',
+                mentor_feedback: t.mentorFeedback || ''
+            }));
+        }
+    }
+
     return {
+        user_id: (userProfile && (userProfile.email || userProfile.username)) || 'guest',
+        user_rank: rankInfo.rank,
+        is_advanced_user: rankInfo.isAdvanced,
+        can_provide_code: canProvideCode,
+        active_view: activeView,
         lang_key: langKey,
-        lesson_id: lesson ? lesson.id : (currentLessonId || null),
-        lesson_title: lesson ? lesson.title : null,
-        lesson_desc: lesson ? lesson.desc : null,
-        lesson_task: lesson ? stripHtml(lesson.task || lesson.theory || '') : null,
-        lesson_must_include: lesson && Array.isArray(lesson.mustInclude) ? lesson.mustInclude : [],
-        is_mini_project: !!(lesson && lesson.isMiniProject),
-        student_code: editorEl ? editorEl.value : '',
-        last_error: (window.lastRunCodeState && window.lastRunCodeState.hasError) ? window.lastRunCodeState.error : null,
-        attempts_on_current_lesson: typeof currentLessonAttempts !== 'undefined' ? currentLessonAttempts : 0,
+        lesson_id: isLessonSocratic && lesson ? lesson.id : null,
+        lesson_title: isLessonSocratic && lesson ? lesson.title : null,
+        lesson_desc: isLessonSocratic && lesson ? lesson.desc : null,
+        lesson_task: isLessonSocratic && lesson ? stripHtml(lesson.task || lesson.theory || '') : null,
+        lesson_must_include: isLessonSocratic && lesson && Array.isArray(lesson.mustInclude) ? lesson.mustInclude : [],
+        is_mini_project: isLessonSocratic ? !!(lesson && (lesson.isMiniProject || (lesson.title && /MİNİ PROJE|BİTİRME PROJESİ/i.test(lesson.title)))) : false,
+        student_code: studentCode,
+        last_error: ((isLessonSocratic || activeView === 'ide') && window.lastRunCodeState && window.lastRunCodeState.hasError)
+            ? window.lastRunCodeState.error
+            : null,
+        attempts_on_current_lesson: isLessonSocratic && typeof currentLessonAttempts !== 'undefined' ? currentLessonAttempts : 0,
         unlocked_level: typeof unlockedLevel !== 'undefined' ? unlockedLevel : 1,
-        xp: typeof userXp !== 'undefined' ? userXp : 0,
+        xp: rankInfo.xp,
         gems: typeof userGems !== 'undefined' ? userGems : 0,
-        weak_topics: getStudentWeaknesses()
+        weak_topics: getStudentWeaknesses(),
+        lesson_catalog: lessonCatalog,
+        active_projects: activeProjects,
+        active_tasks: activeTasks
     };
 }
 
-function submitCoddyAiMessage() {
+function submitCoddyAiMessage(explicitMode = null) {
     const input = document.getElementById("coddy-ai-input");
     const stream = document.getElementById("coddy-ai-chat-stream");
     if (!input || !stream) return;
 
     const query = input.value.trim();
     if (!query) return;
+
+    const mode = resolveCoddyAiMode(query, explicitMode);
+    const persona = syncAiWidgetIdentity(mode);
+    const context = buildEsmaAiContext(mode);
+    const lessonKey = getLessonHintKey(context.lang_key, context.lesson_id);
+    const hintTier = (mode === "lesson_socratic")
+        ? computeLessonHintTier(context.lang_key, context.lesson_id, true)
+        : null;
+
+    const scopedHistory = coddyConversationHistory
+        .filter(item => item.mode === mode && (mode !== "lesson_socratic" || item.lesson_key === lessonKey))
+        .slice(-10)
+        .map(item => ({ role: item.role, content: item.content }));
+
+    coddyConversationHistory.push({
+        role: "user",
+        content: query,
+        mode,
+        lesson_key: lessonKey,
+        timestamp: new Date().toISOString()
+    });
+    if (coddyConversationHistory.length > 24) {
+        coddyConversationHistory = coddyConversationHistory.slice(-24);
+    }
 
     // Kullanıcı mesajı balonu
     const userMsg = document.createElement("div");
@@ -8843,7 +9527,7 @@ function submitCoddyAiMessage() {
     const botLoading = document.createElement("div");
     botLoading.className = "ai-msg ai-msg-bot";
     botLoading.id = "ai-temp-loading";
-    botLoading.innerHTML = `<span style="color:#00f2fe;"><i class="fa-solid fa-spinner fa-spin"></i> COD+ düşünüyor...</span>`;
+    botLoading.innerHTML = `<span style="color:${persona.color};"><i class="fa-solid fa-spinner fa-spin"></i> ${escapeHtml(persona.name)} düşünüyor...</span>`;
     stream.appendChild(botLoading);
     stream.scrollTop = stream.scrollHeight;
 
@@ -8852,23 +9536,73 @@ function submitCoddyAiMessage() {
         const loading = document.getElementById("ai-temp-loading");
         if (loading) loading.remove();
 
-        // 1. Önce Esma'nın eğittiği yapay zeka modeline canlı ders bağlamıyla sorulur
-        let replyHtml = await queryEsmaAiModel(query, buildEsmaAiContext());
+        // 1. Önce Esma'nın eğittiği yapay zeka modeline tam mod/rütbe/kademe/geçmiş sözleşmesiyle sorulur
+        const aiResult = await queryEsmaAiModel(query, context, {
+            mode,
+            persona_name: persona.name,
+            hint_tier: hintTier,
+            conversation_history: scopedHistory
+        });
 
-        // 2. Esma'nın API'si henüz aktif değilse dahili COD+ AI kuralları yanıt üretir
+        let replyHtml = aiResult && aiResult.reply ? aiResult.reply : "";
+        let recommendedLessons = (aiResult && Array.isArray(aiResult.recommended_lessons)) ? aiResult.recommended_lessons : [];
+        let effectiveTier = (aiResult && aiResult.hint_tier_used) ? aiResult.hint_tier_used : hintTier;
+
+        // 2. Esma'nın API'si yanıt veremezse veya çevrimdışıysa dahili COD+ AI kademeli yanıt üretir
         if (!replyHtml) {
-            replyHtml = generateCodPlusAiResponse(query);
+            const fallback = generateCodPlusAiResponse(query, mode, hintTier, context);
+            if (fallback && typeof fallback === "object") {
+                replyHtml = fallback.reply || "";
+                if (Array.isArray(fallback.recommended_lessons)) {
+                    recommendedLessons = fallback.recommended_lessons;
+                }
+            } else {
+                replyHtml = String(fallback || "");
+            }
         }
+
+        const plainAssistantText = String(replyHtml).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+        coddyConversationHistory.push({
+            role: "assistant",
+            content: plainAssistantText,
+            mode,
+            lesson_key: lessonKey,
+            timestamp: new Date().toISOString()
+        });
+        if (coddyConversationHistory.length > 24) {
+            coddyConversationHistory = coddyConversationHistory.slice(-24);
+        }
+
+        let badgeLabel = "COD+ Asistan";
+        let badgeColor = "#00f2fe";
+        if (mode === "lesson_socratic") {
+            badgeLabel = `COD+ Koç · Seviye ${effectiveTier || 1}`;
+            badgeColor = "#38bdf8";
+        } else if (mode === "mentor_clone") {
+            badgeLabel = "COD+ Mentör";
+            badgeColor = "#c084fc";
+        } else if (mode === "project_copilot") {
+            badgeLabel = `COD+ Asistan · Proje Copilot (${escapeHtml(context.user_rank || 'Kalfa+')})`;
+            badgeColor = "#34d399";
+        }
+
+        const recHtml = recommendedLessons.length > 0
+            ? `<div style="margin-top:8px; padding-top:8px; border-top:1px solid rgba(56,189,248,0.2); display:flex; flex-wrap:wrap; gap:6px;">
+                <span style="width:100%; font-size:10.5px; color:#94a3b8; font-weight:600;">Tekrar Önerilen Dersler:</span>
+                ${recommendedLessons.map(l => `<button type="button" onclick="startLesson(${parseInt(l.id, 10) || 1})" style="background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.35); color:#7dd3fc; font-size:11px; padding:4px 8px; border-radius:8px; cursor:pointer; font-weight:600;">${escapeHtml(l.title || ('Ders ' + l.id))}</button>`).join('')}
+               </div>`
+            : "";
 
         const botReply = document.createElement("div");
         botReply.className = "ai-msg ai-msg-bot";
         botReply.innerHTML = `
-            <div style="font-size:11px; font-weight:700; color:#00f2fe; margin-bottom:4px; display:flex; align-items:center; gap:5px;">
-                <span>🤖 COD+ AI</span>
+            <div style="font-size:11px; font-weight:700; color:${badgeColor}; margin-bottom:4px; display:flex; align-items:center; gap:5px;">
+                <span>${badgeLabel}</span>
             </div>
             <div class="ai-msg-text">
                 ${replyHtml}
             </div>
+            ${recHtml}
         `;
         stream.appendChild(botReply);
         stream.scrollTop = stream.scrollHeight;
@@ -8878,41 +9612,63 @@ function submitCoddyAiMessage() {
 // ============================================================
 // ESMA YAPAY ZEKA MODELİ ENTEGRASYON KÖPRÜSÜ (ESMA AI API BRIDGE)
 // ============================================================
-// Esma yapay zeka öğrenimini tamamlayıp backend'i açtığında aşağıdaki endpoint'e bağlanır:
 let ESMA_AI_ENDPOINT = window.ESMA_AI_ENDPOINT || (
     (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))
         ? 'http://localhost:5000/api/ai/chat'
         : 'https://cod2026-socratic-ai.onrender.com/api/ai/chat'
-); 
+);
 
-async function queryEsmaAiModel(query, context = {}) {
+async function queryEsmaAiModel(query, context = {}, options = {}) {
     if (!ESMA_AI_ENDPOINT) return null;
+    const mode = options.mode || resolveCoddyAiMode(query);
+    const personaName = options.persona_name || getAiPersonaMeta(mode).name;
+    const hintTier = (options.hint_tier !== undefined) ? options.hint_tier : (mode === "lesson_socratic" ? computeLessonHintTier(context.lang_key, context.lesson_id, false) : null);
+    const conversationHistory = Array.isArray(options.conversation_history) ? options.conversation_history : [];
+    const rankInfo = getUserAiRankInfo();
+
     try {
         const res = await fetch(ESMA_AI_ENDPOINT, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
+                mode: mode,
+                persona_name: personaName,
+                user_id: context.user_id || (userProfile && (userProfile.email || userProfile.username)) || 'guest',
+                user_rank: context.user_rank || rankInfo.rank,
+                can_provide_code: context.can_provide_code !== undefined ? context.can_provide_code : (mode !== 'lesson_socratic' && rankInfo.isAdvanced),
                 prompt: query,
-                role: userProfile.role || 'ogrenci',
-                user: userProfile.name || 'Geliştirici',
+                role: (userProfile && userProfile.role) || 'ogrenci',
+                user: (userProfile && userProfile.name) || 'Geliştirici',
                 language: selectedLang || 'HTML',
+                hint_tier: hintTier,
+                conversation_history: conversationHistory,
                 mentor_advices: getMentorAdvices(),
+                mentor_events: (typeof getMentorEvents === 'function') ? getMentorEvents().slice(0, 25) : [],
                 context: context
             })
         });
         if (!res.ok) throw new Error("API hatası");
         const data = await res.json();
-        return data.reply || data.response || data.message || null;
+        const replyText = data.reply || data.response || data.message || null;
+        if (!replyText) return null;
+        return {
+            reply: replyText,
+            mode: data.mode || mode,
+            hint_tier_used: data.hint_tier_used || hintTier,
+            detected_weakness: data.detected_weakness || null,
+            recommended_lessons: Array.isArray(data.recommended_lessons) ? data.recommended_lessons : []
+        };
     } catch (err) {
         console.warn("Esma AI modeline henüz ulaşılamadı, dahili COD+ AI yanıtı veriliyor:", err);
         return null;
     }
 }
 
-function generateCodPlusAiResponse(query) {
-    const q = query.toLowerCase();
-    const isMentor = userProfile.role === 'danisman';
+function generateCodPlusAiResponse(query, mode = "general_assistant", hintTier = null, context = null) {
+    const q = String(query || "").toLowerCase();
+    const isMentor = userProfile && userProfile.role === 'danisman';
     const lang = (selectedLang || 'HTML').toUpperCase();
+    const ctx = context || buildEsmaAiContext(mode);
 
     // 1. GÜNLÜK HAYAT, FAL, BURÇ, BOŞ SOHBET FİLTRESİ (TAM ENGELLEME)
     const dailyLifeKeywords = [
@@ -8927,25 +9683,81 @@ function generateCodPlusAiResponse(query) {
         💡 <em>Benimle yazılım dilleri, algoritmalar, SQL optimizasyonu, proje görev dağılımları, kod inceleme kriterleri ve danışman standartları hakkında konuşabilirsiniz.</em>`;
     }
 
-    // 2. DANIŞMAN KLONU & ÖĞRENİLMİŞ TAVSİYELERİ TAKLİT ETME
-    if (q.includes("klon") || q.includes("danışman") || q.includes("tavsiye") || q.includes("standart") || q.includes("öğren")) {
+    // 1.5 DERS İÇİ KADEMELİ SOKRATİK MOD (1 -> 2 -> 3+)
+    if (mode === "lesson_socratic") {
+        const tier = hintTier || 1;
+        const lessonTitle = ctx.lesson_title || "Aktif Ders";
+        const lastErr = ctx.last_error ? `Son hata: <em>${escapeHtml(ctx.last_error)}</em>` : "Henüz çalıştırılmış hata kaydı görünmüyor.";
+        const catalog = Array.isArray(ctx.lesson_catalog) ? ctx.lesson_catalog : [];
+        const reviewCandidates = [];
+        if ((ctx.is_mini_project || (ctx.attempts_on_current_lesson || 0) >= 2 || tier >= 2) && catalog.length > 0) {
+            const curId = ctx.lesson_id || 10;
+            const prevLessons = catalog.filter(l => !l.is_mini_project && l.id < curId);
+            if (prevLessons.length > 0) reviewCandidates.push(prevLessons[0]);
+            if (prevLessons.length > 2) reviewCandidates.push(prevLessons[prevLessons.length - 1]);
+        }
+
+        if (tier === 1) {
+            return {
+                reply: `<strong>COD+ Koç · 1. Kademe Yönlendirme (${escapeHtml(lessonTitle)}):</strong><br>
+                Yazdığın kodu ve görev açıklamasını karşılaştır: sence şu an hangi yapı veya kapanış eksik olabilir?<br>
+                <span style="font-size:11.5px; color:#94a3b8;">${lastErr}</span>`,
+                recommended_lessons: []
+            };
+        }
+        if (tier === 2) {
+            return {
+                reply: `<strong>COD+ Koç · 2. Kademe Kavramsal İpucu (${escapeHtml(lessonTitle)}):</strong><br>
+                ${lastErr}<br>
+                Editördeki açılış ve kapanış yapılarının doğru eşleştiğinden ve yorum satırının dışına yazdığından emin ol. Sol paneldeki teori kutusunun yalnızca ana fikrine tekrar göz atıp kodu kendin düzenle.`,
+                recommended_lessons: reviewCandidates
+            };
+        }
+        return {
+            reply: `<strong>COD+ Koç · 3. Kademe Adım Adım Rehber (${escapeHtml(lessonTitle)}):</strong><br>
+            1. Önce sol üstteki görev tanımını tek bir gereksinim olarak ayır.<br>
+            2. Editörde kullandığın yapıların hem açılışını hem kapanışını aynı blokta tamamla.<br>
+            3. Düzenlemeden sonra sağdaki yeşil <strong>Çalıştır</strong> butonuna basıp sonucu doğrula.<br>
+            ${ctx.is_mini_project ? '<br>📌 <em>Mini projede takıldığın temel kavramları pekiştirmek için aşağıdaki önceki dersleri tekrar edebilirsin:</em>' : ''}`,
+            recommended_lessons: reviewCandidates
+        };
+    }
+
+    // 1.8 PROJE COPILOT MODU (KALFA / USTA / UZMAN — KOD VE MİMARİ ORTAĞI)
+    if (mode === "project_copilot") {
+        const projList = Array.isArray(ctx.active_projects) ? ctx.active_projects : [];
+        const firstProj = projList[0] ? projList[0].title : "Aktif Projen";
+        return `<strong>COD+ Asistan · Proje Copilot (${escapeHtml(ctx.user_rank || 'Kalfa+')}) — Kod &amp; Mimari Desteği:</strong><br>
+        <strong>${escapeHtml(firstProj)}</strong> üzerinde birlikte çalışmaya hazırım. Ders kısıtlaması olmadan doğrudan kod üretebilir, API/veritabanı şeması kurabilir veya hata ayıklayabiliriz.<br><br>
+        • İstersen yazdığın bileşeni yapıştır, optimize edelim.<br>
+        • İstersen ihtiyacın olan modülün adını söyle (ör. <em>"JWT doğrulama middleware'i yaz"</em> veya <em>"SQL tablo ilişkisi kur"</em>), tam kodu birlikte çıkaralım.`;
+    }
+
+    // 2. DANIŞMAN KLONU & ÖĞRENİLMİŞ DAVRANIŞLARI TAKLİT ETME
+    if (mode === "mentor_clone" || q.includes("klon") || q.includes("danışman") || q.includes("tavsiye") || q.includes("standart") || q.includes("öğren")) {
         const advices = getMentorAdvices();
+        const events = (typeof getMentorEvents === "function") ? getMentorEvents() : [];
         let adviceListHtml = "";
         if (advices && advices.length > 0) {
-            adviceListHtml = advices.slice(0, 3).map((a, idx) => 
+            adviceListHtml = advices.slice(0, 3).map(a =>
                 `<li><strong>${escapeHtml(a.topic || 'Mimari Direktif')}:</strong> "${escapeHtml(a.advice)}" <span style="font-size:10px; opacity:0.7;">— ${escapeHtml(a.mentorName)}</span></li>`
             ).join("");
         } else {
-            adviceListHtml = `<li>Temiz Kod (Clean Code) standartları, modüler fonksiyon yapısı ve erken hata yakalama (guard clause).</li>`;
+            adviceListHtml = `<li>Temiz Kod (Clean Code) standartları, modüler fonksiyon yapısı ve erken hata yakalama.</li>`;
         }
 
-        return `🧠 <strong>Danışman Klonu & Öğrenilmiş Mimari Standartlar:</strong><br>
-        Danışmanınızın ekip üyelerine yaptığı kod incelemeleri ve görev revizyonlarından öğrendiğim kritik prensipler:<br>
+        const eventSummary = events.length > 0
+            ? `<div style="margin-top:6px; font-size:11.5px; color:#cbd5e1;">📊 Kaydedilen mentör aksiyonu: <strong>${events.length}</strong> (Son aksiyon: <em>${escapeHtml(events[0].type)}</em> — ${escapeHtml(events[0].task_title || events[0].project_title || '')})</div>`
+            : "";
+
+        return `<strong>COD+ Mentör · Öğrenilmiş Mimari Standartlar:</strong><br>
+        Danışmanınızın görev atama, onay ve revizyon hareketlerinden öğrendiğim prensipler:<br>
         <ul style="margin: 8px 0 8px 18px; padding:0; font-size:12px; line-height:1.6;">
             ${adviceListHtml}
         </ul>
-        🤖 <strong>Danışman Adına Geliştiriciye Tavsiyem:</strong><br>
-        <em>"Görevleri teslim etmeden önce parametreli doğrulamalarınızı yapın, fonksiyonlarınızı tek bir amaca hizmet edecek şekilde atomik tutun ve kodlarınızı mentor onayına açıklamalarla gönderin!"</em>`;
+        ${eventSummary}
+        <strong>COD+ Mentör Tavsiyesi:</strong><br>
+        <em>"Görevleri teslim etmeden önce kenar durumlarını test edin, fonksiyonları küçük ve tek sorumluluklu tutun ve kodunuzu açıklama notuyla incelemeye gönderin."</em>`;
     }
 
     // 2.5 KİŞİSELLEŞTİRİLMİŞ ÖĞRENCİ EKSİK TESPİTİ & ZAYIF KONU ANALİZİ
@@ -8995,8 +9807,8 @@ function generateCodPlusAiResponse(query) {
         • Takıldığın yerde <strong>Dijital El Kitabı</strong>'nı açarak resmi örnek kod şablonlarına göz atabilirsin!`;
     }
 
-    return `💡 <strong>COD+ AI Teknik Yanıtı:</strong><br>
-    Sorun için teşekkürler! ${isMentor ? 'Sayın Danışmanım' : 'Sevgili Geliştirici'}, COD+ platformunda 150 kapsamlı ders, çok dilli konsol motoru, görev panosu, akran düelloları ve danışman kod inceleme sistemi aktif. Proje mimarisi ve kodlama konularında sormak istediğin her şeyi yanıtlamaya hazırım!`;
+    return `<strong>COD+ Asistan Teknik Yanıtı:</strong><br>
+    Sorun için teşekkürler! ${isMentor ? 'Sayın Danışmanım' : 'Sevgili Geliştirici'}, COD+ platformunda derslerde <strong>COD+ Koç</strong>, proje ve ekip yönetiminde <strong>COD+ Mentör</strong>, genel yazılım ve proje geliştirme sürecinde <strong>COD+ Asistan</strong> olarak yanındayım. Ne üzerinde çalışalım?`;
 }
 
 // Tüm modalların (Sohbet, Arkadaşlar, Profil, Proje, Görev, Liderlik vb.) hem çarpı (✕) butonuyla
@@ -9025,6 +9837,14 @@ function setupModalOutsideClickAndEsc() {
     window._modalOutsideClickInitialized = true;
 
     function handleOutsidePointerDown(e) {
+        if (e.target && e.target.classList && e.target.classList.contains("coddy-ide-dialog-overlay")) {
+            if (e.type === "contextmenu" || e.button === 2) {
+                e.preventDefault();
+            }
+            closeCoddyDialog();
+            return;
+        }
+
         // 1. Herhangi bir modal overlay arka planına (kartın dışındaki boşluğa) sol veya sağ tıklandıysa kapat
         if (e.target && e.target.classList && e.target.classList.contains("coddy-modal-overlay")) {
             if (e.target.id === "force-password-change-modal") return;
@@ -9053,7 +9873,7 @@ function setupModalOutsideClickAndEsc() {
         // ve ekrandaki boş bir arka plan alanına SAĞ tıklandıysa ana ekrana (Harita/Projeler) dön
         if ((e.type === "contextmenu" || e.button === 2) && currentActiveView && currentActiveView !== "map") {
             const clickedInteractive = e.target.closest && e.target.closest(
-                "button, a, input, textarea, select, iframe, pre, code, .project-card, .task-card, .pdf-reader-box, .ide-editor-panel, .ide-output-panel, .ide-lesson-panel, .sidebar, #coddy-ai-widget, .coddy-modal-card, .leaderboard-modal-box"
+                "button, a, input, textarea, select, iframe, pre, code, .project-card, .task-card, .pdf-reader-box, .ide-editor-panel, .ide-output-panel, .ide-lesson-panel, .sidebar, #coddy-ai-widget, .coddy-modal-card, .leaderboard-modal-box, .coddy-ide-dialog-box, .coddy-ide-dialog-overlay"
             );
             if (!clickedInteractive) {
                 e.preventDefault();
@@ -9067,6 +9887,11 @@ function setupModalOutsideClickAndEsc() {
 
     document.addEventListener("keydown", (e) => {
         if (e.key === "Escape") {
+            const ideDialog = document.getElementById("coddy-ide-dialog");
+            if (ideDialog && !ideDialog.classList.contains("hidden")) {
+                closeCoddyDialog();
+                return;
+            }
             const openModals = document.querySelectorAll(".coddy-modal-overlay");
             openModals.forEach(modal => {
                 const isVisible = !modal.classList.contains("hidden") && modal.style.display !== "none";
@@ -9080,6 +9905,232 @@ function setupModalOutsideClickAndEsc() {
             }
         }
     });
+}
+
+// ============================================================
+// COD+ MAVİ IDE BİLDİRİM & HATA DOĞRULAMA PANELİ MOTORU
+// ============================================================
+const _nativeWindowAlert = (typeof window !== "undefined" && typeof window.alert === "function")
+    ? window.alert.bind(window)
+    : null;
+
+const coddyDialogQueue = [];
+let activeDialogOnClose = null;
+let activeDialogAiPrompt = null;
+
+function formatIdeDialogText(rawText) {
+    const escaped = String(rawText || "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+
+    return escaped
+        .replace(/`([^`]+)`/g, '<code class="ide-inline-code">$1</code>')
+        .replace(/(&lt;([a-zA-Z][a-zA-Z0-9-]*)&gt;[^&\n]*?&lt;\/\2&gt;|&lt;\/?[a-zA-Z][a-zA-Z0-9-]*(?:\s[^&]*?)?&gt;)/g, '<code class="ide-inline-code">$1</code>')
+        .replace(/\b((?:GRP|MNT|TF|PRJ)-[A-Z0-9]+)\b/g, '<code class="ide-inline-code">$1</code>');
+}
+
+function parseRawAlertToDialogConfig(rawMessage) {
+    const raw = String(rawMessage == null ? "" : rawMessage).trim();
+    let kind = "info";
+    if (/❌|💔|Hata|Yanlış|Başarısız/i.test(raw)) kind = "error";
+    else if (/⚠️|Uyarı|Eksik/i.test(raw)) kind = "warning";
+    else if (/🚀|🎉|✅|📋|🎓|👏|Başarıyla|Tebrik|Tamamlandı|Kopyalandı/i.test(raw)) kind = "success";
+
+    const lines = raw.split(/\r?\n/).map(l => l.trim());
+    let meta = "";
+    let metaLost = false;
+    const filteredLines = [];
+
+    for (const line of lines) {
+        if (!line) continue;
+        if (/^(?:❤️|💔)\s*(?:Can korundu|3 yanlış)/i.test(line)) {
+            meta = line.replace(/^[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F\s]+/u, "").trim();
+            metaLost = line.includes("💔") || /çıkarıldı|gitti/i.test(line);
+        } else {
+            filteredLines.push(line);
+        }
+    }
+
+    const cleanHeading = (s) => s
+        .replace(/^[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F\s]+/u, "")
+        .replace(/[!.:]+$/, "")
+        .trim();
+
+    let title = kind === "error"
+        ? "Doğrulama Hatası"
+        : kind === "warning"
+            ? "Dikkat"
+            : kind === "success"
+                ? "İşlem Tamamlandı"
+                : "Bilgilendirme";
+    let errorDetail = "";
+    let bodyLines = filteredLines;
+
+    if (filteredLines.length > 1) {
+        title = cleanHeading(filteredLines[0]) || title;
+        bodyLines = filteredLines.slice(1);
+    } else if (filteredLines.length === 1) {
+        if (kind === "error" || kind === "warning") {
+            errorDetail = filteredLines[0].replace(/^[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F\s]+/u, "").trim();
+            bodyLines = [];
+        } else {
+            bodyLines = [filteredLines[0].replace(/^[\u{1F300}-\u{1FAFF}\u2600-\u27BF\uFE0F\s]+/u, "").trim()];
+        }
+    }
+
+    if ((kind === "error" || kind === "warning") && !errorDetail && bodyLines.length > 0) {
+        errorDetail = bodyLines.shift();
+    }
+
+    return {
+        source: (kind === "error" || kind === "warning") ? "COD+ IDE · Sistem Bildirimi" : "COD+ IDE · Bildirim",
+        kind,
+        title,
+        errorDetail,
+        body: bodyLines.join("\n"),
+        meta,
+        metaLost
+    };
+}
+
+function renderCoddyDialogNow(config) {
+    const overlay = document.getElementById("coddy-ide-dialog");
+    const box = document.getElementById("coddy-ide-dialog-box");
+    const sourceEl = document.getElementById("coddy-dialog-source");
+    const iconEl = document.getElementById("coddy-dialog-icon");
+    const titleEl = document.getElementById("coddy-dialog-title");
+    const bodyEl = document.getElementById("coddy-dialog-body");
+    const metaEl = document.getElementById("coddy-dialog-meta");
+    const aiBtn = document.getElementById("coddy-dialog-ai-btn");
+    const okBtn = document.getElementById("coddy-dialog-ok-btn");
+
+    if (!overlay || !box || !titleEl || !bodyEl) return false;
+
+    const kind = config.kind || "info";
+    box.className = `coddy-ide-dialog-box kind-${kind}`;
+
+    if (sourceEl) sourceEl.innerText = config.source || "COD+ IDE · Sistem Bildirimi";
+    if (titleEl) titleEl.innerText = config.title || "Bilgilendirme";
+
+    if (iconEl) {
+        const iconMap = {
+            error: '<i class="fa-solid fa-circle-exclamation"></i>',
+            warning: '<i class="fa-solid fa-triangle-exclamation"></i>',
+            success: '<i class="fa-solid fa-circle-check"></i>',
+            info: '<i class="fa-solid fa-circle-info"></i>'
+        };
+        iconEl.innerHTML = iconMap[kind] || iconMap.info;
+    }
+
+    let html = "";
+    if (config.errorDetail) {
+        const accentClass = kind === "error"
+            ? "error-accent"
+            : kind === "warning"
+                ? "warning-accent"
+                : kind === "success"
+                    ? "success-accent"
+                    : "warning-accent";
+        html += `<div class="coddy-dialog-detail ${accentClass}">${formatIdeDialogText(config.errorDetail)}</div>`;
+    }
+    if (config.body) {
+        const paragraphs = String(config.body).split(/\r?\n/).filter(Boolean);
+        html += paragraphs.map(p => `<p class="coddy-dialog-text">${formatIdeDialogText(p)}</p>`).join("");
+    }
+    bodyEl.innerHTML = html;
+
+    if (metaEl) {
+        if (config.meta) {
+            metaEl.classList.remove("hidden");
+            metaEl.classList.toggle("lost", !!config.metaLost);
+            metaEl.innerHTML = `<i class="fa-solid ${config.metaLost ? 'fa-heart-crack' : 'fa-heart'}"></i><span>${formatIdeDialogText(config.meta)}</span>`;
+        } else {
+            metaEl.classList.add("hidden");
+            metaEl.innerHTML = "";
+        }
+    }
+
+    activeDialogAiPrompt = config.aiHintPrompt || null;
+    activeDialogOnClose = typeof config.onClose === "function" ? config.onClose : null;
+
+    if (aiBtn) {
+        aiBtn.classList.toggle("hidden", !activeDialogAiPrompt);
+    }
+
+    overlay.classList.remove("hidden");
+    if (okBtn && typeof okBtn.focus === "function") {
+        setTimeout(() => { try { okBtn.focus(); } catch (e) {} }, 20);
+    }
+    return true;
+}
+
+function showCoddyDialog(rawMessage, options = null) {
+    const overlay = document.getElementById("coddy-ide-dialog");
+    const box = document.getElementById("coddy-ide-dialog-box");
+    if (!overlay || !box) {
+        const fallbackText = options && (options.errorDetail || options.title || options.body)
+            ? [options.title, options.errorDetail, options.body, options.meta].filter(Boolean).join("\n\n")
+            : String(rawMessage || "");
+        if (_nativeWindowAlert) _nativeWindowAlert(fallbackText);
+        return;
+    }
+
+    const config = (options && typeof options === "object")
+        ? options
+        : parseRawAlertToDialogConfig(rawMessage);
+
+    if (!overlay.classList.contains("hidden")) {
+        coddyDialogQueue.push(config);
+        return;
+    }
+
+    renderCoddyDialogNow(config);
+}
+
+function closeCoddyDialog(skipOnClose = false) {
+    const overlay = document.getElementById("coddy-ide-dialog");
+    if (overlay) overlay.classList.add("hidden");
+
+    const cb = activeDialogOnClose;
+    activeDialogOnClose = null;
+    activeDialogAiPrompt = null;
+
+    if (!skipOnClose && typeof cb === "function") {
+        try { cb(); } catch (e) {}
+    }
+
+    if (coddyDialogQueue.length > 0 && (!overlay || overlay.classList.contains("hidden"))) {
+        const nextCfg = coddyDialogQueue.shift();
+        renderCoddyDialogNow(nextCfg);
+    }
+}
+
+function triggerCoddyDialogAiHint() {
+    const promptToAsk = activeDialogAiPrompt;
+    closeCoddyDialog(true);
+    if (!promptToAsk) return;
+
+    const widget = document.getElementById("coddy-ai-widget");
+    if (widget && widget.classList.contains("hidden")) {
+        toggleCoddyAiWidget();
+    }
+    if (typeof isCoddyAiMinimized !== "undefined" && isCoddyAiMinimized) {
+        minimizeCoddyAiWidget();
+    }
+    const input = document.getElementById("coddy-ai-input");
+    if (input) {
+        input.value = promptToAsk;
+        submitCoddyAiMessage("lesson_socratic");
+    }
+}
+
+if (typeof window !== "undefined") {
+    window.alert = function(msg) {
+        showCoddyDialog(msg);
+    };
 }
 
 // Sayfa ilk yüklendiğinde profili, arkadaşları ve araçları hazırla
