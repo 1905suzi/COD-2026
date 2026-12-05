@@ -1,4 +1,4 @@
-﻿
+
 // Son Çalıştırılan Kodun Durumu ve Doğrulama Belleği
 window.lastRunCodeState = { lang: '', hasError: false, error: null, output: '' };
 function escapeHtml(str) {
@@ -7871,7 +7871,7 @@ async function explainCurrentIdeCode() {
     const explainEndpoint = window.ESMA_EXPLAIN_CODE_ENDPOINT || (
         (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))
             ? 'http://localhost:5000/api/ai/explain-code'
-            : null
+            : 'https://cod2026-socratic-ai.onrender.com/api/ai/explain-code'
     );
 
     if (explainEndpoint) {
@@ -8882,7 +8882,7 @@ function submitCoddyAiMessage() {
 let ESMA_AI_ENDPOINT = window.ESMA_AI_ENDPOINT || (
     (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))
         ? 'http://localhost:5000/api/ai/chat'
-        : null
+        : 'https://cod2026-socratic-ai.onrender.com/api/ai/chat'
 ); 
 
 async function queryEsmaAiModel(query, context = {}) {
