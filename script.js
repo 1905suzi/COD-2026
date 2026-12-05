@@ -1463,6 +1463,13 @@ function switchView(viewName) {
     
     const target = document.getElementById(`view-${viewName}`);
     if (target) target.classList.remove("hidden");
+
+    if (viewName !== 'lesson' && ideOutputSessions.lesson.active) {
+        suspendIdeOutput('lesson', 'view_left');
+    }
+    if (viewName !== 'ide' && ideOutputSessions.sandbox.active) {
+        suspendIdeOutput('sandbox', 'view_left');
+    }
     
     const navBtn = document.getElementById(viewName === 'lesson' ? 'nav-btn-map' : `nav-btn-${viewName}`);
     if (navBtn) navBtn.classList.add("active");
@@ -1523,19 +1530,194 @@ function goBackPreviousView() {
     }
 }
 
-function startIdeTimer() {
-    if(ideTimeout) clearTimeout(ideTimeout);
-    // Sadece serbest kod çıktılarında sistemi kasmamak ve sonsuz döngüleri durdurmak için 10 dakikalık arka plan koruyucu
-    ideTimeout = setTimeout(() => {
-        const consoleEl = document.getElementById("output-console");
-        if (consoleEl && consoleEl.style.display !== "none") {
-            const notice = document.createElement("div");
-            notice.className = "term-line";
-            notice.style.cssText = "color:#64748b; font-size:11.5px; margin-top:8px; border-top:1px dashed #334155; padding-top:6px;";
-            notice.innerText = "🔋 [Arka Plan Performans Koruması: Çıktı kaynak tüketimini minimize etmek için bekleme moduna alındı. Yeniden çalıştırmak için 'Çalıştır' butonuna basabilirsiniz.]";
-            consoleEl.appendChild(notice);
+const IDE_OUTPUT_IDLE_TIMEOUT_MS = 150000; // 2,5 dakika boşta kalınca veri ve kaynak tasarrufu için çıktı ekranını durdur
+const IDE_OUTPUT_WARNING_BEFORE_MS = 30000; // Kapanmadan 30 saniye önce geri sayım uyarısı göster
+
+const ideOutputSessions = {
+    lesson: { active: false, suspended: false, lastActivityAt: 0, idleTimer: null, warnTimer: null, countdownInterval: null },
+    sandbox: { active: false, suspended: false, lastActivityAt: 0, idleTimer: null, warnTimer: null, countdownInterval: null }
+};
+
+function getIdeOutputDom(sessionKey) {
+    if (sessionKey === 'lesson') {
+        return {
+            viewId: 'view-lesson',
+            frame: document.getElementById('lesson-output-frame'),
+            consoleEl: document.getElementById('lesson-output-console'),
+            aiLinesEl: document.getElementById('lesson-output-ai-lines'),
+            sleepPanel: document.getElementById('lesson-output-sleep-panel'),
+            sleepReasonEl: document.getElementById('lesson-output-sleep-reason'),
+            badgeEl: document.getElementById('lesson-output-badge'),
+            idlePillEl: document.getElementById('lesson-output-idle-pill'),
+            editorEl: document.getElementById('lesson-code-editor'),
+            outputPanelEl: document.querySelector('#view-lesson .ide-output-panel')
+        };
+    }
+    return {
+        viewId: 'view-ide',
+        frame: document.getElementById('output-frame'),
+        consoleEl: document.getElementById('output-console'),
+        aiLinesEl: document.getElementById('output-ai-lines'),
+        sleepPanel: document.getElementById('sandbox-output-sleep-panel'),
+        sleepReasonEl: document.getElementById('sandbox-output-sleep-reason'),
+        badgeEl: document.getElementById('output-engine-badge'),
+        idlePillEl: document.getElementById('sandbox-output-idle-pill'),
+        editorEl: document.getElementById('code-editor'),
+        outputPanelEl: document.querySelector('#view-ide .ide-output-panel')
+    };
+}
+
+function clearIdeOutputTimers(sessionKey) {
+    const session = ideOutputSessions[sessionKey];
+    if (!session) return;
+    if (session.idleTimer) {
+        clearTimeout(session.idleTimer);
+        session.idleTimer = null;
+    }
+    if (session.warnTimer) {
+        clearTimeout(session.warnTimer);
+        session.warnTimer = null;
+    }
+    if (session.countdownInterval) {
+        clearInterval(session.countdownInterval);
+        session.countdownInterval = null;
+    }
+    const { idlePillEl } = getIdeOutputDom(sessionKey);
+    if (idlePillEl) {
+        idlePillEl.classList.add('hidden');
+        idlePillEl.innerText = '';
+    }
+}
+
+function suspendIdeOutput(sessionKey, reason = 'idle') {
+    const session = ideOutputSessions[sessionKey];
+    if (!session) return;
+
+    clearIdeOutputTimers(sessionKey);
+    session.active = false;
+    session.suspended = true;
+
+    const { frame, consoleEl, aiLinesEl, sleepPanel, sleepReasonEl, badgeEl } = getIdeOutputDom(sessionKey);
+    if (frame) {
+        try {
+            frame.src = 'about:blank';
+        } catch (e) {}
+        frame.style.display = 'none';
+    }
+    if (consoleEl) {
+        consoleEl.innerHTML = '';
+        consoleEl.style.display = 'none';
+    }
+    if (aiLinesEl) {
+        aiLinesEl.innerHTML = '';
+        aiLinesEl.style.display = 'none';
+    }
+    if (sleepReasonEl) {
+        sleepReasonEl.innerText = reason === 'view_left'
+            ? 'Başka bir ekrana geçildiği için veri ve kaynak tasarrufu amacıyla çıktı ekranı durduruldu.'
+            : '2,5 dakika boyunca işlem yapılmadığı için veri ve kaynak tasarrufu amacıyla çalışma durduruldu.';
+    }
+    if (sleepPanel) {
+        sleepPanel.style.display = 'flex';
+    }
+    if (badgeEl) {
+        badgeEl.innerText = 'Uyku Modu';
+        badgeEl.style.color = '#fbbf24';
+        badgeEl.style.background = 'rgba(245, 158, 11, 0.14)';
+        badgeEl.style.borderColor = 'rgba(245, 158, 11, 0.4)';
+    }
+}
+
+function markIdeOutputActive(sessionKey) {
+    const session = ideOutputSessions[sessionKey];
+    if (!session) return;
+
+    const { sleepPanel, idlePillEl } = getIdeOutputDom(sessionKey);
+    if (sleepPanel) sleepPanel.style.display = 'none';
+
+    clearIdeOutputTimers(sessionKey);
+    session.active = true;
+    session.suspended = false;
+    session.lastActivityAt = Date.now();
+
+    const warnDelay = Math.max(1000, IDE_OUTPUT_IDLE_TIMEOUT_MS - IDE_OUTPUT_WARNING_BEFORE_MS);
+    session.warnTimer = setTimeout(() => {
+        if (!session.active || session.suspended) return;
+        const updatePill = () => {
+            if (!session.active || session.suspended) return;
+            const remainingSec = Math.max(0, Math.ceil((session.lastActivityAt + IDE_OUTPUT_IDLE_TIMEOUT_MS - Date.now()) / 1000));
+            if (idlePillEl) {
+                idlePillEl.classList.remove('hidden');
+                idlePillEl.innerText = `⏳ ${remainingSec}sn sonra kapanacak`;
+            }
+            if (remainingSec <= 0) {
+                suspendIdeOutput(sessionKey, 'idle');
+            }
+        };
+        updatePill();
+        session.countdownInterval = setInterval(updatePill, 1000);
+    }, warnDelay);
+
+    session.idleTimer = setTimeout(() => {
+        suspendIdeOutput(sessionKey, 'idle');
+    }, IDE_OUTPUT_IDLE_TIMEOUT_MS);
+}
+
+function wakeIdeOutput(sessionKey, activateTimer = true) {
+    const session = ideOutputSessions[sessionKey];
+    if (!session) return;
+
+    const { sleepPanel } = getIdeOutputDom(sessionKey);
+    if (sleepPanel) sleepPanel.style.display = 'none';
+    session.suspended = false;
+
+    if (activateTimer) {
+        markIdeOutputActive(sessionKey);
+    } else {
+        clearIdeOutputTimers(sessionKey);
+        session.active = false;
+    }
+}
+
+function touchIdeOutputActivity(sessionKey) {
+    const session = ideOutputSessions[sessionKey];
+    if (!session || !session.active || session.suspended) return;
+    if (Date.now() - session.lastActivityAt < 1000) return;
+    markIdeOutputActive(sessionKey);
+}
+
+function setupIdeOutputIdleWatchers() {
+    if (window._ideOutputIdleWatchersBound) return;
+    window._ideOutputIdleWatchersBound = true;
+
+    ['lesson', 'sandbox'].forEach((sessionKey) => {
+        const { editorEl, outputPanelEl } = getIdeOutputDom(sessionKey);
+        if (outputPanelEl) {
+            ['pointerdown', 'mousedown', 'wheel', 'touchstart', 'keydown', 'scroll'].forEach((evt) => {
+                outputPanelEl.addEventListener(evt, () => touchIdeOutputActivity(sessionKey), { passive: true });
+            });
         }
-    }, 600000); // 10 dakika (600.000 ms)
+        if (editorEl) {
+            ['input', 'keydown', 'pointerdown'].forEach((evt) => {
+                editorEl.addEventListener(evt, () => touchIdeOutputActivity(sessionKey), { passive: true });
+            });
+        }
+    });
+
+    document.addEventListener('visibilitychange', () => {
+        if (document.hidden) return;
+        const now = Date.now();
+        ['lesson', 'sandbox'].forEach((sessionKey) => {
+            const session = ideOutputSessions[sessionKey];
+            if (session && session.active && !session.suspended && (now - session.lastActivityAt) >= IDE_OUTPUT_IDLE_TIMEOUT_MS) {
+                suspendIdeOutput(sessionKey, 'idle');
+            }
+        });
+    });
+}
+
+function startIdeTimer() {
+    markIdeOutputActive('sandbox');
 }
 
 // Aktif açık olan dijital kitap dili (başlangıçta null - karşılama ekranı açık)
@@ -2133,7 +2315,7 @@ function validateStrictHtmlOutput(rawCode) {
         return {
             valid: false,
             empty: false,
-            error: "Kapanmamış HTML yorum satırı tespit edildi. Açtığınız yorum satırının sonunu '-->' ile kapatmalısınız."
+            error: "Kapanmamış bir HTML yorum satırı var. Yorum bloğunun düzgün sonlandırıldığından emin olun."
         };
     }
 
@@ -2154,7 +2336,7 @@ function validateStrictHtmlOutput(rawCode) {
             return {
                 valid: false,
                 empty: false,
-                error: `Etiket dışı ham metin bulundu: "${snippet}". Web çıktısı alabilmek için metninizi uygun HTML açılış ve kapanış etiketleri (<etiket>içerik</etiket>) içine alın.`
+                error: `Etiket dışında düz metin tespit edildi ("${snippet}"). Web çıktısı alabilmek için metni uygun HTML yapısının içine yerleştirin.`
             };
         }
 
@@ -2180,7 +2362,7 @@ function validateStrictHtmlOutput(rawCode) {
             return {
                 valid: false,
                 empty: false,
-                error: `Kapanmamış etiket sözdizimi: "${snippet}". Etiketin sonunu '>' karakteriyle kapatın.`
+                error: `Tamamlanmamış bir etiket sözdizimi tespit edildi ("${snippet}"). Etiketin yazımını kontrol edin.`
             };
         }
 
@@ -2191,7 +2373,7 @@ function validateStrictHtmlOutput(rawCode) {
             return {
                 valid: false,
                 empty: false,
-                error: `Geçersiz HTML etiketi: "${snippet}". Etiketler geçerli bir etiket adıyla ve <etiket>içerik</etiket> yapısında yazılmalıdır.`
+                error: `Geçersiz bir HTML etiketi sözdizimi bulundu ("${snippet}"). Etiket adını ve yazım biçimini gözden geçirin.`
             };
         }
 
@@ -2205,7 +2387,7 @@ function validateStrictHtmlOutput(rawCode) {
                 return {
                     valid: false,
                     empty: false,
-                    error: `Açılış etiketi olmadan </${tagName}> kapanış etiketi kullanılmış.`
+                    error: "Açılışı olmayan fazladan bir kapanış etiketi tespit edildi. Etiket eşleşmelerini kontrol edin."
                 };
             }
             const top = stack[stack.length - 1];
@@ -2213,7 +2395,7 @@ function validateStrictHtmlOutput(rawCode) {
                 return {
                     valid: false,
                     empty: false,
-                    error: `Etiket uyuşmazlığı: <${top}> açıldı ancak </${tagName}> ile kapatılmaya çalışıldı.`
+                    error: "Açılan ve kapatılan HTML etiketleri birbiriyle uyuşmuyor. Etiket çiftlerini kontrol edin."
                 };
             }
             stack.pop();
@@ -2233,7 +2415,7 @@ function validateStrictHtmlOutput(rawCode) {
                 return {
                     valid: false,
                     empty: false,
-                    error: `<${tagName}> etiketi kapatılmamış. Sonuna </${tagName}> ekleyin.`
+                    error: "Açtığınız stil veya betik bloğu kapatılmamış. Bloğun kapanışını kontrol edin."
                 };
             }
             i = gt + 1 + closeMatch.index + closeMatch[0].length;
@@ -2250,16 +2432,15 @@ function validateStrictHtmlOutput(rawCode) {
         return {
             valid: false,
             empty: false,
-            error: "Geçerli bir HTML etiketi bulunamadı. Ekran çıktısı alabilmek için metninizi uygun HTML etiketleri (<etiket>içerik</etiket>) içine yazmalısınız."
+            error: "Geçerli bir HTML etiketi bulunamadı. Ekran çıktısı alabilmek için içeriği uygun HTML etiketleri içine yazmalısınız."
         };
     }
 
     if (stack.length > 0) {
-        const unclosed = stack[stack.length - 1];
         return {
             valid: false,
             empty: false,
-            error: `<${unclosed}> etiketi kapatılmamış. Sonuna </${unclosed}> eklemelisiniz.`
+            error: "Açtığınız bir HTML etiketi kapatılmamış. Etiketin kapanışını kontrol edip tekrar deneyin."
         };
     }
 
@@ -2322,6 +2503,7 @@ function renderHtmlOutputError(frameDoc, errorMessage) {
 }
 
 function resetLessonOutputPanel(langKey) {
+    wakeIdeOutput('lesson', false);
     const aiLinesBox = document.getElementById("lesson-output-ai-lines");
     if (aiLinesBox) aiLinesBox.style.display = "none";
 
@@ -2364,6 +2546,7 @@ function resetLessonOutputPanel(langKey) {
 // İnteraktif Ders Kodunu Çalıştır (Yalnızca Çalıştır butonuna basıldığında çalışır)
 function runLessonCode() {
     hasRunCurrentCode = true;
+    wakeIdeOutput('lesson', true);
     const aiLinesBox = document.getElementById("lesson-output-ai-lines");
     if (aiLinesBox) aiLinesBox.style.display = "none";
 
@@ -2465,8 +2648,121 @@ function runLessonCode() {
     }
 }
 
+let ideClipboardToastTimer = null;
+
+function showIdeClipboardBlockedToast(reason = 'clipboard') {
+    if (typeof document === 'undefined') return;
+    let toast = document.getElementById('coddy-ide-clipboard-toast');
+    if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'coddy-ide-clipboard-toast';
+        toast.setAttribute('role', 'status');
+        toast.setAttribute('aria-live', 'polite');
+        document.body.appendChild(toast);
+    }
+
+    let message = 'IDE ekranında kopyala-yapıştır devre dışıdır. Kodu kendin yazarak pratiğini geliştir!';
+    if (reason === 'paste' || reason === 'drop') {
+        message = 'IDE ekranında yapıştırma ve sürükle-bırak devre dışıdır. Kodu kendin yazarak pratiğini geliştir!';
+    } else if (reason === 'copy' || reason === 'cut') {
+        message = 'IDE ekranında kopyalama ve kesme devre dışıdır. Kodu kendin yazarak pratiğini geliştir!';
+    }
+
+    toast.innerHTML = `<i class="fa-solid fa-shield-halved" style="color:#38bdf8;"></i><span>${message}</span>`;
+    toast.classList.add('visible');
+
+    if (ideClipboardToastTimer) clearTimeout(ideClipboardToastTimer);
+    ideClipboardToastTimer = setTimeout(() => {
+        toast.classList.remove('visible');
+    }, 2400);
+}
+
+function attachIdeEditorClipboardGuard(el) {
+    if (!el || el._hasClipboardGuard) return;
+    el._hasClipboardGuard = true;
+
+    el.addEventListener('paste', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        showIdeClipboardBlockedToast('paste');
+    });
+
+    el.addEventListener('copy', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        showIdeClipboardBlockedToast('copy');
+    });
+
+    el.addEventListener('cut', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        showIdeClipboardBlockedToast('cut');
+    });
+
+    el.addEventListener('drop', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        showIdeClipboardBlockedToast('drop');
+    });
+
+    el.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'none';
+    });
+
+    el.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        showIdeClipboardBlockedToast('contextmenu');
+    });
+
+    el.addEventListener('beforeinput', (e) => {
+        if (['insertFromPaste', 'insertFromPasteAsQuotation', 'insertFromDrop', 'deleteByCut'].includes(e.inputType)) {
+            e.preventDefault();
+            showIdeClipboardBlockedToast(e.inputType === 'deleteByCut' ? 'cut' : 'paste');
+        }
+    });
+
+    el.addEventListener('keydown', (e) => {
+        const key = (e.key || '').toLowerCase();
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && ['c', 'v', 'x'].includes(key)) {
+            e.preventDefault();
+            e.stopPropagation();
+            showIdeClipboardBlockedToast(key === 'v' ? 'paste' : 'copy');
+            return;
+        }
+        if ((e.shiftKey || e.ctrlKey) && e.key === 'Insert') {
+            e.preventDefault();
+            e.stopPropagation();
+            showIdeClipboardBlockedToast(e.shiftKey ? 'paste' : 'copy');
+        }
+    });
+}
+
+function attachReadonlyNoCopyGuard(el) {
+    if (!el || el._hasNoCopyGuard) return;
+    el._hasNoCopyGuard = true;
+
+    ['copy', 'cut', 'dragstart', 'contextmenu'].forEach((evt) => {
+        el.addEventListener(evt, (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            showIdeClipboardBlockedToast('copy');
+        });
+    });
+}
+
+function setupIdeClipboardProtection() {
+    attachIdeEditorClipboardGuard(document.getElementById('lesson-code-editor'));
+    attachIdeEditorClipboardGuard(document.getElementById('code-editor'));
+    attachReadonlyNoCopyGuard(document.getElementById('theory-code-preview'));
+    attachReadonlyNoCopyGuard(document.getElementById('lesson-expected-output'));
+}
+
 // Editör Dinleyicisi: Kullanıcı yazdıkça otomatik çıktı üretmez, yalnızca yeniden Çalıştır bayrağını sıfırlar
 function setupLessonEditorAutoListeners() {
+    setupIdeClipboardProtection();
+    setupIdeOutputIdleWatchers();
     const editor = document.getElementById("lesson-code-editor");
     if (!editor || editor._hasAutoInputBound) return;
     editor._hasAutoInputBound = true;
@@ -2477,6 +2773,7 @@ function setupLessonEditorAutoListeners() {
 }
 
 function explainCurrentLessonCode() {
+    wakeIdeOutput('lesson', true);
     const editor = document.getElementById("lesson-code-editor") || document.getElementById("code-editor");
     const frame = document.getElementById("lesson-output-frame");
     const consoleBox = document.getElementById("lesson-output-console");
@@ -2718,6 +3015,30 @@ int main() {
 
 const sandboxCodeCache = { ...sandboxTemplates };
 
+const SANDBOX_LANG_META = {
+    HTML: { title: "Canlı Tarayıcı Çıktısı", badge: "HTML Renderer", badgeColor: "#f97316" },
+    JavaScript: { title: "Node.js / JS Konsolu", badge: "V8 JS Engine", badgeColor: "#facc15" },
+    Python: { title: "Python 3 Terminal Çıktısı", badge: "Python 3.12 Engine", badgeColor: "#4ade80" },
+    CSharp: { title: "C# .NET Konsol Çıktısı", badge: ".NET 9 CLR", badgeColor: "#a855f7" },
+    SQL: { title: "SQL Sorgu & Tablo Sonucu", badge: "SQL Query Engine", badgeColor: "#0ea5e9" },
+    CPP: { title: "C++ Derlenmiş Konsol Çıktısı", badge: "GCC C++20 Runtime", badgeColor: "#38bdf8" }
+};
+
+function applySandboxHeaderMeta(langKey) {
+    const titleEl = document.getElementById("output-header-title");
+    const badgeEl = document.getElementById("output-engine-badge");
+    const iconEl = document.getElementById("output-header-icon");
+    const meta = SANDBOX_LANG_META[langKey] || SANDBOX_LANG_META.HTML;
+    if (titleEl) titleEl.innerText = meta.title;
+    if (iconEl) iconEl.className = "fa-solid fa-terminal";
+    if (badgeEl) {
+        badgeEl.innerText = meta.badge;
+        badgeEl.style.color = meta.badgeColor;
+        badgeEl.style.borderColor = meta.badgeColor;
+        badgeEl.style.background = `${meta.badgeColor}22`;
+    }
+}
+
 function switchSandboxLang(langKey, forceCode = null) {
     const editor = document.getElementById("code-editor");
     if (editor && !forceCode) {
@@ -2749,28 +3070,9 @@ function switchSandboxLang(langKey, forceCode = null) {
     }
 
     // Başlık ve Badge Güncellemesi
-    const titleEl = document.getElementById("output-header-title");
-    const badgeEl = document.getElementById("output-engine-badge");
     const outputFrame = document.getElementById("output-frame");
     const outputConsole = document.getElementById("output-console");
-
-    const langMeta = {
-        HTML: { title: "Canlı Tarayıcı Çıktısı", badge: "HTML Renderer", badgeColor: "#f97316" },
-        JavaScript: { title: "Node.js / JS Konsolu", badge: "V8 JS Engine", badgeColor: "#facc15" },
-        Python: { title: "Python 3 Terminal Çıktısı", badge: "Python 3.12 Engine", badgeColor: "#4ade80" },
-        CSharp: { title: "C# .NET Konsol Çıktısı", badge: ".NET 9 CLR", badgeColor: "#a855f7" },
-        SQL: { title: "SQL Sorgu & Tablo Sonucu", badge: "SQL Query Engine", badgeColor: "#0ea5e9" },
-        CPP: { title: "C++ Derlenmiş Konsol Çıktısı", badge: "GCC C++20 Runtime", badgeColor: "#38bdf8" }
-    };
-
-    const meta = langMeta[langKey] || langMeta.HTML;
-    if (titleEl) titleEl.innerText = meta.title;
-    if (badgeEl) {
-        badgeEl.innerText = meta.badge;
-        badgeEl.style.color = meta.badgeColor;
-        badgeEl.style.borderColor = meta.badgeColor;
-        badgeEl.style.background = `${meta.badgeColor}22`;
-    }
+    applySandboxHeaderMeta(langKey);
 
     // Görünüm seçimi (HTML için iframe, konsol dilleri için outputConsole)
     if (langKey === 'HTML') {
@@ -2911,6 +3213,8 @@ function validateCodeLanguage(code, lang) {
 
 function runCode() {
     hasRunCurrentCode = true;
+    wakeIdeOutput('sandbox', true);
+    applySandboxHeaderMeta(activeSandboxLang || 'HTML');
     const aiLinesBox = document.getElementById("output-ai-lines");
     if (aiLinesBox) aiLinesBox.style.display = "none";
 
@@ -2919,9 +3223,6 @@ function runCode() {
     const code = editor.value;
     const outputFrame = document.getElementById("output-frame");
     const outputConsole = document.getElementById("output-console");
-    
-    // IDE kullanıldığı için timer'ı sıfırla
-    startIdeTimer();
 
     // 1. DİL UYUŞMAZLIK KONTROLÜ
     const validation = validateCodeLanguage(code, activeSandboxLang);
@@ -8216,6 +8517,7 @@ function analyzeCodeLineByLine(code, lang = 'javascript') {
 }
 
 async function explainCurrentIdeCode() {
+    wakeIdeOutput('sandbox', true);
     const editor = document.getElementById("code-editor");
     const frame = document.getElementById("output-frame");
     const consoleBox = document.getElementById("output-console");
@@ -10146,11 +10448,13 @@ document.addEventListener("DOMContentLoaded", () => {
     renderProjectInvites();
     initDraggableCoddyAi();
 
-    // IDE kod editörüne Akıllı Kod Tamamlama (IntelliSense) bağla
+    // IDE kod editörüne Akıllı Kod Tamamlama (IntelliSense) ve Kopyala-Yapıştır Koruması bağla
     const ideEditor = document.getElementById("code-editor");
     if (ideEditor) {
         setupVsCodeAutocomplete(ideEditor, () => (activeSandboxLang || 'html').toLowerCase());
     }
+    setupIdeClipboardProtection();
+    setupIdeOutputIdleWatchers();
 
     // F5 / Sayfa yenilemede: Oturum açıksa landing'e ASLA düşürme, son bulunulan ekranı aç!
     if (userProfile && userProfile.isLoggedIn) {
@@ -10280,6 +10584,7 @@ function initGlobalStarrySky() {
     // İlk kayan yıldızı kısa süre sonra göster, ardından düzenli aralıklarla tekrarla
     setTimeout(triggerNaturalShootingStar, 1800);
     setInterval(() => {
+        if (document.hidden) return;
         triggerNaturalShootingStar();
         // Bazen çift yıldız kayması efekti
         if (Math.random() < 0.28) {
