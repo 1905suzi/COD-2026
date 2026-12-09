@@ -27,6 +27,75 @@ const lessonRoutes = require('./lessons');
 const router = express.Router();
 const BCRYPT_ROUNDS = 10;
 
+function escapeEmailHtml(val) {
+  return String(val || '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+/**
+ * Asenkron, çökmez COD+ Hoş Geldin Maili (Resend API)
+ * Kayıt yanıtını kesinlikle bekletmez; RESEND_API_KEY yoksa sessizce atlar.
+ */
+function sendWelcomeEmailAsync(user) {
+  const apiKey = String(process.env.RESEND_API_KEY || '').trim();
+  const toEmail = String((user && user.email) || '').trim();
+  if (!apiKey || !toEmail) return;
+
+  const displayName = escapeEmailHtml((user && (user.username || user.name)) || 'Geliştirici');
+  const fromAddr = String(process.env.EMAIL_FROM || 'COD+ <onboarding@resend.dev>').trim();
+  const appUrl = 'https://1905suzi.github.io/COD-2026/';
+
+  const html = `
+    <div style="font-family:Arial,Helvetica,sans-serif;background:#0f172a;color:#e2e8f0;padding:28px 18px;border-radius:16px;max-width:560px;margin:0 auto;">
+      <div style="font-size:22px;font-weight:800;color:#38bdf8;margin-bottom:10px;">COD+ 2026</div>
+      <h2 style="margin:0 0 12px 0;color:#f8fafc;font-size:20px;">COD+'a Hoş Geldin, ${displayName}! 🚀</h2>
+      <p style="margin:0 0 14px 0;line-height:1.6;color:#cbd5e1;font-size:14.5px;">
+        Seni aramızda görmekten mutluluk duyuyoruz! Birlikte öğrenerek, kodlayarak ve gerçek projeler üreterek yeni projelere yelken açma zamanı.
+      </p>
+      <div style="background:#1e293b;border:1px solid #334155;border-radius:12px;padding:14px;margin-bottom:18px;font-size:13.5px;color:#e2e8f0;line-height:1.6;">
+        • 7 programlama dilinde 310 etkileşimli ders ve mini proje<br/>
+        • <strong>COD+ Asistan</strong> &amp; <strong>COD+ AI Mentör</strong> ile anlık kod rehberliği<br/>
+        • Ekip projeleri, GitHub canlı kod önizleme ve 1v1 düellolar
+      </div>
+      <a href="${appUrl}" style="display:inline-block;background:#0ea5e9;color:#ffffff;text-decoration:none;font-weight:700;padding:11px 22px;border-radius:10px;font-size:14px;">
+        Platforma Başla →
+      </a>
+      <p style="margin:20px 0 0 0;font-size:12px;color:#94a3b8;">COD+ 2026 Ekibi</p>
+    </div>
+  `;
+
+  (async () => {
+    try {
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 8000);
+      const res = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: fromAddr,
+          to: [toEmail],
+          subject: "COD+'a Hoş Geldin! 🚀",
+          html,
+        }),
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      if (!res.ok) {
+        const errText = await res.text().catch(() => '');
+        console.warn('[COD+ Welcome Email] Resend HTTP', res.status, errText.slice(0, 200));
+      }
+    } catch (err) {
+      console.warn('[COD+ Welcome Email] Gonderilemedi (kayit etkilenmedi):', err.message);
+    }
+  })();
+}
+
 async function ensureUniqueUsername(executor, baseName) {
   const clean = String(baseName || 'gelistirici')
     .trim()
@@ -144,6 +213,7 @@ router.post('/auth/register', authLimiter, async (req, res, next) => {
 
     const user = sanitizeUserRow(created);
     const token = signToken(user);
+    sendWelcomeEmailAsync(user);
 
     return res.status(201).json({
       token,
@@ -504,6 +574,7 @@ async function handleRegisterWithProject(req, res, next) {
 
     const safeUser = sanitizeUserRow(result.user);
     const token = signToken(safeUser);
+    sendWelcomeEmailAsync(safeUser);
 
     return res.status(201).json({
       token,
