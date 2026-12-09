@@ -14136,9 +14136,14 @@ function renderProfileFriendsList() {
                     <span style="font-size:11px; color:#94a3b8;">${fr.league || 'Çırak Ligi'} • ${fr.domain || 'Frontend'} • ${fr.xp || 100} XP</span>
                 </div>
             </div>
-            ${isMentor ? '' : `<button type="button" class="nav-student-only" onclick="challengeFriend('${fr.name}')" style="padding:6px 12px; font-size:12px; border-radius:8px; background:#0284c7; border:none; color:#fff; cursor:pointer; font-weight:bold;">
-                <i class="fa-solid fa-bolt"></i> Düello Et
-            </button>`}
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
+                ${isMentor ? '' : `<button type="button" class="nav-student-only" onclick="challengeFriend('${escapeHtml(fr.name)}')" style="padding:6px 12px; font-size:12px; border-radius:8px; background:#0284c7; border:none; color:#fff; cursor:pointer; font-weight:bold;">
+                    <i class="fa-solid fa-bolt"></i> Düello Et
+                </button>`}
+                <button type="button" onclick="removeFriend('${escapeHtml(fr.id || '')}', '${escapeHtml(fr.name)}')" style="padding:6px 10px; font-size:12px; border-radius:8px; background:rgba(244,63,94,0.14); border:1px solid rgba(244,63,94,0.4); color:#fda4af; cursor:pointer; font-weight:600;" title="Arkadaşlıktan Çıkar">
+                    <i class="fa-solid fa-user-minus"></i> Sil
+                </button>
+            </div>
         `;
         container.appendChild(card);
     });
@@ -17860,13 +17865,16 @@ function renderFriendsList() {
                     <div style="font-size:11.5px; color:#94a3b8;">${escapeHtml(f.field || 'Yazılımcı')}</div>
                 </div>
             </div>
-            <div style="display:flex; gap:6px;">
+            <div style="display:flex; gap:6px; flex-wrap:wrap;">
                 <button type="button" class="friend-action-btn primary" onclick="openChatMessengerModal('${escapeHtml(f.name)}')" title="Mesaj Gönder">
                     <i class="fa-regular fa-comment-dots"></i> Mesaj
                 </button>
                 ${isMentor ? '' : `<button type="button" class="friend-action-btn nav-student-only" onclick="inviteFriendToDuel('${escapeHtml(f.name)}')" title="1v1 Düelloya Davet Et">
                     <i class="fa-solid fa-bolt" style="font-size:11px; color:#cbd5e1;"></i> Düello
                 </button>`}
+                <button type="button" class="friend-action-btn reject" onclick="removeFriend('${escapeHtml(f.id || '')}', '${escapeHtml(f.name)}')" title="Arkadaşlıktan Çıkar">
+                    <i class="fa-solid fa-user-minus" style="font-size:11px;"></i> Sil
+                </button>
             </div>
         `;
         container.appendChild(item);
@@ -18270,11 +18278,80 @@ function renderActiveChatMessages() {
     container.scrollTop = container.scrollHeight;
 }
 
+async function removeFriend(friendId, friendName) {
+    const label = friendName || "Bu kullanıcı";
+    if (!confirm(`"${label}" adlı kişiyi arkadaş listenizden silmek istediğinize emin misiniz?\n\nSilindiğinde birbirinize mesaj gönderemezsiniz.`)) {
+        return;
+    }
+
+    let friends = getFriends();
+    const target = friends.find(f =>
+        (friendId && String(f.id) === String(friendId)) ||
+        (friendName && f.name && f.name.toLowerCase() === friendName.toLowerCase())
+    );
+    const deleteId = (target && (target.backendId || target.id)) || friendId;
+
+    if (getCodPlusJwtToken() && deleteId && /^\d+$/.test(String(deleteId))) {
+        try {
+            await codplusApiFetch(`/api/friends/${encodeURIComponent(deleteId)}`, { method: "DELETE" });
+        } catch (err) {
+            if (err && err.status && err.status >= 400 && err.status < 500 && err.status !== 404) {
+                alert(err.message || "Arkadaş silinirken bir hata oluştu.");
+                return;
+            }
+        }
+    }
+
+    friends = friends.filter(f =>
+        !(friendId && String(f.id) === String(friendId)) &&
+        !(friendName && f.name && f.name.toLowerCase() === friendName.toLowerCase())
+    );
+    saveFriends(friends);
+
+    if (userProfile && Array.isArray(userProfile.friends)) {
+        userProfile.friends = userProfile.friends.filter(f =>
+            !(friendName && f.name && f.name.toLowerCase() === friendName.toLowerCase())
+        );
+        saveUserProfileToStorage();
+    }
+
+    if (activeChatFriendName && friendName && activeChatFriendName.toLowerCase() === friendName.toLowerCase()) {
+        activeChatFriendName = "";
+        const msgBox = document.getElementById("chat-messages-area");
+        if (msgBox) {
+            msgBox.innerHTML = `<div style="text-align:center; padding:30px; color:#94a3b8; font-size:13px;">Bu kişi arkadaş listenizden çıkarıldı. Mesajlaşmak için tekrar arkadaş eklemelisiniz.</div>`;
+        }
+    }
+
+    renderFriendsList();
+    renderFriendRequests();
+    if (typeof renderProfileFriendsList === "function") renderProfileFriendsList();
+    if (typeof renderChatFriendsList === "function") renderChatFriendsList();
+    alert(`✅ ${label} arkadaş listenizden silindi. Artık birbirinize mesaj gönderemezsiniz.`);
+}
+
 function sendChatMessage() {
     const input = document.getElementById("chat-input-text");
     if (!input) return;
     const text = input.value.trim();
     if (!text) return;
+
+    if (!activeChatFriendName) {
+        alert("Lütfen önce mesaj göndereceğiniz bir arkadaş seçin.");
+        return;
+    }
+
+    const activeFriend = getFriends().find(f =>
+        f.status === "accepted" && f.name && f.name.toLowerCase() === activeChatFriendName.toLowerCase()
+    );
+    const isProjectAdvisor = getProjects().some(p =>
+        p.advisor && p.advisor.toLowerCase() === activeChatFriendName.toLowerCase()
+    );
+
+    if (!activeFriend && !isProjectAdvisor) {
+        alert("❌ Bu kişi arkadaş listenizde değil veya silinmiş. Mesaj göndermek için tekrar arkadaş eklemelisiniz.");
+        return;
+    }
 
     const allChats = getChatMessages();
     if (!allChats[activeChatFriendName]) {
@@ -18284,22 +18361,34 @@ function sendChatMessage() {
     const now = new Date();
     const timeStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 
-    allChats[activeChatFriendName].push({
+    const sentMsg = {
         sender: "mine",
         text,
         time: timeStr
-    });
+    };
+    allChats[activeChatFriendName].push(sentMsg);
 
     saveChatMessages(allChats);
     input.value = "";
     renderActiveChatMessages();
 
-    const activeFriend = getFriends().find(f => f.name === activeChatFriendName);
     if (getCodPlusJwtToken() && activeFriend && activeFriend.peerId) {
         codplusApiFetch(`/api/messages/${encodeURIComponent(activeFriend.peerId)}`, {
             method: "POST",
             body: { content: text }
-        }).catch(() => {});
+        }).catch(err => {
+            if (err && err.status === 403) {
+                // Karşı taraf arkadaşlıktan çıkardıysa mesajı geri al ve uyar
+                const chats = getChatMessages();
+                if (chats[activeChatFriendName]) {
+                    chats[activeChatFriendName].pop();
+                    saveChatMessages(chats);
+                    renderActiveChatMessages();
+                }
+                alert("❌ " + (err.message || "Bu kişi arkadaş listenizde değil; mesaj gönderilemedi."));
+                if (typeof syncBackendSessionData === "function") syncBackendSessionData();
+            }
+        });
         return;
     }
 

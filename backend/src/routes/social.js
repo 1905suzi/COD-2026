@@ -357,9 +357,45 @@ async function handleSendMessage(req, res, next) {
       return res.status(400).json({ error: 'Mesaj icerigi bos olamaz.' });
     }
 
-    const peerCheck = await query('SELECT id FROM users WHERE id = $1', [peerId]);
+    const peerCheck = await query('SELECT id, role FROM users WHERE id = $1', [peerId]);
     if (peerCheck.rows.length === 0) {
       return res.status(404).json({ error: 'Alici kullanici bulunamadi.' });
+    }
+
+    // Yalnizca onayli arkadaslar (veya ayni projedeki danisman/ogrenci) birbirine mesaj gonderebilir
+    const schemaMeta = await getSchemaMeta();
+    const tablesToCheck = ['friends', 'friendships'].filter((t) => hasTable(schemaMeta, t));
+    let isAcceptedFriend = false;
+    for (const table of tablesToCheck) {
+      const frRes = await query(
+        `SELECT id FROM ${table}
+         WHERE status = 'accepted'
+           AND ((user_id = $1 AND friend_id = $2) OR (user_id = $2 AND friend_id = $1))
+         LIMIT 1`,
+        [req.user.id, peerId]
+      );
+      if (frRes.rows.length > 0) {
+        isAcceptedFriend = true;
+        break;
+      }
+    }
+
+    if (!isAcceptedFriend && hasTable(schemaMeta, 'projects') && hasColumn(schemaMeta, 'projects', 'advisor_id')) {
+      const advRes = await query(
+        `SELECT p.id FROM projects p
+         LEFT JOIN project_members pm ON pm.project_id = p.id
+         WHERE (p.advisor_id = $1 AND (p.creator_id = $2 OR p.manager_id = $2 OR pm.user_id = $2))
+            OR (p.advisor_id = $2 AND (p.creator_id = $1 OR p.manager_id = $1 OR pm.user_id = $1))
+         LIMIT 1`,
+        [req.user.id, peerId]
+      );
+      if (advRes.rows.length > 0) isAcceptedFriend = true;
+    }
+
+    if (!isAcceptedFriend) {
+      return res.status(403).json({
+        error: 'Bu kullanici arkadas listenizde degil. Mesaj gonderebilmek icin arkadas olmalisiniz.',
+      });
     }
 
     const { rows } = await query(
