@@ -85,6 +85,66 @@ router.get('/friends', authenticateToken, async (req, res, next) => {
 });
 
 /**
+ * GET /api/friends/search?q=... — Kayıtlı geliştirici/danışman arama
+ */
+router.get('/friends/search', authenticateToken, async (req, res, next) => {
+  try {
+    const q = String(req.query.q || '').trim();
+    const limit = Math.min(30, Math.max(1, Number(req.query.limit || 15)));
+    const schemaMeta = await getSchemaMeta();
+    const hasDomainArea = hasColumn(schemaMeta, 'users', 'domain_area');
+    const hasAvatarUrl = hasColumn(schemaMeta, 'users', 'avatar_url');
+
+    const params = [req.user.id];
+    let filterSql = 'u.id <> $1';
+    if (q) {
+      params.push(`%${q}%`);
+      filterSql += ` AND (LOWER(u.username) LIKE LOWER($${params.length}) OR LOWER(u.email) LIKE LOWER($${params.length}))`;
+    }
+    params.push(limit);
+
+    const { rows: users } = await query(
+      `SELECT u.id, u.username, u.role, u.level,
+              ${hasDomainArea ? 'u.domain_area' : "'frontend' AS domain_area"},
+              ${hasAvatarUrl ? 'u.avatar_url' : "'avatar_default.png' AS avatar_url"}
+       FROM users u
+       WHERE ${filterSql}
+       ORDER BY u.id DESC
+       LIMIT $${params.length}`,
+      params
+    );
+
+    const relationByPeer = new Map();
+    const targetTable = hasTable(schemaMeta, 'friends') ? 'friends' : 'friendships';
+    if (hasTable(schemaMeta, targetTable) && users.length > 0) {
+      const peerIds = users.map((u) => u.id);
+      const relRes = await query(
+        `SELECT id, user_id, friend_id, status
+         FROM ${targetTable}
+         WHERE (user_id = $1 AND friend_id = ANY($2))
+            OR (friend_id = $1 AND user_id = ANY($2))`,
+        [req.user.id, peerIds]
+      );
+      for (const r of relRes.rows) {
+        const peerId = Number(r.user_id) === Number(req.user.id) ? r.friend_id : r.user_id;
+        const direction = Number(r.user_id) === Number(req.user.id) ? 'outgoing' : 'incoming';
+        relationByPeer.set(peerId, { id: r.id, status: r.status, direction });
+      }
+    }
+
+    return res.json({
+      count: users.length,
+      users: users.map((u) => ({
+        ...u,
+        friendship: relationByPeer.get(u.id) || { id: null, status: 'none', direction: null },
+      })),
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
  * POST /api/friends — Arkadaşlık isteği gönder (friend_id, username veya email ile)
  */
 router.post('/friends', authenticateToken, async (req, res, next) => {
@@ -122,9 +182,20 @@ router.post('/friends', authenticateToken, async (req, res, next) => {
       [req.user.id, targetId]
     );
     if (dup.rows.length > 0) {
+      const existing = dup.rows[0];
+      if (existing.status === 'rejected') {
+        const reRes = await query(
+          `UPDATE ${targetTable}
+           SET user_id = $1, friend_id = $2, status = 'pending', created_at = NOW()
+           WHERE id = $3
+           RETURNING *`,
+          [req.user.id, targetId, existing.id]
+        );
+        return res.status(201).json({ success: true, friendship: reRes.rows[0] });
+      }
       return res.status(409).json({
         error: 'Bu kullanici ile zaten bir arkadaslik kaydi veya bekleyen istek bulunuyor.',
-        friendship: dup.rows[0],
+        friendship: existing,
       });
     }
 
@@ -142,7 +213,7 @@ router.post('/friends', authenticateToken, async (req, res, next) => {
 });
 
 /**
- * PATCH /api/friends/:id/accept — Bekleyen arkadaşlık isteğini kabul et
+ * PATCH /api/friends/:id/accept — Gelen arkadaşlık isteğini alıcı kabul eder
  */
 router.patch('/friends/:id/accept', authenticateToken, async (req, res, next) => {
   try {
@@ -164,11 +235,8 @@ router.patch('/friends/:id/accept', authenticateToken, async (req, res, next) =>
         err.statusCode = 404;
         throw err;
       }
-      if (
-        Number(row.friend_id) !== Number(req.user.id) &&
-        Number(row.user_id) !== Number(req.user.id)
-      ) {
-        const err = new Error('Bu istegi onaylama yetkiniz yok.');
+      if (Number(row.friend_id) !== Number(req.user.id)) {
+        const err = new Error('Yalnizca istegi alan kullanici arkadaslik istegini kabul edebilir.');
         err.statusCode = 403;
         throw err;
       }
@@ -193,6 +261,51 @@ router.patch('/friends/:id/accept', authenticateToken, async (req, res, next) =>
 
     return res.json({ success: true, friendship: updated });
   } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * PATCH /api/friends/:id/reject & DELETE /api/friends/:id — İsteği reddet veya arkadaşlığı sil
+ */
+async function handleRemoveFriend(req, res, next) {
+  try {
+    const reqId = Number(req.params.id);
+    if (!Number.isInteger(reqId) || reqId <= 0) {
+      return res.status(400).json({ error: 'Gecersiz arkadaslik kaydi ID.' });
+    }
+
+    const schemaMeta = await getSchemaMeta();
+    const targetTable = hasTable(schemaMeta, 'friends') ? 'friends' : 'friendships';
+    const existing = await query(`SELECT * FROM ${targetTable} WHERE id = $1`, [reqId]);
+    const row = existing.rows[0];
+    if (!row) {
+      return res.status(404).json({ error: 'Arkadaslik kaydi bulunamadi.' });
+    }
+    if (
+      Number(row.user_id) !== Number(req.user.id) &&
+      Number(row.friend_id) !== Number(req.user.id)
+    ) {
+      return res.status(403).json({ error: 'Bu kayit uzerinde islem yetkiniz yok.' });
+    }
+
+    await query(`DELETE FROM ${targetTable} WHERE id = $1`, [reqId]);
+    if (targetTable === 'friends' && hasTable(schemaMeta, 'friendships')) {
+      await query(
+        `DELETE FROM friendships
+         WHERE (user_id = $1 AND friend_id = $2) OR (user_id = $2 AND friend_id = $1)`,
+        [row.user_id, row.friend_id]
+      );
+    }
+
+    return res.json({ success: true, deletedId: reqId });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+router.patch('/friends/:id/reject', authenticateToken, handleRemoveFriend);
+router.delete('/friends/:id', authenticateToken, handleRemoveFriend);
     return next(err);
   }
 });

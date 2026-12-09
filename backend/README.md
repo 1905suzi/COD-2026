@@ -91,8 +91,8 @@ Sağlık kontrolü: `GET http://localhost:5000/api/health`
 | `POST` | `/api/ai/mentor` *(ve `/api/ai/mentor/workflow`, `/api/ai/study-plan`, `/api/ai/code-review`)* | JWT / Supabase Auth / Email + Rate-limit | n8n COD+ AI Mentör iş akışı (`study_plan`, `code_review`) + Gemini fallback |
 | `GET` | `/api/mentors/:mentorId/events` | JWT / AI Key | Render AI (`COD+ Mentör`) için danışman davranış olayları |
 | `GET` | `/api/leaderboard` | Opsiyonel JWT | `users` + `leagues` XP/lig/çerçeve sıralaması |
-| `GET` / `POST` | `/api/friends` | JWT | Arkadaş listesi & istek gönderme |
-| `PATCH` | `/api/friends/:id/accept` | JWT | Arkadaşlık isteği kabul etme |
+| `GET` / `POST` | `/api/friends` & `/api/friends/search` | JWT | Arkadaş listesi, kullanıcı arama & istek gönderme |
+| `PATCH` / `DELETE` | `/api/friends/:id/accept`, `/reject`, `/:id` | JWT | Arkadaşlık isteğini kabul etme, reddetme veya silme |
 | `GET` / `POST` | `/api/messages/:peerId` | JWT | 1v1 mesajlaşma |
 | `POST` | `/api/duels/complete` | JWT | 1v1 düello tamamlama (`+15 💎` / `+5 💎`, `2x XP` destekli) |
 
