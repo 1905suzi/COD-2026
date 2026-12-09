@@ -2742,6 +2742,7 @@ function startLesson(id) {
     const lessonEditor = document.getElementById("lesson-code-editor");
     if (lessonEditor) {
         lessonEditor.value = starterCode;
+        if (typeof refreshLessonVsCodeView === "function") refreshLessonVsCodeView();
     }
     if (typeof initMobileCodeBlocksForLesson === "function") {
         initMobileCodeBlocksForLesson(lesson, langKey);
@@ -3634,9 +3635,16 @@ function runLessonCode() {
                 };
             } else {
                 const renderableHtml = sanitizeAutoTaskHtmlComment(code);
-                frameDoc.open();
-                frameDoc.write(buildHtmlPreviewDocument(renderableHtml, 'lesson'));
-                frameDoc.close();
+                const htmlDoc = buildHtmlPreviewDocument(renderableHtml, 'lesson');
+                try {
+                    outputFrame.srcdoc = htmlDoc;
+                } catch (e) {
+                    if (frameDoc) {
+                        frameDoc.open();
+                        frameDoc.write(htmlDoc);
+                        frameDoc.close();
+                    }
+                }
                 if (!window.lastRunCodeState || !window.lastRunCodeState.hasError || window.lastRunCodeState.source !== 'lesson') {
                     window.lastRunCodeState = { lang: langKey, source: 'lesson', hasError: false, error: null, output: renderableHtml };
                 }
@@ -22088,6 +22096,7 @@ function syncMobileBlocksToEditor() {
     }
     const texts = mobileCodeBlockState.placed.map(poolIdx => mobileCodeBlockState.pool[poolIdx].text);
     editor.value = texts.join(mobileCodeBlockState.joiner);
+    if (typeof refreshLessonVsCodeView === "function") refreshLessonVsCodeView();
 }
 
 function renderMobileCodeBlocksTray() {
@@ -22320,10 +22329,106 @@ function initIdeVsCodeEditor() {
     refreshIdeVsCodeView();
 }
 
+function updateLessonCursorStatus() {
+    const editor = document.getElementById("lesson-code-editor");
+    const cursorEl = document.getElementById("lesson-status-cursor");
+    if (!editor || !cursorEl) return;
+    const pos = editor.selectionStart || 0;
+    const before = editor.value.slice(0, pos);
+    const lines = before.split("\n");
+    cursorEl.innerText = `Satır ${lines.length}, Sütun ${lines[lines.length - 1].length + 1}`;
+}
+
+function refreshLessonVsCodeView() {
+    const editor = document.getElementById("lesson-code-editor");
+    const pre = document.getElementById("lesson-syntax-highlight");
+    const gutter = document.getElementById("lesson-line-numbers");
+    const langEl = document.getElementById("lesson-status-lang");
+    if (!editor || !pre) return;
+
+    const codeEl = pre.querySelector("code") || pre;
+    const langKey = (typeof getLanguageKey === "function")
+        ? getLanguageKey((typeof selectedLang !== "undefined" && selectedLang) || (userProfile && userProfile.selectedLanguage) || "html")
+        : "html";
+    codeEl.innerHTML = highlightCodeVsCode(editor.value, langKey);
+
+    if (gutter) {
+        const lineCount = Math.max(1, editor.value.split("\n").length);
+        const nums = [];
+        for (let i = 1; i <= lineCount; i++) nums.push(i);
+        gutter.textContent = nums.join("\n");
+    }
+
+    if (langEl) {
+        const labels = { html: "HTML5", css: "CSS3", javascript: "JavaScript", python: "Python 3", csharp: "C# (.NET 9)", sql: "SQL", cpp: "C++20" };
+        langEl.innerText = labels[langKey] || langKey.toUpperCase();
+    }
+
+    pre.scrollTop = editor.scrollTop;
+    pre.scrollLeft = editor.scrollLeft;
+    if (gutter) gutter.scrollTop = editor.scrollTop;
+    updateLessonCursorStatus();
+}
+
+function formatCurrentLessonCode() {
+    const editor = document.getElementById("lesson-code-editor");
+    if (!editor || !editor.value.trim()) return;
+    const lines = editor.value.replace(/\r\n/g, "\n").split("\n");
+    let indent = 0;
+    const formatted = lines.map(raw => {
+        const trimmed = raw.trim();
+        if (!trimmed) return "";
+        if (/^[}\])]/.test(trimmed) || /^<\/[a-zA-Z]/.test(trimmed)) indent = Math.max(0, indent - 1);
+        const out = "  ".repeat(indent) + trimmed;
+        const opensBrace = /[{([]\s*$/.test(trimmed) && !/[}\])]\s*;?$/.test(trimmed);
+        const opensHtml = /^<([a-zA-Z][\w-]*)[^>]*>$/.test(trimmed) &&
+            !/^<(meta|link|img|br|hr|input|!DOCTYPE)/i.test(trimmed) &&
+            !trimmed.includes("</");
+        if (opensBrace || opensHtml) indent++;
+        return out;
+    });
+    editor.value = formatted.join("\n");
+    refreshLessonVsCodeView();
+}
+
+function initLessonVsCodeEditor() {
+    const editor = document.getElementById("lesson-code-editor");
+    const pre = document.getElementById("lesson-syntax-highlight");
+    const gutter = document.getElementById("lesson-line-numbers");
+    if (!editor || typeof editor.addEventListener !== "function") return;
+    if (editor.dataset && editor.dataset.vscodeLessonInit === "1") return;
+    if (editor.dataset) editor.dataset.vscodeLessonInit = "1";
+
+    editor.addEventListener("input", refreshLessonVsCodeView);
+    editor.addEventListener("keyup", updateLessonCursorStatus);
+    editor.addEventListener("click", updateLessonCursorStatus);
+    editor.addEventListener("scroll", () => {
+        if (pre) {
+            pre.scrollTop = editor.scrollTop;
+            pre.scrollLeft = editor.scrollLeft;
+        }
+        if (gutter) gutter.scrollTop = editor.scrollTop;
+    });
+
+    editor.addEventListener("keydown", (e) => {
+        if (e.key === "Tab" && !editor.readOnly) {
+            e.preventDefault();
+            const start = editor.selectionStart;
+            const end = editor.selectionEnd;
+            editor.value = editor.value.slice(0, start) + "  " + editor.value.slice(end);
+            editor.selectionStart = editor.selectionEnd = start + 2;
+            refreshLessonVsCodeView();
+        }
+    });
+
+    refreshLessonVsCodeView();
+}
+
 if (typeof document !== "undefined") {
     if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", initIdeVsCodeEditor);
+        document.addEventListener("DOMContentLoaded", () => { initIdeVsCodeEditor(); initLessonVsCodeEditor(); });
     } else {
         initIdeVsCodeEditor();
+        initLessonVsCodeEditor();
     }
 }

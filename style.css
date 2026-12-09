@@ -4921,6 +4921,16 @@ body.codplus-mobile-device #view-lesson .ide-editor-panel {
     overflow: visible !important;
 }
 
+body.codplus-mobile-device #lesson-vscode-shell {
+    flex: 0 0 auto !important;
+    min-height: 96px !important;
+    max-height: 170px !important;
+}
+
+body.codplus-mobile-device #lesson-vscode-statusbar {
+    display: none !important;
+}
+
 body.codplus-mobile-device #lesson-code-editor {
     flex: 0 0 auto !important;
     min-height: 96px !important;
@@ -5235,6 +5245,8 @@ body.codplus-mobile-device .mobile-code-blocks-tray {
     border: none;
     outline: none;
     font-family: 'Fira Code', Consolas, 'Courier New', monospace;
+    font-variant-ligatures: none;
+    font-feature-settings: "liga" 0, "calt" 0;
     font-size: 14px;
     line-height: 1.6;
     letter-spacing: 0;
