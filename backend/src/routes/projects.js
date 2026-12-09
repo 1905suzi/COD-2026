@@ -1,0 +1,862 @@
+const express = require('express');
+const {
+  query,
+  withTransaction,
+  getSchemaMeta,
+  hasTable,
+  hasColumn,
+} = require('../config/db');
+const { authenticateToken, requireRole } = require('../middleware/auth');
+const { generateInviteCode } = require('../utils/gamification');
+const {
+  getXpColumn,
+  getUserById,
+  awardUserProgressAndStreak,
+} = require('../utils/userQueries');
+const { recordMentorBehaviorEvent } = require('../utils/mentorEvents');
+
+const router = express.Router();
+
+function requireTasksTable(schemaMeta) {
+  if (!hasTable(schemaMeta, 'tasks')) {
+    const err = new Error(
+      "Veritabaninda 'tasks' tablosu henuz olusturulmamis. Lutfen SQL yamasini uygulayin."
+    );
+    err.statusCode = 503;
+    throw err;
+  }
+}
+
+async function resolveAssigneeUserId(executor, taskRow) {
+  if (taskRow.assignee_id) return Number(taskRow.assignee_id);
+  const rawName = String(taskRow.assignee_name || taskRow.assignee || '')
+    .replace(/\s*\(.*\)$/, '')
+    .trim();
+  if (!rawName) return null;
+  const uRes = await executor.query(
+    'SELECT id FROM users WHERE LOWER(username) = LOWER($1) LIMIT 1',
+    [rawName]
+  );
+  return uRes.rows[0]?.id || null;
+}
+
+async function fetchEnrichedProjects(executor, schemaMeta, filter = 'all', userId = null) {
+  const hasAdvisorId = hasColumn(schemaMeta, 'projects', 'advisor_id');
+  const hasManagerId = hasColumn(schemaMeta, 'projects', 'manager_id');
+
+  const sql = `
+    SELECT p.*,
+           cu.username AS creator_name,
+           ${hasManagerId ? 'mu.username AS manager_name,' : 'cu.username AS manager_name,'}
+           ${hasAdvisorId ? 'au.username AS advisor_name, au.email AS advisor_email' : 'NULL AS advisor_name, NULL AS advisor_email'}
+    FROM projects p
+    LEFT JOIN users cu ON cu.id = p.creator_id
+    ${hasManagerId ? 'LEFT JOIN users mu ON mu.id = p.manager_id' : ''}
+    ${hasAdvisorId ? 'LEFT JOIN users au ON au.id = p.advisor_id' : ''}
+    ORDER BY p.created_at DESC, p.id DESC
+  `;
+  const { rows: projRows } = await executor.query(sql);
+
+  const memberSql = `
+    SELECT pm.project_id, pm.user_id, pm.role_in_project, pm.joined_at, u.username, u.email
+    FROM project_members pm
+    JOIN users u ON u.id = pm.user_id
+    ORDER BY pm.joined_at ASC
+  `;
+  const { rows: memberRows } = hasTable(schemaMeta, 'project_members')
+    ? await executor.query(memberSql)
+    : { rows: [] };
+
+  const membersByProj = new Map();
+  for (const m of memberRows) {
+    if (!membersByProj.has(m.project_id)) membersByProj.set(m.project_id, []);
+    membersByProj.get(m.project_id).push(m);
+  }
+
+  let list = projRows.map((p) => {
+    const rawMembers = membersByProj.get(p.id) || [];
+    // Danışman asla ekip üyesi listesinde yer almaz
+    const filteredMembers = rawMembers.filter(
+      (m) => !p.advisor_id || Number(m.user_id) !== Number(p.advisor_id)
+    );
+    return {
+      ...p,
+      members: filteredMembers.map((m) => ({
+        user_id: m.user_id,
+        username: m.username,
+        role_in_project: m.role_in_project,
+        label: `${m.username} (${m.role_in_project || 'Geliştirici'})`,
+      })),
+    };
+  });
+
+  if (filter === 'my' && userId) {
+    list = list.filter(
+      (p) =>
+        Number(p.creator_id) === Number(userId) ||
+        Number(p.manager_id) === Number(userId) ||
+        Number(p.advisor_id) === Number(userId) ||
+        p.members.some((m) => Number(m.user_id) === Number(userId))
+    );
+  } else if (filter === 'open') {
+    list = list.filter(
+      (p) => Array.isArray(p.looking_for_roles) && p.looking_for_roles.length > 0
+    );
+  }
+
+  return list;
+}
+
+/**
+ * GET /api/projects — Proje listeleme (?filter=all|my|open)
+ */
+router.get('/projects', authenticateToken, async (req, res, next) => {
+  try {
+    const schemaMeta = await getSchemaMeta();
+    const filter = String(req.query.filter || 'all').toLowerCase();
+    const projects = await fetchEnrichedProjects(
+      { query },
+      schemaMeta,
+      filter,
+      req.user.id
+    );
+    return res.json({ count: projects.length, projects });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/projects — Proje oluşturma (danışman seçimi opsiyonel; GRP-... ve MNT-... ayrı)
+ */
+router.post('/projects', authenticateToken, async (req, res, next) => {
+  try {
+    const {
+      title,
+      description,
+      desc,
+      technologies,
+      tech,
+      looking_for_roles,
+      lookingFor,
+      is_corporate,
+      isCorporate,
+      category,
+      reference_code,
+      referenceCode,
+      university,
+      advisor_id,
+      advisor_name,
+      advisor_email,
+    } = req.body;
+
+    const cleanTitle = String(title || '').trim();
+    const cleanDesc = String(description || desc || '').trim();
+    if (cleanTitle.length < 3) {
+      return res.status(400).json({ error: 'Proje basligi en az 3 karakter olmalidir.' });
+    }
+    if (cleanDesc.length < 15) {
+      return res.status(400).json({ error: 'Proje aciklamasi en az 15 karakter olmalidir.' });
+    }
+
+    const schemaMeta = await getSchemaMeta();
+    const corporate = is_corporate !== undefined ? Boolean(is_corporate) : Boolean(isCorporate);
+
+    const created = await withTransaction(async (client) => {
+      const userRow = await getUserById(client, req.user.id);
+      if (!userRow) {
+        const err = new Error('Kullanici bulunamadi.');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      const xpCol = getXpColumn(schemaMeta);
+      const userXp = Number(userRow[xpCol] ?? 0);
+
+      // Community projects require eligibility unless corporate/advisor/registered_with_project
+      if (
+        !corporate &&
+        userRow.role !== 'danisman' &&
+        userRow.role !== 'admin' &&
+        !userRow.registered_with_project
+      ) {
+        let eligible = userXp >= 300;
+        if (!eligible && hasTable(schemaMeta, 'user_language_progress') && hasTable(schemaMeta, 'language_project_requirements')) {
+          const elRes = await client.query(
+            `SELECT 1
+             FROM user_language_progress p
+             JOIN language_project_requirements r ON r.language = p.language
+             WHERE p.user_id = $1 AND p.current_level >= r.required_level
+             LIMIT 1`,
+            [req.user.id]
+          );
+          eligible = elRes.rows.length > 0;
+        }
+        if (!eligible) {
+          const err = new Error(
+            'Topluluk projesi olusturmak icin gerekli dil seviyesine veya 300 XP esigine ulasmalisiniz (Kurumsal projeler icin is_corporate: true gonderin).'
+          );
+          err.statusCode = 403;
+          throw err;
+        }
+      }
+
+      const techArr = Array.isArray(technologies || tech)
+        ? (technologies || tech).map((t) => String(t).trim()).filter(Boolean)
+        : String(technologies || tech || 'HTML5, JavaScript')
+            .split(',')
+            .map((t) => t.trim())
+            .filter(Boolean);
+
+      const rolesArr = Array.isArray(looking_for_roles || lookingFor)
+        ? (looking_for_roles || lookingFor).map((r) => String(r).trim()).filter(Boolean)
+        : ['Frontend Geliştirici', 'Backend Geliştirici'];
+
+      const grpCode = generateInviteCode('GRP');
+      let mntCode = generateInviteCode('MNT');
+      while (mntCode === grpCode) mntCode = generateInviteCode('MNT');
+
+      let resolvedAdvisorId = advisor_id ? Number(advisor_id) : null;
+      if (!resolvedAdvisorId && advisor_email && hasColumn(schemaMeta, 'projects', 'advisor_id')) {
+        const advRes = await client.query(
+          `SELECT id FROM users WHERE LOWER(email) = LOWER($1) AND role = 'danisman' LIMIT 1`,
+          [String(advisor_email).trim()]
+        );
+        resolvedAdvisorId = advRes.rows[0]?.id || null;
+      }
+
+      const advisorStatus = resolvedAdvisorId
+        ? 'active'
+        : advisor_name || advisor_email
+          ? 'invited'
+          : 'unassigned';
+
+      const candidate = {
+        creator_id: req.user.id,
+        manager_id: req.user.id,
+        advisor_id: resolvedAdvisorId,
+        title: cleanTitle,
+        description: cleanDesc,
+        technologies: techArr,
+        looking_for_roles: rolesArr,
+        invite_code: grpCode,
+        mentor_invite_code: mntCode,
+        advisor_status: advisorStatus,
+        category: category || (corporate ? 'Kurumsal / Yarışma' : 'Topluluk'),
+        reference_code: reference_code || referenceCode || null,
+        university: university || userRow.department || null,
+        is_corporate: corporate,
+      };
+
+      const cols = [];
+      const vals = [];
+      const ph = [];
+      for (const [k, v] of Object.entries(candidate)) {
+        if (hasColumn(schemaMeta, 'projects', k)) {
+          cols.push(k);
+          vals.push(v);
+          ph.push(`$${vals.length}`);
+        }
+      }
+
+      const insRes = await client.query(
+        `INSERT INTO projects (${cols.join(', ')}) VALUES (${ph.join(', ')}) RETURNING *`,
+        vals
+      );
+      const proj = insRes.rows[0];
+
+      // Creator is Project Manager (unless creator is advisor-only? Spec: creator is manager)
+      if (!resolvedAdvisorId || Number(resolvedAdvisorId) !== Number(req.user.id)) {
+        if (hasColumn(schemaMeta, 'project_members', 'joined_via')) {
+          await client.query(
+            `INSERT INTO project_members (project_id, user_id, role_in_project, joined_via)
+             VALUES ($1, $2, 'Proje Yöneticisi', 'creator')`,
+            [proj.id, req.user.id]
+          );
+        } else {
+          await client.query(
+            `INSERT INTO project_members (project_id, user_id, role_in_project)
+             VALUES ($1, $2, 'Proje Yöneticisi')`,
+            [proj.id, req.user.id]
+          );
+        }
+      }
+
+      return proj;
+    });
+
+    return res.status(201).json({ success: true, project: created });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/projects/join-by-code — GRP-... -> project_members | MNT-... -> advisor_id (ekip üyesi olmadan)
+ */
+router.post('/projects/join-by-code', authenticateToken, async (req, res, next) => {
+  try {
+    const rawCode = String(req.body.code || '').trim().toUpperCase();
+    const roleInProject = String(
+      req.body.role_in_project || req.body.memberRole || 'Geliştirici'
+    ).trim();
+
+    if (!rawCode) {
+      return res.status(400).json({ error: 'Katilim kodu (GRP-... veya MNT-...) zorunludur.' });
+    }
+
+    const schemaMeta = await getSchemaMeta();
+
+    const result = await withTransaction(async (client) => {
+      const hasInvite = hasColumn(schemaMeta, 'projects', 'invite_code');
+      const hasMentorInvite = hasColumn(schemaMeta, 'projects', 'mentor_invite_code');
+
+      let mentorProj = null;
+      if (hasMentorInvite) {
+        const mRes = await client.query(
+          'SELECT * FROM projects WHERE UPPER(mentor_invite_code) = $1 LIMIT 1',
+          [rawCode]
+        );
+        mentorProj = mRes.rows[0] || null;
+      }
+
+      if (mentorProj) {
+        // MNT-... kodu: Danışman olarak bağla, project_members'a EKLEME!
+        if (hasTable(schemaMeta, 'project_members')) {
+          await client.query(
+            'DELETE FROM project_members WHERE project_id = $1 AND user_id = $2',
+            [mentorProj.id, req.user.id]
+          );
+        }
+
+        const updates = [];
+        const params = [];
+        if (hasColumn(schemaMeta, 'projects', 'advisor_id')) {
+          params.push(req.user.id);
+          updates.push(`advisor_id = $${params.length}`);
+        }
+        if (hasColumn(schemaMeta, 'projects', 'advisor_status')) {
+          params.push('active');
+          updates.push(`advisor_status = $${params.length}`);
+        }
+        if (hasColumn(schemaMeta, 'projects', 'is_corporate')) {
+          params.push(true);
+          updates.push(`is_corporate = $${params.length}`);
+        }
+
+        let updatedProj = mentorProj;
+        if (updates.length > 0) {
+          params.push(mentorProj.id);
+          const upRes = await client.query(
+            `UPDATE projects SET ${updates.join(', ')} WHERE id = $${params.length} RETURNING *`,
+            params
+          );
+          updatedProj = upRes.rows[0] || mentorProj;
+        }
+
+        await client.query(
+          `UPDATE users SET role = 'danisman', last_active = NOW() WHERE id = $1`,
+          [req.user.id]
+        );
+
+        if (hasTable(schemaMeta, 'mentors')) {
+          const mExists = await client.query(
+            'SELECT id FROM mentors WHERE user_id = $1 LIMIT 1',
+            [req.user.id]
+          );
+          if (mExists.rows.length === 0) {
+            await client.query(
+              `INSERT INTO mentors (user_id, field, experience_level, bio)
+               VALUES ($1, $2, 'Proje Danışmanı', 'Danışman Kodu ile Projeye Bağlandı')`,
+              [req.user.id, updatedProj.category || 'Proje Danışmanlığı']
+            );
+          }
+        }
+
+        return { mode: 'mentor', project: updatedProj };
+      }
+
+      let groupProj = null;
+      if (hasInvite) {
+        const gRes = await client.query(
+          'SELECT * FROM projects WHERE UPPER(invite_code) = $1 LIMIT 1',
+          [rawCode]
+        );
+        groupProj = gRes.rows[0] || null;
+      }
+
+      if (groupProj) {
+        if (groupProj.advisor_id && Number(groupProj.advisor_id) === Number(req.user.id)) {
+          const err = new Error(
+            'Bu projenin Danismani olarak kayitlisiniz; ekip uyesi (project_members) olarak eklenemezsiniz.'
+          );
+          err.statusCode = 400;
+          throw err;
+        }
+
+        if (hasColumn(schemaMeta, 'project_members', 'joined_via')) {
+          await client.query(
+            `INSERT INTO project_members (project_id, user_id, role_in_project, joined_via)
+             VALUES ($1, $2, $3, 'group_code')
+             ON CONFLICT (project_id, user_id) DO UPDATE SET role_in_project = EXCLUDED.role_in_project`,
+            [groupProj.id, req.user.id, roleInProject]
+          );
+        } else {
+          await client.query(
+            `INSERT INTO project_members (project_id, user_id, role_in_project)
+             VALUES ($1, $2, $3)
+             ON CONFLICT (project_id, user_id) DO UPDATE SET role_in_project = EXCLUDED.role_in_project`,
+            [groupProj.id, req.user.id, roleInProject]
+          );
+        }
+
+        return { mode: 'team', role_in_project: roleInProject, project: groupProj };
+      }
+
+      const err = new Error('Gecersiz kod! Bu GRP-... veya MNT-... koduna ait proje bulunamadi.');
+      err.statusCode = 404;
+      throw err;
+    });
+
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * GET /api/tasks & GET /api/projects/:projectId/tasks — Görevleri listele
+ */
+async function handleListTasks(req, res, next) {
+  try {
+    const schemaMeta = await getSchemaMeta();
+    requireTasksTable(schemaMeta);
+
+    const projectId = req.params.projectId || req.query.project_id || null;
+    const status = req.query.status || null;
+    const conditions = [];
+    const params = [];
+
+    if (projectId) {
+      params.push(Number(projectId));
+      conditions.push(`t.project_id = $${params.length}`);
+    }
+    if (status && status !== 'all') {
+      params.push(String(status));
+      conditions.push(`t.status = $${params.length}`);
+    }
+
+    const where = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
+    const { rows } = await query(
+      `SELECT t.*, p.title AS project_title, p.manager_id, p.creator_id, p.advisor_id
+       FROM tasks t
+       JOIN projects p ON p.id = t.project_id
+       ${where}
+       ORDER BY t.created_at DESC, t.id DESC`,
+      params
+    );
+
+    return res.json({ count: rows.length, tasks: rows });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+router.get('/tasks', authenticateToken, handleListTasks);
+router.get('/projects/:projectId/tasks', authenticateToken, handleListTasks);
+
+/**
+ * POST /api/tasks & POST /api/projects/:id/tasks — Görev atama (in_progress) + task_assigned olayı
+ */
+async function handleCreateTask(req, res, next) {
+  try {
+    const {
+      project_id,
+      projectId,
+      title,
+      description,
+      desc,
+      assignee_id,
+      assignee_name,
+      assignee,
+      tech,
+    } = req.body;
+
+    const pid = Number(req.params.id ?? project_id ?? projectId);
+    const cleanTitle = String(title || '').trim();
+    if (!Number.isInteger(pid) || pid <= 0 || !cleanTitle) {
+      return res.status(400).json({ error: 'project_id ve title zorunludur.' });
+    }
+
+    const schemaMeta = await getSchemaMeta();
+    requireTasksTable(schemaMeta);
+
+    const task = await withTransaction(async (client) => {
+      const projRes = await client.query('SELECT * FROM projects WHERE id = $1', [pid]);
+      const proj = projRes.rows[0];
+      if (!proj) {
+        const err = new Error('Proje bulunamadi.');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      const assigneeLabel = String(assignee_name || assignee || req.user.username).trim();
+      let resolvedAssigneeId = assignee_id ? Number(assignee_id) : null;
+      if (!resolvedAssigneeId) {
+        resolvedAssigneeId = await resolveAssigneeUserId(client, { assignee_name: assigneeLabel });
+      }
+
+      const candidate = {
+        project_id: pid,
+        title: cleanTitle,
+        description: String(description || desc || '').trim(),
+        assignee_id: resolvedAssigneeId,
+        assignee_name: assigneeLabel,
+        tech: String(tech || 'JavaScript').trim(),
+        status: 'in_progress',
+        created_by: req.user.id,
+      };
+
+      const cols = [];
+      const vals = [];
+      const ph = [];
+      for (const [k, v] of Object.entries(candidate)) {
+        if (hasColumn(schemaMeta, 'tasks', k)) {
+          cols.push(k);
+          vals.push(v);
+          ph.push(`$${vals.length}`);
+        }
+      }
+
+      const ins = await client.query(
+        `INSERT INTO tasks (${cols.join(', ')}) VALUES (${ph.join(', ')}) RETURNING *`,
+        vals
+      );
+      const createdTask = ins.rows[0];
+
+      await recordMentorBehaviorEvent(client, schemaMeta, {
+        mentorId: req.user.id,
+        mentorName: req.user.username,
+        mentorRole: req.user.role,
+        eventType: 'task_assigned',
+        projectId: pid,
+        taskId: createdTask.id,
+        assignee: assigneeLabel,
+        studentId: resolvedAssigneeId,
+        tech: candidate.tech,
+        feedback: candidate.description,
+        metadata: { project_title: proj.title, task_title: cleanTitle },
+      });
+
+      return createdTask;
+    });
+
+    return res.status(201).json({ success: true, task });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+router.post('/tasks', authenticateToken, handleCreateTask);
+router.post('/projects/:id/tasks', authenticateToken, handleCreateTask);
+
+/**
+ * PATCH /api/tasks/:taskId/submit & PUT /api/tasks/:id/submit — Geliştirici teslimi (status -> review)
+ */
+async function handleSubmitTask(req, res, next) {
+  try {
+    const taskId = Number(req.params.taskId ?? req.params.id);
+    const { submission_note, submissionNote, code_snippet, codeSnippet } = req.body;
+    const schemaMeta = await getSchemaMeta();
+    requireTasksTable(schemaMeta);
+
+    const { rows } = await query(
+      `UPDATE tasks
+       SET status = 'review',
+           submission_note = $1,
+           code_snippet = $2,
+           updated_at = NOW()
+       WHERE id = $3
+       RETURNING *`,
+      [
+        String(submission_note || submissionNote || '').trim(),
+        String(code_snippet || codeSnippet || '').trim(),
+        taskId,
+      ]
+    );
+
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Gorev bulunamadi.' });
+    }
+    return res.json({ success: true, task: rows[0] });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+router.patch('/tasks/:taskId/submit', authenticateToken, handleSubmitTask);
+router.put('/tasks/:id/submit', authenticateToken, handleSubmitTask);
+
+async function executeTaskReviewAction(client, schemaMeta, { taskId, user, action, feedback }) {
+  const tRes = await client.query(
+    `SELECT t.*, p.title AS project_title, p.creator_id, p.manager_id, p.advisor_id
+     FROM tasks t JOIN projects p ON p.id = t.project_id
+     WHERE t.id = $1`,
+    [taskId]
+  );
+  const task = tRes.rows[0];
+  if (!task) {
+    const err = new Error('Gorev bulunamadi.');
+    err.statusCode = 404;
+    throw err;
+  }
+
+  const isManager = Number(task.manager_id || task.creator_id) === Number(user.id);
+  const isAdvisor = user.role === 'danisman' || user.role === 'admin';
+  const studentId = await resolveAssigneeUserId(client, task);
+
+  let resolvedAction = action;
+  if (!resolvedAction) {
+    if (task.status === 'review') {
+      resolvedAction = isAdvisor && !isManager ? 'supervision_note' : 'manager_approve';
+    } else if (task.status === 'manager_approved') {
+      resolvedAction = 'advisor_approve';
+    } else {
+      const err = new Error(`Bu gorev su an inceleme asamasinda degil (Mevcut: ${task.status}).`);
+      err.statusCode = 400;
+      throw err;
+    }
+  }
+
+  if (resolvedAction === 'revise') {
+    if (!isManager && !isAdvisor) {
+      const err = new Error('Revize istegini yalnizca Proje Yoneticisi veya Danisman gonderebilir.');
+      err.statusCode = 403;
+      throw err;
+    }
+    if (!feedback) {
+      const err = new Error('Revize nedeni (feedback) zorunludur.');
+      err.statusCode = 400;
+      throw err;
+    }
+    const authorRole = user.role === 'danisman' ? 'Danışman' : 'Proje Yöneticisi';
+    const upRes = await client.query(
+      `UPDATE tasks
+       SET status = 'in_progress',
+           mentor_feedback = $1,
+           updated_at = NOW()
+       WHERE id = $2
+       RETURNING *`,
+      [`🔄 Revize İsteği (${authorRole}): ${feedback}`, taskId]
+    );
+    await recordMentorBehaviorEvent(client, schemaMeta, {
+      mentorId: user.id,
+      mentorName: user.username,
+      mentorRole: user.role,
+      eventType: 'task_revision_requested',
+      projectId: task.project_id,
+      taskId,
+      assignee: task.assignee_name || null,
+      studentId,
+      tech: task.tech || null,
+      feedback,
+      rating: 3,
+      metadata: {
+        author_role: authorRole,
+        project_title: task.project_title,
+        task_title: task.title,
+      },
+    });
+    return { task: upRes.rows[0], action: 'revise' };
+  }
+
+  if (resolvedAction === 'supervision_note') {
+    if (!isAdvisor) {
+      const err = new Error('Gozetim notu yalnizca Danisman tarafindan eklenebilir.');
+      err.statusCode = 403;
+      throw err;
+    }
+    if (!feedback) {
+      const err = new Error('Gozetim notu (feedback) bos olamaz.');
+      err.statusCode = 400;
+      throw err;
+    }
+    const upRes = await client.query(
+      `UPDATE tasks SET mentor_feedback = $1, updated_at = NOW() WHERE id = $2 RETURNING *`,
+      [feedback, taskId]
+    );
+    await recordMentorBehaviorEvent(client, schemaMeta, {
+      mentorId: user.id,
+      mentorName: user.username,
+      mentorRole: 'danisman',
+      eventType: 'advisor_supervision_note',
+      projectId: task.project_id,
+      taskId,
+      assignee: task.assignee_name || null,
+      studentId,
+      tech: task.tech || null,
+      feedback,
+      metadata: {
+        stage: 'advisor_preview',
+        project_title: task.project_title,
+        task_title: task.title,
+        codeSnippet: task.code_snippet,
+      },
+    });
+    return { task: upRes.rows[0], action: 'supervision_note' };
+  }
+
+  if (resolvedAction === 'manager_approve') {
+    if (task.status !== 'review') {
+      const err = new Error(
+        `Yonetici onayi yalnizca 'review' asamasindaki gorevler icin verilebilir (Mevcut: ${task.status}).`
+      );
+      err.statusCode = 400;
+      throw err;
+    }
+    if (!isManager && user.role !== 'admin') {
+      const err = new Error('Bu gorevi yalnizca projenin Yoneticisi on onaydan gecirebilir.');
+      err.statusCode = 403;
+      throw err;
+    }
+    const note = feedback || 'Proje yöneticisi tarafından incelendi ve onaylandı.';
+    const upRes = await client.query(
+      `UPDATE tasks
+       SET status = 'manager_approved',
+           manager_approved_by = $1,
+           manager_feedback = $2,
+           updated_at = NOW()
+       WHERE id = $3
+       RETURNING *`,
+      [`${user.username} (Proje Yöneticisi)`, note, taskId]
+    );
+    await recordMentorBehaviorEvent(client, schemaMeta, {
+      mentorId: user.id,
+      mentorName: user.username,
+      mentorRole: user.role,
+      eventType: 'manager_task_approved',
+      projectId: task.project_id,
+      taskId,
+      assignee: task.assignee_name || null,
+      studentId,
+      tech: task.tech || null,
+      feedback: note,
+      metadata: {
+        stage: 'manager_review',
+        project_title: task.project_title,
+        task_title: task.title,
+      },
+    });
+    return { task: upRes.rows[0], action: 'manager_approve' };
+  }
+
+  if (resolvedAction === 'advisor_approve') {
+    if (!isAdvisor) {
+      const err = new Error('Nihai tamamlama onayi yalnizca Danisman tarafindan verilebilir.');
+      err.statusCode = 403;
+      throw err;
+    }
+    if (task.status !== 'manager_approved') {
+      const err = new Error(
+        `Nihai danisman onayi icin gorevin once Proje Yoneticisi tarafindan onaylanmis (manager_approved) olmasi gerekir (Mevcut: ${task.status}).`
+      );
+      err.statusCode = 400;
+      throw err;
+    }
+    const note = feedback || 'Danışman nihai kontrolü tamamlandı, görev başarıyla onaylandı.';
+    const upRes = await client.query(
+      `UPDATE tasks
+       SET status = 'completed',
+           advisor_approved_by = $1,
+           mentor_feedback = $2,
+           updated_at = NOW()
+       WHERE id = $3
+       RETURNING *`,
+      [`${user.username} (Danışman)`, note, taskId]
+    );
+    if (studentId) {
+      const assigneeUser = await getUserById(client, studentId);
+      if (assigneeUser) {
+        await awardUserProgressAndStreak(client, schemaMeta, assigneeUser, {
+          xpDelta: 50,
+          gemsDelta: 0,
+          incrementStreak: false,
+        });
+      }
+    }
+    await recordMentorBehaviorEvent(client, schemaMeta, {
+      mentorId: user.id,
+      mentorName: user.username,
+      mentorRole: 'danisman',
+      eventType: 'advisor_task_approved',
+      projectId: task.project_id,
+      taskId,
+      assignee: task.assignee_name || null,
+      studentId,
+      tech: task.tech || null,
+      feedback: note,
+      metadata: {
+        stage: 'advisor_final',
+        xp_awarded: 50,
+        project_title: task.project_title,
+        task_title: task.title,
+        codeSnippet: task.code_snippet,
+      },
+    });
+    return {
+      task: upRes.rows[0],
+      action: 'advisor_approve',
+      xpAwarded: 50,
+      assigneeUserId: studentId,
+    };
+  }
+
+  const err = new Error(`Gecersiz review aksiyonu: ${resolvedAction}`);
+  err.statusCode = 400;
+  throw err;
+}
+
+function makeReviewHandler(fixedAction = null) {
+  return async (req, res, next) => {
+    try {
+      const taskId = Number(req.params.taskId ?? req.params.id);
+      const feedback = String(req.body.feedback || '').trim();
+      const action = fixedAction || (req.body.action ? String(req.body.action).trim() : null);
+      const schemaMeta = await getSchemaMeta();
+      requireTasksTable(schemaMeta);
+
+      const outcome = await withTransaction((client) =>
+        executeTaskReviewAction(client, schemaMeta, {
+          taskId,
+          user: req.user,
+          action,
+          feedback,
+        })
+      );
+      return res.json({ success: true, ...outcome });
+    } catch (err) {
+      return next(err);
+    }
+  };
+}
+
+/**
+ * PUT /api/tasks/:id/review — Birleşik 2 aşamalı görev inceleme / onay / gözetim / revize ucu
+ */
+router.put('/tasks/:id/review', authenticateToken, makeReviewHandler(null));
+router.patch('/tasks/:taskId/approve-manager', authenticateToken, makeReviewHandler('manager_approve'));
+router.patch(
+  '/tasks/:taskId/supervision-note',
+  authenticateToken,
+  requireRole('danisman', 'admin'),
+  makeReviewHandler('supervision_note')
+);
+router.patch(
+  '/tasks/:taskId/approve-advisor',
+  authenticateToken,
+  requireRole('danisman', 'admin'),
+  makeReviewHandler('advisor_approve')
+);
+router.patch('/tasks/:taskId/revise', authenticateToken, makeReviewHandler('revise'));
+
+module.exports = router;

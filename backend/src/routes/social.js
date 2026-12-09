@@ -1,0 +1,414 @@
+const express = require('express');
+const {
+  query,
+  withTransaction,
+  getSchemaMeta,
+  hasTable,
+  hasColumn,
+} = require('../config/db');
+const { authenticateToken } = require('../middleware/auth');
+const {
+  normalizeLanguageKey,
+  isXpBoostActive,
+  sanitizeUserRow,
+} = require('../utils/gamification');
+const {
+  getUserById,
+  awardUserProgressAndStreak,
+} = require('../utils/userQueries');
+
+const router = express.Router();
+
+/**
+ * GET /api/friends — Kabul edilmiş arkadaşlar ve bekleyen istekler
+ */
+router.get('/friends', authenticateToken, async (req, res, next) => {
+  try {
+    const schemaMeta = await getSchemaMeta();
+    const myId = req.user.id;
+    const byPeer = new Map();
+
+    const tablesToCheck = ['friends', 'friendships'].filter((t) =>
+      hasTable(schemaMeta, t)
+    );
+
+    for (const table of tablesToCheck) {
+      const { rows } = await query(
+        `SELECT f.id, f.user_id, f.friend_id, f.status, f.created_at,
+                u.id AS peer_id, u.username, u.role, u.level, u.domain_area, u.avatar_url
+         FROM ${table} f
+         JOIN users u ON u.id = CASE WHEN f.user_id = $1 THEN f.friend_id ELSE f.user_id END
+         WHERE f.user_id = $1 OR f.friend_id = $1
+         ORDER BY f.created_at DESC`,
+        [myId]
+      );
+
+      for (const r of rows) {
+        const direction = Number(r.user_id) === Number(myId) ? 'outgoing' : 'incoming';
+        const existing = byPeer.get(r.peer_id);
+        if (!existing || r.status === 'accepted') {
+          byPeer.set(r.peer_id, {
+            id: r.id,
+            source: table,
+            peer_id: r.peer_id,
+            username: r.username,
+            role: r.role,
+            level: r.level,
+            domain_area: r.domain_area,
+            avatar_url: r.avatar_url,
+            status: r.status,
+            direction,
+            created_at: r.created_at,
+          });
+        }
+      }
+    }
+
+    const all = Array.from(byPeer.values());
+    return res.json({
+      friends: all.filter((f) => f.status === 'accepted'),
+      pendingIncoming: all.filter(
+        (f) => f.status === 'pending' && f.direction === 'incoming'
+      ),
+      pendingOutgoing: all.filter(
+        (f) => f.status === 'pending' && f.direction === 'outgoing'
+      ),
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/friends — Arkadaşlık isteği gönder (friend_id, username veya email ile)
+ */
+router.post('/friends', authenticateToken, async (req, res, next) => {
+  try {
+    const { friend_id, friendId, username, email } = req.body;
+    const schemaMeta = await getSchemaMeta();
+
+    let targetId = Number(friend_id ?? friendId);
+    if (!Number.isInteger(targetId) || targetId <= 0) {
+      const lookup = String(email || username || '').trim();
+      if (!lookup) {
+        return res
+          .status(400)
+          .json({ error: 'friend_id, username veya email alanlarindan biri zorunludur.' });
+      }
+      const uRes = await query(
+        'SELECT id FROM users WHERE LOWER(email) = LOWER($1) OR LOWER(username) = LOWER($1) LIMIT 1',
+        [lookup]
+      );
+      if (uRes.rows.length === 0) {
+        return res.status(404).json({ error: 'Hedef kullanici bulunamadi.' });
+      }
+      targetId = uRes.rows[0].id;
+    }
+
+    if (targetId === Number(req.user.id)) {
+      return res.status(400).json({ error: 'Kendinize arkadaslik istegi gonderemezsiniz.' });
+    }
+
+    const targetTable = hasTable(schemaMeta, 'friends') ? 'friends' : 'friendships';
+    const dup = await query(
+      `SELECT * FROM ${targetTable}
+       WHERE (user_id = $1 AND friend_id = $2) OR (user_id = $2 AND friend_id = $1)
+       LIMIT 1`,
+      [req.user.id, targetId]
+    );
+    if (dup.rows.length > 0) {
+      return res.status(409).json({
+        error: 'Bu kullanici ile zaten bir arkadaslik kaydi veya bekleyen istek bulunuyor.',
+        friendship: dup.rows[0],
+      });
+    }
+
+    const { rows } = await query(
+      `INSERT INTO ${targetTable} (user_id, friend_id, status)
+       VALUES ($1, $2, 'pending')
+       RETURNING *`,
+      [req.user.id, targetId]
+    );
+
+    return res.status(201).json({ success: true, friendship: rows[0] });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * PATCH /api/friends/:id/accept — Bekleyen arkadaşlık isteğini kabul et
+ */
+router.patch('/friends/:id/accept', authenticateToken, async (req, res, next) => {
+  try {
+    const reqId = Number(req.params.id);
+    if (!Number.isInteger(reqId) || reqId <= 0) {
+      return res.status(400).json({ error: 'Gecersiz arkadaslik kaydi ID.' });
+    }
+
+    const schemaMeta = await getSchemaMeta();
+    const updated = await withTransaction(async (client) => {
+      const targetTable = hasTable(schemaMeta, 'friends') ? 'friends' : 'friendships';
+      const existing = await client.query(
+        `SELECT * FROM ${targetTable} WHERE id = $1`,
+        [reqId]
+      );
+      const row = existing.rows[0];
+      if (!row) {
+        const err = new Error('Arkadaslik istegi bulunamadi.');
+        err.statusCode = 404;
+        throw err;
+      }
+      if (
+        Number(row.friend_id) !== Number(req.user.id) &&
+        Number(row.user_id) !== Number(req.user.id)
+      ) {
+        const err = new Error('Bu istegi onaylama yetkiniz yok.');
+        err.statusCode = 403;
+        throw err;
+      }
+
+      const upRes = await client.query(
+        `UPDATE ${targetTable} SET status = 'accepted' WHERE id = $1 RETURNING *`,
+        [reqId]
+      );
+
+      // Mirror into friendships table so SQL helper get_user_friends_list stays in sync
+      if (targetTable === 'friends' && hasTable(schemaMeta, 'friendships')) {
+        await client.query(
+          `INSERT INTO friendships (user_id, friend_id, status)
+           VALUES ($1, $2, 'accepted')
+           ON CONFLICT (user_id, friend_id) DO UPDATE SET status = 'accepted'`,
+          [row.user_id, row.friend_id]
+        );
+      }
+
+      return upRes.rows[0];
+    });
+
+    return res.json({ success: true, friendship: updated });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * GET /api/messages/:peerId — İki kullanıcı arasındaki sohbet geçmişi
+ */
+router.get('/messages/:peerId', authenticateToken, async (req, res, next) => {
+  try {
+    const peerId = Number(req.params.peerId);
+    if (!Number.isInteger(peerId) || peerId <= 0) {
+      return res.status(400).json({ error: 'Gecersiz peerId.' });
+    }
+
+    const { rows } = await query(
+      `SELECT m.*, su.username AS sender_name, ru.username AS receiver_name
+       FROM messages m
+       JOIN users su ON su.id = m.sender_id
+       JOIN users ru ON ru.id = m.receiver_id
+       WHERE (m.sender_id = $1 AND m.receiver_id = $2)
+          OR (m.sender_id = $2 AND m.receiver_id = $1)
+       ORDER BY m.sent_at ASC, m.id ASC`,
+      [req.user.id, peerId]
+    );
+
+    await query(
+      `UPDATE messages SET is_read = TRUE
+       WHERE sender_id = $1 AND receiver_id = $2 AND is_read = FALSE`,
+      [peerId, req.user.id]
+    );
+
+    return res.json({ peerId, count: rows.length, messages: rows });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/messages/:peerId (and POST /api/messages) — Mesaj gönder
+ */
+async function handleSendMessage(req, res, next) {
+  try {
+    const peerId = Number(
+      req.params.peerId ?? req.body.receiver_id ?? req.body.peerId
+    );
+    const content = String(req.body.content ?? req.body.text ?? '').trim();
+
+    if (!Number.isInteger(peerId) || peerId <= 0) {
+      return res.status(400).json({ error: 'Gecerli bir alici (peerId) belirtin.' });
+    }
+    if (!content) {
+      return res.status(400).json({ error: 'Mesaj icerigi bos olamaz.' });
+    }
+
+    const peerCheck = await query('SELECT id FROM users WHERE id = $1', [peerId]);
+    if (peerCheck.rows.length === 0) {
+      return res.status(404).json({ error: 'Alici kullanici bulunamadi.' });
+    }
+
+    const { rows } = await query(
+      `INSERT INTO messages (sender_id, receiver_id, content)
+       VALUES ($1, $2, $3)
+       RETURNING *`,
+      [req.user.id, peerId, content]
+    );
+
+    return res.status(201).json({ success: true, message: rows[0] });
+  } catch (err) {
+    return next(err);
+  }
+}
+
+router.post('/messages/:peerId', authenticateToken, handleSendMessage);
+router.post('/messages', authenticateToken, handleSendMessage);
+
+/**
+ * POST /api/duels/complete — 1v1 Düello tamamlama (+15 💎 galibiyet, +5 💎 beraberlik, 2x XP destekli)
+ */
+router.post('/duels/complete', authenticateToken, async (req, res, next) => {
+  try {
+    const {
+      duel_id,
+      language,
+      subcategory,
+      opponent_id,
+      question_ids,
+      challenger_score,
+      user_score,
+      opponent_score,
+      opp_score,
+    } = req.body;
+
+    const subcat = normalizeLanguageKey(subcategory || language || 'html');
+    const myScore = Number(challenger_score ?? user_score ?? 0);
+    const theirScore = Number(opponent_score ?? opp_score ?? 0);
+
+    if (Number.isNaN(myScore) || Number.isNaN(theirScore) || myScore < 0 || theirScore < 0) {
+      return res.status(400).json({ error: 'Gecersiz duello skor degeri.' });
+    }
+
+    const schemaMeta = await getSchemaMeta();
+
+    const result = await withTransaction(async (client) => {
+      const userRow = await getUserById(client, req.user.id);
+      if (!userRow) {
+        const err = new Error('Kullanici bulunamadi.');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      const xpMult = isXpBoostActive(userRow.xp_boost_until) ? 2 : 1;
+      let outcome = 'loss';
+      let baseXp = 10;
+      let gemsAwarded = 0;
+
+      if (myScore > theirScore) {
+        outcome = 'win';
+        baseXp = 50;
+        gemsAwarded = 15;
+      } else if (myScore === theirScore) {
+        outcome = 'draw';
+        baseXp = 20;
+        gemsAwarded = 5;
+      }
+
+      const xpAwarded = baseXp * xpMult;
+      const updatedUser = await awardUserProgressAndStreak(client, schemaMeta, userRow, {
+        xpDelta: xpAwarded,
+        gemsDelta: gemsAwarded,
+        incrementStreak: true,
+      });
+
+      let duelRecord = null;
+      const parsedOppId = Number(opponent_id);
+      const validOppId =
+        Number.isInteger(parsedOppId) && parsedOppId > 0 && parsedOppId !== Number(req.user.id)
+          ? parsedOppId
+          : null;
+
+      if (hasTable(schemaMeta, 'duels')) {
+        if (duel_id) {
+          const dRes = await client.query(
+            `UPDATE duels
+             SET challenger_score = $1,
+                 opponent_score = $2,
+                 winner_id = $3,
+                 status = 'completed',
+                 points_awarded = $4,
+                 completed_at = NOW()
+             WHERE id = $5
+             RETURNING *`,
+            [
+              myScore,
+              theirScore,
+              outcome === 'win' ? req.user.id : outcome === 'loss' ? validOppId : null,
+              xpAwarded,
+              Number(duel_id),
+            ]
+          );
+          duelRecord = dRes.rows[0] || null;
+        } else if (validOppId) {
+          const oppExists = await client.query('SELECT id FROM users WHERE id = $1', [
+            validOppId,
+          ]);
+          if (oppExists.rows.length > 0) {
+            const qIds = Array.isArray(question_ids)
+              ? question_ids.map(Number).filter(Number.isInteger)
+              : [];
+            const cols = [
+              'subcategory',
+              'challenger_id',
+              'opponent_id',
+              'question_ids',
+              'challenger_score',
+              'opponent_score',
+              'winner_id',
+              'status',
+              'points_awarded',
+            ];
+            const vals = [
+              subcat,
+              req.user.id,
+              validOppId,
+              qIds,
+              myScore,
+              theirScore,
+              outcome === 'win' ? req.user.id : outcome === 'loss' ? validOppId : null,
+              'completed',
+              xpAwarded,
+            ];
+            if (hasColumn(schemaMeta, 'duels', 'gems_awarded')) {
+              cols.push('gems_awarded');
+              vals.push(gemsAwarded);
+            }
+            const ph = vals.map((_, i) => `$${i + 1}`).join(', ');
+            const ins = await client.query(
+              `INSERT INTO duels (${cols.join(', ')}) VALUES (${ph}) RETURNING *`,
+              vals
+            );
+            duelRecord = ins.rows[0] || null;
+          }
+        }
+      }
+
+      return {
+        outcome,
+        language: subcat,
+        challengerScore: myScore,
+        opponentScore: theirScore,
+        xpAwarded,
+        xpMultiplier: xpMult,
+        gemsAwarded,
+        duel: duelRecord,
+        user: sanitizeUserRow(updatedUser),
+      };
+    });
+
+    return res.json({ success: true, ...result });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+module.exports = router;

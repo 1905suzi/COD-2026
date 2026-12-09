@@ -1,87 +1,103 @@
-# 🤖 COD+ 2026 — Backend & Yapay Zeka Entegrasyon Rehberi (Esma İçin)
+# COD+ 2026 — Supabase PostgreSQL, JWT & Render AI Köprüsü Backend API
 
-Bu klasör (`backend/`), **COD+ 2026** platformunun **Yapay Zeka (Cod+ AI)** ve **Veritabanı (SQLite / PostgreSQL / MongoDB)** mimarisini yönetmek üzere hazırlanmıştır.
+Bu klasör (`backend/`), **COD+ 2026** platformunun **Supabase PostgreSQL (`pg`)**, **JWT (`jsonwebtoken`)**, **bcrypt**, **2 Aşamalı Proje/Görev Yönetimi**, **Ekonomi/Mağaza**, **Rate Limiting** ve **4 Modlu Render AI Köprüsü** sunucusudur.
 
 ---
 
-## 🚀 1. Hızlı Başlangıç (3 Adımda Çalıştırma)
+## 1. Kurulum & Yerel Çalıştırma
 
-### 1. Adım: Bağımlılıkları Yükleyin
-`backend` klasörü içinde bir terminal açın ve şu komutu çalıştırın:
+### 1.1 Bağımlılıkları Yükleyin
 ```bash
+cd backend
 npm install
 ```
 
-### 2. Adım: `.env` Dosyasını Oluşturun
-Klasördeki `.env.example` dosyasının adını `.env` yapın veya yeni bir `.env` dosyası oluşturup içine Google Gemini API anahtarınızı ekleyin:
+### 1.2 `.env` Dosyasını Oluşturun
+`.env.example` dosyasını `.env` olarak kopyalayıp gizli anahtarlarınızı ekleyin:
+
 ```env
 PORT=5000
-GEMINI_API_KEY=AIzaSy...BURAYA_API_KEY_GELECEK
+SUPABASE_URL=https://cddlaxerhedcegtmoryn.supabase.co
+SUPABASE_SECRET_KEY=<GIZLI_ANAHTARI_BURAYA_YAPISTIR>
+DATABASE_URL=postgresql://postgres.cddlaxerhedcegtmoryn:<SIFRENIZ>@aws-1-ap-southeast-1.pooler.supabase.com:5432/postgres
+DB_SSL=true
+JWT_SECRET=guclu_rastgele_bir_jwt_anahtari
+CORS_ORIGIN=https://1905suzi.github.io,http://localhost:5500,http://127.0.0.1:5500
+RENDER_AI_URL=https://cod2026-socratic-ai.onrender.com
+AI_SERVICE_KEY=
+GEMINI_API_KEY=
 ```
-*(Eğer elinizde henüz Gemini API anahtarı yoksa [Google AI Studio](https://aistudio.google.com/app/apikey) üzerinden 1 dakikada ücretsiz alabilirsiniz. Anahtar olmasa dahi sunucu akıllı simülasyon modunda sorunsuz çalışır).*
 
-### 3. Adım: Sunucuyu Başlatın
+*(`.env` ve `node_modules/` dosyaları `backend/.gitignore` ile GitHub'a gönderilmeyecek şekilde korunmaktadır.)*
+
+### 1.3 Sunucuyu Başlatın
 ```bash
 npm start
-```
-Veya otomatik yeniden başlatma (nodemon) ile:
-```bash
+# veya geliştirme modu:
 npm run dev
 ```
 
-Sunucu başladığında terminalde şu çıktıyı göreceksiniz:
-```
-🗄️ SQLite veritabani basariyla baglandi: codplus.db
-🚀 COD+ 2026 API Sunucusu http://localhost:5000 adresinde aktif!
-📡 Saglik Kontrolu: http://localhost:5000/api/health
-```
+Sağlık kontrolü: `GET http://localhost:5000/api/health`
 
 ---
 
-## 📡 2. Hazır API Endpoint'leri
+## 2. API Endpoint Listesi
 
-Frontend (`script.js`), aşağıdaki endpoint'lerle otomatik haberleşir:
-
-| Metot | Endpoint | Açıklama | Gönderilen Veri (Body) |
+### Sağlık & Güvenlik
+| Metot | Endpoint | Yetki | Açıklama |
 |---|---|---|---|
-| `GET` | `/api/health` | Sunucu ve AI durum kontrolü | - |
-| `GET` | `/api/users/mock` | Hazır Mock Öğrenci ve Danışman bilgileri | - |
-| `POST` | `/api/auth/login` | Kullanıcı giriş ve otomatik kayıt | `{ email, password, name, role }` |
-| `POST` | `/api/ai/chat` | Cod+ AI sohbeti ve mentörlük | `{ prompt, role, user, language, mentor_advices, context }` |
-| `POST` | `/api/ai/explain-code` | IDE satır satır kod analizi | `{ code, language }` |
-| `GET` | `/api/projects` | Tüm projeleri listeler | - |
-| `POST` | `/api/projects` | Yeni proje ve açık pozisyon ekler | `{ id, title, desc, domain, leadName, ... }` |
-| `GET` | `/api/messages/:receiver`| Sohbet mesajlarını çeker | `?sender=Ahmet` |
-| `POST` | `/api/messages` | Yeni mesaj kaydeder | `{ sender, receiver, text }` |
+| `GET` | `/api/health` | Herkese açık | PostgreSQL Pool bağlantısı, şema durumu ve AI/Supabase durumu |
+
+### Aşama 1 — Kimlik Doğrulama, Profil & Proje ile Kayıt
+| Metot | Endpoint | Yetki | Açıklama |
+|---|---|---|---|
+| `POST` | `/api/auth/register` | Rate-limit | Bireysel öğrenci kaydı (`role: 'ogrenci'`, `education_level`) |
+| `POST` | `/api/auth/register-with-project` *(ve `/api/auth/register-project`)* | Rate-limit | 3 modlu kayıt: `create` / `join-team` (`GRP-...`) / `join-mentor` (`MNT-...`, `project_members`'a eklemez) |
+| `POST` | `/api/auth/login` | Rate-limit | `bcrypt` doğrulama + JWT access token |
+| `GET` | `/api/auth/me` *(ve `/api/users/me`)* | JWT | Kullanıcı profili, dil ilerlemesi ve danışman bilgisi |
+| `PUT` | `/api/users/profile` *(ve `/api/users/me`)* | JWT | Profil, `education_level`, `mentor_level`, `bio`, `department`, `known_languages`, `domain_area`, `avatar_url` güncelleme |
+
+### Aşama 2 — Ders İlerlemesi, Ekonomi, Mağaza & Zayıflık Hafızası
+| Metot | Endpoint | Yetki | Açıklama |
+|---|---|---|---|
+| `GET` | `/api/progress` | JWT | 7 dildeki (`html, css, javascript, python, csharp, sql, cpp`) açık seviye ve tamamlanan dersler |
+| `POST` | `/api/lessons/complete` | JWT | Kilit doğrulama, seviye açma, XP (`50 × 2x`), Elmas (`+10` / Mini Proje `+30`) ve günlük seri güncelleme |
+| `POST` | `/api/lessons/mistake` | JWT | `heart_mistake_count` (3 yanlışta `-1 ❤️`, `+30 dk`), `code_logs`, `user_topic_mastery` ve `student_weaknesses` UPSERT |
+| `GET` | `/api/users/me/weaknesses` *(ve `/api/students/:userId/weaknesses`)* | JWT / AI Key | `student_weaknesses` tablosundan öğrencinin en çok takıldığı dersler |
+| `GET` | `/api/economy` | JWT | Sunucu tarafı 30 dk can yenileme, elmas, seri, `2x XP` ve envanter |
+| `POST` | `/api/hearts/practice-reward` | JWT | 3 pratik sorusu tamamlandığında `+1 ❤️` (max 5) |
+| `POST` | `/api/streak/goal` | JWT | Seçmeli seri hedefi (`select` / `claim`: 7, 14, 30 gün) |
+| `POST` | `/api/shop/purchase` | JWT | Atomik elmas bakiyesi kontrolü, `users` güncelleme ve `shop_transactions` logu |
+| `POST` | `/api/shop/equip` | JWT | Sahip olunan `profile_frame` veya `assistant_theme` kuşanma |
+
+### Aşama 3 — Proje, Görev, Çift Kod & Danışman Paneli
+| Metot | Endpoint | Yetki | Açıklama |
+|---|---|---|---|
+| `GET` / `POST` | `/api/projects` | JWT | Proje listeleme ve oluşturma (`GRP-...` ve `MNT-...` ayrı) |
+| `POST` | `/api/projects/join-by-code` | JWT | `GRP-...` → `project_members` (`joined_via='group_code'`); `MNT-...` → `projects.advisor_id` (ekip üyesi yapmaz) |
+| `GET` | `/api/tasks` *(ve `/api/projects/:projectId/tasks`)* | JWT | Görev listesi |
+| `POST` | `/api/projects/:id/tasks` *(ve `/api/tasks`)* | JWT | Görev atama (`in_progress`) + `mentor_events` + asenkron Render AI bildirimi |
+| `PUT` | `/api/tasks/:id/submit` *(ve `PATCH /api/tasks/:taskId/submit`)* | JWT | Geliştirici kod teslimi (`review`) |
+| `PUT` | `/api/tasks/:id/review` *(ve özel `PATCH` uçları)* | JWT | Yönetici onayı (`manager_approve`), danışman gözetimi (`supervision_note`), danışman nihai onayı (`advisor_approve`, `+50 XP`), revize (`revise`) + `mentor_events` + asenkron Render AI `/api/ai/mentor-learn` bildirimi |
+
+### Aşama 4 & 5 — 4 Modlu AI Köprüsü, Sosyal, Lig & Düello
+| Metot | Endpoint | Yetki | Açıklama |
+|---|---|---|---|
+| `POST` | `/api/ai/chat` | Rate-limit + Opsiyonel JWT | Supabase gerçek bağlamını (`level`, `student_weaknesses`, aktif projeler/görevler, `mentor_events`) ekleyip Render AI'a iletir; yanıtı `ai_chats` tablosuna kaydeder |
+| `POST` | `/api/ai/mentor-learn` | Rate-limit + Opsiyonel JWT | `mentor_events` kaydı + Render AI servisine iletim |
+| `POST` | `/api/ai/explain-code` | Rate-limit + Opsiyonel JWT | Satır satır kod analizi (Render AI köprüsü + yedek) |
+| `POST` | `/api/ai/mentor/workflow` *(ve `/api/ai/study-plan`, `/api/ai/code-review`)* | JWT / Supabase Auth / Email + Rate-limit | n8n COD+ AI Mentör iş akışı (`study_plan`, `code_review`) + Gemini fallback |
+| `GET` | `/api/mentors/:mentorId/events` | JWT / AI Key | Render AI (`COD+ Mentör`) için danışman davranış olayları |
+| `GET` | `/api/leaderboard` | Opsiyonel JWT | `users` + `leagues` XP/lig/çerçeve sıralaması |
+| `GET` / `POST` | `/api/friends` | JWT | Arkadaş listesi & istek gönderme |
+| `PATCH` | `/api/friends/:id/accept` | JWT | Arkadaşlık isteği kabul etme |
+| `GET` / `POST` | `/api/messages/:peerId` | JWT | 1v1 mesajlaşma |
+| `POST` | `/api/duels/complete` | JWT | 1v1 düello tamamlama (`+15 💎` / `+5 💎`, `2x XP` destekli) |
 
 ---
 
-## 👥 3. Hazır Mock Demo Kullanıcı Hesapları (SQLite Veritabanında Kayıtlı)
-
-Veritabanı (`codplus.db`) ilk çalıştığında aşağıdaki 2 mock kullanıcı otomatik olarak oluşturulur:
-
-1. **Öğrenci Hesabı:**
-   - **E-posta:** `ogrenci@codplus.com`
-   - **Şifre:** `ogrenci123`
-   - **Ad:** Deniz Kaya
-   - **Rol:** `ogrenci` (Ders haritası, IDE, düellolar ve seviye ilerlemesi)
-
-2. **Danışman / Mentör Hesabı:**
-   - **E-posta:** `danisman@codplus.com`
-   - **Şifre:** `danisman123`
-   - **Ad:** Dr. Selin Demir
-   - **Rol:** `danisman` (Proje & Görev Yönetimi)
-   - **Özel Yetki:** Danışman dilediği an arayüzdeki **"Öğrenci Görünümüne Geç"** butonuna basarak ders haritasını ve öğrencilerin gördüğü tüm ekranları bir öğrenci gibi deneyimleyebilir; ardından **"Danışman Paneline Dön"** ile tekrar yönetim moduna dönebilir.
-
----
-
-## 🔄 3. Frontend - Backend İletişim Mantığı
-
-* Frontend (`script.js`), yerel test yaparken otomatik olarak `http://localhost:5000/api` adresine bağlanmayı dener.
-* Eğer sunucunuz açıksa, doğrudan **gerçek Google Gemini LLM motoru** ve **SQLite veritabanı** kullanılır.
-* Eğer sunucu o an kapalıysa, frontend kesinlikle hata vermez veya çökmez; platform içerisindeki dahili yerel kurallar ve localStorage devreye girerek kesintisiz çalışmayı sürdürür.
-
----
-
-## 🗄️ 4. Veritabanını Genişletme / Değiştirme
-Varsayılan olarak sıfır konfigürasyon gerektiren **SQLite (`codplus.db`)** kullanılmıştır. İlerleyen aşamalarda **PostgreSQL** veya **MongoDB**'ye geçmek isterseniz `server.js` dosyasındaki `db` bağlantısını `pg` (Prisma / TypeORM) veya `mongoose` ile kolayca değiştirebilirsiniz; endpoint JSON formatları aynı kalacaktır.
+## 3. Render / Railway Canlı Yayın Adımları
+1. GitHub reposunu Render/Railway'e bağlayın ve **Root Directory** olarak `backend` klasörünü seçin.
+2. **Build Command:** `npm install`
+3. **Start Command:** `npm start`
+4. **Environment Variables:** `PORT`, `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `DATABASE_URL`, `DB_SSL=true`, `JWT_SECRET`, `CORS_ORIGIN`, `RENDER_AI_URL` değerlerini ekleyin.
