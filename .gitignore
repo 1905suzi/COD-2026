@@ -6,3 +6,18 @@ Zeynep_Leman_EROL*.jsx
 ai_starter_esma/
 ai_starter_esma.zip
 supabase_patch_v1.sql
+
+# Gizli ortam değişkenleri, yerel veritabanları ve derleme çıktıları
+.env
+.env.*
+!.env.example
+backend/.env
+backend/.env.*
+!backend/.env.example
+*.db
+*.sqlite
+*.sqlite3
+node_modules/
+backend/node_modules/
+cod_plus_db_backup.sql
+_site/

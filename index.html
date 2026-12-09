@@ -19,7 +19,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
     
-    <link rel="stylesheet" href="style.css?v=83" />
+    <link rel="stylesheet" href="style.css?v=84" />
 </head>
 <body>
 
@@ -3046,6 +3046,7 @@
         <div id="codplus-ai-body" style="display:flex; flex-direction:column; flex:1; min-height:0;">
             <!-- Hızlı Öneri Hapları -->
             <div class="ai-quick-pills" style="padding:8px 10px; display:flex; gap:6px; overflow-x:auto; background:rgba(15,23,42,0.6); border-bottom:1px solid rgba(255,255,255,0.06);">
+                <button type="button" class="ai-pill" onclick="runCodPlusGeneralSelfAnalysis()" style="border-color:rgba(52,211,153,0.55); color:#6ee7b7;">Genel Analizim (%)</button>
                 <button type="button" class="ai-pill" onclick="runCodPlusMentorWorkflow('study_plan')" style="border-color:rgba(56,189,248,0.55); color:#7dd3fc;">Kişiselleştirilmiş Çalışma Planı Oluştur</button>
                 <button type="button" class="ai-pill" onclick="runCodPlusMentorWorkflow('code_review')" style="border-color:rgba(192,132,252,0.55); color:#d8b4fe;">Detaylı Kod İncelemesi</button>
                 <button type="button" class="ai-pill" onclick="quickAiPrompt('mentor_klon')">COD+ Mentör</button>
@@ -3084,10 +3085,10 @@
         <div class="ai-resize-handle ai-resize-sw" data-resize="sw" title="Köşeden sürükleyerek boyutlandır"></div>
     </div>
 
-    <script src="courseData.js?v=83"></script>
-    <script src="bookData.js?v=83"></script>
-    <script src="quizBankData.js?v=83"></script>
-    <script src="script.js?v=83"></script>
+    <script src="courseData.js?v=84"></script>
+    <script src="bookData.js?v=84"></script>
+    <script src="quizBankData.js?v=84"></script>
+    <script src="script.js?v=84"></script>
 
     <!-- ===== LIDERLIK TABLOSU & LIG MODAL ===== -->
     <div id="leaderboard-modal" class="codplus-modal-overlay" style="display:none; z-index:9800;" onclick="if(event.target===this) closeLeaderboardModal()">

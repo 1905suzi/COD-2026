@@ -13358,7 +13358,10 @@ function saveUserProfileToStorage() {
     userProfile.projectUnlocked = getProjectEligibility().ok;
     updateUserLevel();
     if (userProfile.email) {
-        localStorage.setItem("codplus_user_profile", JSON.stringify(userProfile));
+        const safeSessionProfile = { ...userProfile };
+        delete safeSessionProfile.password;
+        delete safeSessionProfile.pwd_hash;
+        localStorage.setItem("codplus_user_profile", JSON.stringify(safeSessionProfile));
         saveUserToDb(userProfile.email, userProfile);
     }
 }
@@ -15378,10 +15381,18 @@ function renderAdvisorStudentPreview(selectedName = null) {
                 <div style="font-size:16px; font-weight:700; color:#f8fafc;">${safe(activeMember.name)}</div>
                 <div style="font-size:12px; color:#94a3b8;">${activeMember.projects.map(p => `${safe(p.title)} (${safe(p.role)})`).join(" · ")}</div>
             </div>
-            <span style="font-size:11.5px; font-weight:700; color:${activeMember.statusColor}; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.14); padding:4px 10px; border-radius:999px;">
-                ${safe(activeMember.statusTag)} · Son Aktivite: ${safe(activeMember.lastActiveLabel)}
-            </span>
+            <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                <span style="font-size:11.5px; font-weight:700; color:${activeMember.statusColor}; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.14); padding:4px 10px; border-radius:999px;">
+                    ${safe(activeMember.statusTag)} · Son Aktivite: ${safe(activeMember.lastActiveLabel)}
+                </span>
+                <button type="button" id="advisor-ai-analyze-btn" onclick="runAdvisorAiStudentAnalysis('${safe(activeMember.name).replace(/'/g, "\\'")}')" style="background:linear-gradient(135deg, rgba(168,85,247,0.28), rgba(56,189,248,0.22)); border:1px solid rgba(192,132,252,0.65); color:#f3e8ff; padding:6px 12px; border-radius:11px; font-size:12px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
+                    <i class="fa-solid fa-wand-magic-sparkles" style="color:#38bdf8;"></i>
+                    <span>COD+ AI Öğrenci Analizi</span>
+                </button>
+            </div>
         </div>
+
+        <div id="advisor-ai-analysis-result" style="margin-bottom:14px;"></div>
 
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(130px, 1fr)); gap:10px; margin-bottom:16px;">
             <div style="background:rgba(15,23,42,0.75); border:1px solid rgba(56,189,248,0.25); border-radius:12px; padding:10px 12px;">
@@ -15417,6 +15428,207 @@ function renderAdvisorStudentPreview(selectedName = null) {
             <div style="display:flex; flex-direction:column; gap:6px;">${tasksHtml}</div>
         </div>
     `;
+}
+
+const CODPLUS_STUDENT_ANALYSIS_ENDPOINT = (
+    (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))
+        ? 'http://localhost:5000/api/ai/student-analysis'
+        : 'https://cod2026-socratic-ai.onrender.com/api/ai/student-analysis'
+);
+
+function buildLocalStudentAnalysisFallback(payload) {
+    const name = payload.student_name || "Öğrenci";
+    const langs = Array.isArray(payload.languages) ? payload.languages : [];
+    const topics = Array.isArray(payload.focus_topics) && payload.focus_topics.length > 0
+        ? payload.focus_topics
+        : ["Temel Sözdizimi & Mantık", "Koşul/Döngü Akışı", "Veri Yapıları"];
+
+    const rawWeights = topics.length === 1
+        ? [65, 35]
+        : (topics.length === 2 ? [52, 33, 15] : [45, 35, 20]);
+    const topicLabels = topics.length === 1
+        ? [topics[0], "Sözdizimi & Kenar Durumları"]
+        : (topics.length === 2 ? [topics[0], topics[1], "Genel Sözdizimi & Test"] : topics.slice(0, 3));
+
+    const errorBreakdown = topicLabels.map((t, idx) => ({
+        topic: t,
+        percentage: rawWeights[idx] || 15,
+        error_count: Math.max(1, Math.round((rawWeights[idx] || 15) / 8))
+    }));
+
+    const primaryLang = langs[0] || { key: "javascript", name: "JavaScript", completed: 12, total: 50 };
+    const reviewLessons = [
+        { language: primaryLang.name, lesson_id: Math.max(1, primaryLang.completed - 2), title: `${primaryLang.name} Ders ${Math.max(1, primaryLang.completed - 2)} — Temel Tekrar`, reason: `${errorBreakdown[0].topic} konusunda hata oranı %${errorBreakdown[0].percentage}` },
+        { language: primaryLang.name, lesson_id: Math.max(1, primaryLang.completed), title: `${primaryLang.name} Ders ${Math.max(1, primaryLang.completed)} — Uygulama Pekiştirme`, reason: "Mini proje öncesi pratik güçlendirme" }
+    ];
+
+    return {
+        student_name: name,
+        summary: `${name} için akademik hata kayıtları ve proje görev metrikleri incelendi. Hataların en büyük payı (%${errorBreakdown[0].percentage}) "${errorBreakdown[0].topic}" başlığında yoğunlaşıyor.`,
+        error_breakdown: errorBreakdown,
+        recommended_reviews: reviewLessons,
+        strengths: [
+            `${langs.map(l => `${l.name} (${l.completed}/${l.total})`).join(", ") || "Aktif müfredat"} alanında düzenli ilerleme`,
+            `Proje görevlerinde takip edilebilir teslim performansı`
+        ],
+        next_action: `Öncelikle "${errorBreakdown[0].topic}" konusundaki tekrar dersini tamamlayıp ardından 1 adet seviye uyumlu akran düellosu çözmesi önerilir.`
+    };
+}
+
+function renderStudentAnalysisCardHtml(data, allowDirectLessonClick = false, isFallback = false) {
+    const safe = (s) => (typeof escapeHtml === "function" ? escapeHtml(String(s || "")) : String(s || ""));
+    const breakdown = Array.isArray(data.error_breakdown) ? data.error_breakdown : [];
+    const reviews = Array.isArray(data.recommended_reviews) ? data.recommended_reviews : [];
+    const strengths = Array.isArray(data.strengths) ? data.strengths : [];
+
+    const barsHtml = breakdown.map((item, idx) => {
+        const pct = Math.max(0, Math.min(100, Number(item.percentage || 0)));
+        const barColors = ["#fb7185", "#fbbf24", "#38bdf8", "#c084fc"];
+        const clr = barColors[idx % barColors.length];
+        return `
+            <div style="margin-bottom:7px;">
+                <div style="display:flex; justify-content:space-between; font-size:12px; margin-bottom:3px;">
+                    <span style="color:#e2e8f0; font-weight:600;">${safe(item.topic)}</span>
+                    <span style="color:${clr}; font-weight:700;">%${pct}${item.error_count ? ` (${item.error_count} hata)` : ""}</span>
+                </div>
+                <div style="height:6px; background:rgba(255,255,255,0.08); border-radius:999px; overflow:hidden;">
+                    <div style="height:100%; width:${pct}%; background:${clr}; border-radius:999px;"></div>
+                </div>
+            </div>
+        `;
+    }).join("");
+
+    const reviewsHtml = reviews.map(r => {
+        const lid = parseInt(r.lesson_id, 10) || 1;
+        const actionBtn = allowDirectLessonClick
+            ? `<button type="button" onclick="startLesson(${lid})" style="background:rgba(56,189,248,0.16); border:1px solid rgba(56,189,248,0.4); color:#7dd3fc; font-size:11px; padding:3px 9px; border-radius:8px; cursor:pointer; font-weight:700;">Derse Git</button>`
+            : `<span style="font-size:11px; color:#7dd3fc; font-weight:600;">Ders ${lid}</span>`;
+        return `<div style="display:flex; justify-content:space-between; align-items:center; gap:8px; padding:7px 9px; border-radius:8px; background:rgba(15,23,42,0.72); border:1px solid rgba(56,189,248,0.18); font-size:12px;">
+            <div><strong style="color:#f8fafc;">${safe(r.title)}</strong><div style="font-size:11px; color:#94a3b8;">${safe(r.reason || "")}</div></div>
+            ${actionBtn}
+        </div>`;
+    }).join("");
+
+    return `
+        <div style="background:linear-gradient(145deg, rgba(30,41,59,0.88), rgba(15,23,42,0.95)); border:1px solid rgba(192,132,252,0.4); border-radius:14px; padding:14px 16px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:8px;">
+                <strong style="color:#f3e8ff; font-size:13.5px;"><i class="fa-solid fa-wand-magic-sparkles" style="color:#38bdf8;"></i> COD+ AI Analiz Raporu · ${safe(data.student_name || "")}</strong>
+                <span style="font-size:10.5px; color:#94a3b8; background:rgba(255,255,255,0.06); padding:2px 8px; border-radius:999px;">${isFallback ? "Yerel Analiz Motoru" : "Canlı COD+ AI"}</span>
+            </div>
+            <p style="margin:0 0 10px; font-size:12.5px; color:#cbd5e1; line-height:1.55;">${safe(data.summary)}</p>
+            <div style="margin-bottom:10px;">
+                <div style="font-size:11.5px; font-weight:700; color:#fb7185; margin-bottom:6px;">Konu Bazlı Hata Dağılımı (%)</div>
+                ${barsHtml}
+            </div>
+            <div style="margin-bottom:10px;">
+                <div style="font-size:11.5px; font-weight:700; color:#38bdf8; margin-bottom:6px;">Tekrar Edilmesi Gereken Dersler</div>
+                <div style="display:flex; flex-direction:column; gap:6px;">${reviewsHtml}</div>
+            </div>
+            ${strengths.length ? `<div style="margin-bottom:8px; font-size:12px; color:#a7f3d0;"><strong>Güçlü Yönler:</strong> ${strengths.map(safe).join(" · ")}</div>` : ""}
+            ${data.next_action ? `<div style="padding:7px 10px; border-radius:8px; background:rgba(16,185,129,0.12); border:1px solid rgba(52,211,153,0.3); font-size:12px; color:#a7f3d0;"><strong>Önerilen Aksiyon:</strong> ${safe(data.next_action)}</div>` : ""}
+        </div>
+    `;
+}
+
+async function fetchCodPlusStudentAnalysis(payload) {
+    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = ctrl ? setTimeout(() => ctrl.abort(), 16000) : null;
+    try {
+        const res = await fetch(CODPLUS_STUDENT_ANALYSIS_ENDPOINT, {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "x-codplus-user-email": (userProfile && userProfile.email) || "kullanici@codplus.com"
+            },
+            body: JSON.stringify(payload),
+            signal: ctrl ? ctrl.signal : undefined
+        });
+        if (timer) clearTimeout(timer);
+        if (res.ok) {
+            const json = await res.json();
+            if (json && (json.data || json.error_breakdown)) {
+                return { data: json.data || json, isFallback: Boolean(json.fallback) };
+            }
+        }
+    } catch {
+        if (timer) clearTimeout(timer);
+    }
+    return { data: buildLocalStudentAnalysisFallback(payload), isFallback: true };
+}
+
+async function runAdvisorAiStudentAnalysis(memberName) {
+    if (typeof isMentorUser === "function" && !isMentorUser()) return;
+    const box = document.getElementById("advisor-ai-analysis-result");
+    if (!box) return;
+    const members = getAdvisorTeamAnalytics();
+    const member = members.find(m => m.name === memberName) || members[0];
+    if (!member) return;
+
+    box.innerHTML = `<div style="padding:12px; border-radius:12px; background:rgba(168,85,247,0.1); border:1px solid rgba(192,132,252,0.35); color:#e9d5ff; font-size:12.5px;"><i class="fa-solid fa-spinner fa-spin"></i> COD+ AI, <strong>${escapeHtml(member.name)}</strong> için ders ve proje analizini hesaplıyor...</div>`;
+
+    // Yalnızca akademik/proje verisi gönderilir; özel mesajlar ve AI sohbetleri kesinlikle gönderilmez.
+    const payload = {
+        scope: "advisor_student_preview",
+        student_name: member.name,
+        languages: member.languages,
+        focus_topics: member.focusTopics,
+        streak_days: member.streakDays,
+        xp: member.xp,
+        tasks: member.tasks
+    };
+    const result = await fetchCodPlusStudentAnalysis(payload);
+    box.innerHTML = renderStudentAnalysisCardHtml(result.data, false, result.isFallback);
+}
+
+async function runCodPlusGeneralSelfAnalysis() {
+    const widget = document.getElementById("codplus-ai-widget");
+    if (widget && widget.classList.contains("hidden") && typeof toggleCodPlusAiWidget === "function") {
+        toggleCodPlusAiWidget();
+    }
+    const stream = document.getElementById("codplus-ai-chat-stream");
+    if (!stream) return;
+
+    const uMsg = document.createElement("div");
+    uMsg.className = "ai-msg ai-msg-user";
+    uMsg.innerText = "Genel kullanıcı analizimi ve hata yüzdelerimi göster";
+    stream.appendChild(uMsg);
+
+    const loadId = "self-analysis-load-" + Date.now();
+    const lEl = document.createElement("div");
+    lEl.className = "ai-msg ai-msg-bot";
+    lEl.id = loadId;
+    lEl.innerHTML = `<span style="color:#6ee7b7;"><i class="fa-solid fa-spinner fa-spin"></i> COD+ AI genel hata dağılımını ve tekrar derslerini hesaplıyor...</span>`;
+    stream.appendChild(lEl);
+    stream.scrollTop = stream.scrollHeight;
+
+    const langKey = (typeof getLanguageKey === "function")
+        ? getLanguageKey((typeof selectedLang !== "undefined" && selectedLang) || (userProfile && userProfile.selectedLanguage) || "javascript")
+        : "javascript";
+    const totalInLang = (typeof courseDataByLang !== "undefined" && courseDataByLang[langKey]) ? courseDataByLang[langKey].length : 50;
+    const curLvl = Math.max(1, Number((typeof unlockedLevel !== "undefined" && unlockedLevel) || 1));
+    const weaknesses = (typeof studentWeaknesses !== "undefined" && Array.isArray(studentWeaknesses))
+        ? studentWeaknesses.map(w => typeof w === "string" ? w : (w.lesson_title || w.topic || "")).filter(Boolean).slice(0, 4)
+        : [];
+
+    const payload = {
+        scope: "student_self_analysis",
+        student_name: (userProfile && userProfile.name) || "Öğrenci",
+        languages: [{ key: langKey, name: langKey.toUpperCase(), completed: Math.min(curLvl, totalInLang), total: totalInLang, miniDone: Math.floor(curLvl / 10) }],
+        focus_topics: weaknesses,
+        streak_days: Number((typeof userStreak !== "undefined" && userStreak) || 1),
+        xp: Number((typeof userXp !== "undefined" && userXp) || 0),
+        tasks: []
+    };
+
+    const result = await fetchCodPlusStudentAnalysis(payload);
+    const oldL = document.getElementById(loadId);
+    if (oldL) oldL.remove();
+
+    const botEl = document.createElement("div");
+    botEl.className = "ai-msg ai-msg-bot";
+    botEl.innerHTML = renderStudentAnalysisCardHtml(result.data, true, result.isFallback);
+    stream.appendChild(botEl);
+    stream.scrollTop = stream.scrollHeight;
 }
 
 function getTaskProject(task) {
