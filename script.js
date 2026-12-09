@@ -76,6 +76,18 @@ async function codplusApiFetch(path, options = {}) {
     }
 }
 
+function getCodPlusBlockingApiError(err) {
+    try {
+        if (window.location && window.location.protocol === "file:" && (!err || !err.status)) {
+            return "Sayfayı doğrudan bilgisayarınızdan (file://) açtığınız için tarayıcı canlı sunucu bağlantısını (CORS) engelledi! Gerçek kayıt, hoş geldin maili ve grup/danışman kodları için https://1905suzi.github.io/COD-2026/ adresinden açın.";
+        }
+    } catch (e) {}
+    if (err && err.status && err.status >= 400) {
+        return err.message || `Sunucu isteği reddedildi (HTTP ${err.status}).`;
+    }
+    return null;
+}
+
 function mapFrontendLangToBackendKey(lang) {
     const raw = String(lang || "HTML").toLowerCase().trim();
     if (raw === "c#" || raw === "csharp") return "csharp";
@@ -563,8 +575,9 @@ async function validateProjectRegister() {
                 return;
             }
         } catch (err) {
-            if (err && err.status && err.status >= 400 && err.status < 500) {
-                showErr(err.message);
+            const blockMsg = getCodPlusBlockingApiError(err);
+            if (blockMsg) {
+                showErr(blockMsg);
                 return;
             }
         }
@@ -653,8 +666,9 @@ async function validateProjectRegister() {
                 return;
             }
         } catch (err) {
-            if (err && err.status && err.status >= 400 && err.status < 500) {
-                showErr(err.message);
+            const blockMsg = getCodPlusBlockingApiError(err);
+            if (blockMsg) {
+                showErr(blockMsg);
                 return;
             }
         }
@@ -774,8 +788,9 @@ async function validateProjectRegister() {
             return;
         }
     } catch (err) {
-        if (err && err.status && err.status >= 400 && err.status < 500) {
-            showErr(err.message);
+        const blockMsg = getCodPlusBlockingApiError(err);
+        if (blockMsg) {
+            showErr(blockMsg);
             return;
         }
     }
@@ -912,8 +927,9 @@ async function validateRegister() {
             return;
         }
     } catch (err) {
-        if (err && err.status && err.status >= 400 && err.status < 500) {
-            errorMsg.innerText = err.message;
+        const blockMsg = getCodPlusBlockingApiError(err);
+        if (blockMsg) {
+            errorMsg.innerText = blockMsg;
             errorMsg.style.display = "block";
             return;
         }
@@ -15124,8 +15140,9 @@ async function handleIncomingInviteLink(rawCode, expectedType = null, memberRole
                 }
             }
         } catch (err) {
-            if (err && err.status && err.status >= 400 && err.status < 500) {
-                if (!silentIfMissing) alert("❌ " + (err.message || "Geçersiz kod!"));
+            const blockMsg = getCodPlusBlockingApiError(err);
+            if (blockMsg) {
+                if (!silentIfMissing) alert("❌ " + blockMsg);
                 return { ok: false };
             }
         }
@@ -15594,6 +15611,8 @@ async function submitCreateProject() {
                     lookingFor,
                     advisorName: isCorp ? advisor : null,
                     advisorEmail: isCorp ? advisorEmail : null,
+                    advisor_name: isCorp ? advisor : null,
+                    advisor_email: isCorp ? advisorEmail : null,
                     university: isCorp ? university : null,
                     isCorporate: isCorp,
                     repo_url: repoUrl,
@@ -15619,8 +15638,9 @@ async function submitCreateProject() {
                 return;
             }
         } catch (err) {
-            if (err && err.status && err.status >= 400 && err.status < 500) {
-                alert("⚠️ " + (err.message || "Proje oluşturulamadı."));
+            const blockMsg = getCodPlusBlockingApiError(err);
+            if (blockMsg) {
+                alert("⚠️ " + blockMsg);
                 return;
             }
         }
