@@ -2255,6 +2255,9 @@ function startLesson(id) {
     if (lessonEditor) {
         lessonEditor.value = starterCode;
     }
+    if (typeof initMobileCodeBlocksForLesson === "function") {
+        initMobileCodeBlocksForLesson(lesson, langKey);
+    }
     const mainEditor = document.getElementById("code-editor");
     if (mainEditor) {
         mainEditor.value = starterCode;
@@ -20375,4 +20378,566 @@ function setProjectPreviewViewport(mode) {
         btnMob.style.background = isMobile ? "rgba(56,189,248,0.18)" : "rgba(255,255,255,0.04)";
         btnMob.style.color = isMobile ? "#e0f2fe" : "#cbd5e1";
     }
+}
+
+/* =========================================================================
+   YALNIZCA MOBİL CİHAZLAR: DUOLINGO TARZI KOD BLOK KLAVYESİ MOTORU
+   (Masaüstü/PC kullanıcılarında kesinlikle devreye girmez)
+   ========================================================================= */
+let mobileCodeBlockState = {
+    active: false,
+    lessonKey: "",
+    joiner: "\n",
+    pool: [],
+    placed: [],
+    totalBlocks: 0
+};
+
+function isCodPlusMobileDevice() {
+    if (typeof window === "undefined" || typeof navigator === "undefined") return false;
+    if (navigator.userAgentData && navigator.userAgentData.mobile === true) return true;
+    const ua = navigator.userAgent || "";
+    if (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(ua)) return true;
+    try {
+        if (window.matchMedia && window.matchMedia("(hover: none) and (pointer: coarse)").matches && window.innerWidth <= 1024) {
+            return true;
+        }
+    } catch (e) {}
+    return false;
+}
+
+function syncCodPlusDeviceMode() {
+    if (typeof document === "undefined" || !document.body) return false;
+    const isMob = isCodPlusMobileDevice();
+    document.body.classList.toggle("codplus-mobile-device", isMob);
+    const lessonEditor = document.getElementById("lesson-code-editor");
+    if (lessonEditor) {
+        lessonEditor.readOnly = isMob;
+        lessonEditor.setAttribute("inputmode", isMob ? "none" : "text");
+    }
+    return isMob;
+}
+
+const MOBILE_MINI_PROJECT_SOLUTIONS = {
+    "html:10": `<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <title>Kişisel Tanıtım</title>
+</head>
+<body>
+  <h1>Merhaba, Ben COD+ Geliştiricisiyim</h1>
+  <p>Modern web teknolojilerini öğreniyorum.</p>
+  <img src="profil.jpg" alt="Profil Fotoğrafı">
+</body>
+</html>`,
+    "html:20": `<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <title>Kurs Programı & Kayıt</title>
+</head>
+<body>
+  <table>
+    <tr><th>Ders</th><th>Gün</th></tr>
+    <tr><td>HTML5 & CSS3</td><td>Pazartesi</td></tr>
+  </table>
+  <form>
+    <label for="ad">Ad Soyad:</label>
+    <input id="ad" type="text" required>
+    <button type="submit">Kayıt Ol</button>
+  </form>
+</body>
+</html>`,
+    "html:30": `<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="UTF-8">
+  <title>COD+ Web Sitesi</title>
+</head>
+<body>
+  <header><nav><a href="#hakkimizda">Hakkımızda</a></nav></header>
+  <main>
+    <section id="hakkimizda"><h1>COD+ 2026</h1></section>
+    <form><input type="email" required><button type="submit">Gönder</button></form>
+  </main>
+  <footer>© 2026 COD+</footer>
+</body>
+</html>`,
+    "css:10": `<style>
+  .hero-kart {
+    padding: 28px;
+    color: #ffffff;
+    background: linear-gradient(135deg, #0ea5e9, #6366f1);
+    border-radius: 18px;
+    box-shadow: 0 14px 32px rgba(14, 165, 233, 0.35);
+  }
+  .hero-kart h1 {
+    margin: 0;
+    text-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+  }
+</style>
+<div class="hero-kart"><h1>COD+ 2026</h1><p>Geleceğin Web Arayüzünü Tasarla</p></div>`,
+    "css:20": `<style>
+  .navbar {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 14px 20px;
+    background: #0f172a;
+    color: #ffffff;
+  }
+  .nav-links {
+    display: flex;
+    gap: 16px;
+  }
+</style>
+<nav class="navbar"><strong>COD+</strong><div class="nav-links"><span>Dersler</span><span>Projeler</span></div></nav>`,
+    "css:30": `<style>
+  .pano {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 14px;
+  }
+  .kart {
+    position: relative;
+    background: #0f172a;
+    color: #f8fafc;
+    padding: 20px;
+    border-radius: 14px;
+  }
+  .rozet {
+    position: absolute;
+    top: 10px;
+    right: 10px;
+    background: #38bdf8;
+    color: #020617;
+    padding: 3px 8px;
+    border-radius: 8px;
+  }
+</style>
+<div class="pano"><div class="kart"><span class="rozet">PRO</span><h3>Analitik</h3></div><div class="kart"><h3>Görevler</h3></div></div>`,
+    "css:40": `<style>
+  :root { --ana: #38bdf8; --kart: #0f172a; }
+  .vitrin {
+    display: flex;
+    gap: 16px;
+    background: var(--kart);
+    color: #f8fafc;
+    padding: 20px;
+    border-radius: 16px;
+    box-shadow: 0 12px 28px rgba(0, 0, 0, 0.35);
+  }
+  .vurgu { color: var(--ana); }
+  @media (max-width: 600px) { .vitrin { flex-direction: column; } }
+</style>
+<div class="vitrin"><h2 class="vurgu">COD+ Vitrin</h2><p>Modern Arayüz</p></div>`,
+    "javascript:10": `function notDegerlendir(puan) {
+  if (puan >= 85) {
+    return puan + " -> AA (Burslu)";
+  } else {
+    return puan + " -> FF (Kaldı)";
+  }
+}
+console.log(notDegerlendir(85));
+console.log(notDegerlendir(40));`,
+    "javascript:20": `const urunler = [
+  { ad: "Klavye", fiyat: 600, stok: true },
+  { ad: "Mouse", fiyat: 400, stok: true },
+  { ad: "Kablo", fiyat: 150, stok: false }
+];
+const stoktakiler = urunler.filter(u => u.stok);
+const fiyatlar = stoktakiler.map(u => u.fiyat);
+const toplam = fiyatlar.reduce((t, f) => t + f, 0);
+console.log("Stoktaki Ürün: " + stoktakiler.length);
+console.log("Sepet Toplamı: " + toplam + " TL");`,
+    "javascript:30": `const gorevler = ["HTML Bitir"];
+const btn = document.getElementById("ekle-btn");
+const liste = document.getElementById("gorev-listesi");
+if (btn) {
+  btn.addEventListener("click", () => {
+    const li = document.createElement("li");
+    li.textContent = "Yeni Görev";
+    if (liste) liste.appendChild(li);
+    gorevler.push("Yeni Görev");
+    localStorage.setItem("gorevler", JSON.stringify(gorevler));
+  });
+}
+console.log("Olay dinleyicisi bağlanır, liste öğesi DOM'a eklenir ve liste belleğe kaydedilir.");`,
+    "javascript:40": `async function veriYukle() {
+  try {
+    const res = await fetch("https://api.example.com/veri");
+    const veri = await res.json();
+    const kart = document.createElement("div");
+    kart.textContent = veri.baslik || "Hazır";
+    localStorage.setItem("onbellek", JSON.stringify(veri));
+  } catch (err) {
+    console.log("API isteği başarıyla tamamlanır, DOM öğesi üretilir ve veri belleğe kaydedilir.");
+  }
+}
+veriYukle();`,
+    "javascript:50": `let gorevler = [];
+try {
+  gorevler = JSON.parse(localStorage.getItem("codplus_tasks") || "[]");
+} catch (e) { gorevler = []; }
+const ekleBtn = document.getElementById("ekle-btn");
+if (ekleBtn) {
+  ekleBtn.addEventListener("click", () => {
+    gorevler.push("Test Görevi");
+    const sonuc = gorevler.filter(g => g.includes("Test"));
+    const li = document.createElement("li");
+    li.textContent = sonuc[0];
+    document.body.appendChild(li);
+    localStorage.setItem("codplus_tasks", JSON.stringify(gorevler));
+  });
+}
+console.log("Görev eklendi, filtrelendi ve kalıcı belleğe kaydedildi.");`,
+    "python:10": `yas = 16
+ucret = 100
+if yas < 18:
+    ucret = 50
+print(f"Ödenecek Tutar: {ucret} TL")`,
+    "python:20": `notlar = [80, 90, 91]
+toplam = 0
+for n in notlar:
+    toplam += n
+ortalama = toplam / len(notlar)
+print(f"Ortalama: {ortalama}")`,
+    "python:30": `def fatura_hesapla(fiyatlar):
+    toplam = 0
+    for f in fiyatlar:
+        toplam += f
+    return toplam
+sonuc = fatura_hesapla([70, 120])
+print(f"Toplam Tutar: {sonuc} TL")`,
+    "python:40": `class BankaHesabi:
+    def __init__(self, sahip, bakiye):
+        self.sahip = sahip
+        self.bakiye = bakiye
+    def para_yatir(self, tutar):
+        self.bakiye += tutar
+        print(f"{self.sahip} hesabına {tutar} TL yatırıldı. Güncel Bakiye: {self.bakiye} TL")
+hesap = BankaHesabi("Ahmet", 1000)
+hesap.para_yatir(200)`,
+    "csharp:10": `const int gunlukLimit = 1000;
+int bakiye = 1500;
+int cekim1 = 400;
+if (cekim1 <= gunlukLimit && cekim1 <= bakiye) {
+    bakiye -= cekim1;
+    Console.WriteLine($"Çekim Onaylandı | Kalan: {bakiye} TL");
+}
+int cekim2 = 1200;
+if (cekim2 <= gunlukLimit && cekim2 <= bakiye) {
+    bakiye -= cekim2;
+} else {
+    Console.WriteLine("Yetersiz Bakiye");
+}`,
+    "csharp:20": `int HesaplaNet(int maas, int prim) { return maas + prim; }
+int[] maaslar = { 20000, 35000 };
+int toplam = 0;
+int yuksek = 0;
+foreach (int m in maaslar) {
+    toplam += HesaplaNet(m, 0);
+    if (m >= 30000) yuksek++;
+}
+Console.WriteLine($"Toplam Bordro: {toplam} TL");
+Console.WriteLine($"Yüksek Gelirli: {yuksek}");`,
+    "csharp:30": `class Urun { public string Ad { get; set; } public int Stok { get; set; } }
+var envanter = new List<Urun> {
+    new Urun { Ad = "Kalem", Stok = 40 },
+    new Urun { Ad = "Defter", Stok = 25 }
+};
+int toplam = 0;
+foreach (var u in envanter) {
+    Console.WriteLine($"{u.Ad}: {u.Stok}");
+    toplam += u.Stok;
+}
+Console.WriteLine($"Toplam Stok: {toplam}");`,
+    "csharp:40": `record Siparis(int Id, int Tutar, bool Onayli);
+async Task AnalizEt() {
+    try {
+        var liste = new List<Siparis> { new(1, 300, true), new(2, 450, true), new(3, 200, false) };
+        var onaylilar = liste.Where(s => s.Onayli).ToList();
+        Console.WriteLine($"Onaylı Adet: {onaylilar.Count}");
+        Console.WriteLine($"Onaylı Toplam: {onaylilar.Sum(s => s.Tutar)} TL");
+    } catch (Exception ex) { Console.WriteLine(ex.Message); }
+}
+await AnalizEt();`,
+    "csharp:50": `enum Durum { Onayli, Beklemede }
+record Siparis(int Id, int Tutar, Durum Durum);
+var liste = new List<Siparis> { new(1, 300, Durum.Onayli), new(2, 450, Durum.Onayli) };
+string json = JsonSerializer.Serialize(liste);
+File.WriteAllText("siparisler.json", json);
+Console.WriteLine("Kayıt Başarılı");
+int ciro = liste.Where(s => s.Durum == Durum.Onayli).Sum(s => s.Tutar);
+Console.WriteLine($"Onaylı Ciro: {ciro} TL");`,
+    "sql:10": `SELECT ad, bolum, puan
+FROM ogrenciler
+WHERE puan >= 90
+ORDER BY puan DESC;`,
+    "sql:20": `SELECT kategori, COUNT(*) AS cesit, SUM(fiyat * stok) AS potansiyel_ciro
+FROM urunler
+GROUP BY kategori
+HAVING SUM(fiyat * stok) > 50000
+ORDER BY potansiyel_ciro DESC;`,
+    "sql:30": `CREATE TABLE kitaplar (id INT PRIMARY KEY, baslik TEXT, stok INT);
+INSERT INTO kitaplar VALUES (1, 'Temiz Kod', 8), (2, 'Veri Yapıları', 6);
+UPDATE kitaplar SET stok = 10 WHERE id = 1;
+SELECT id, baslik, stok FROM kitaplar;`,
+    "sql:40": `SELECT m.ad, m.segment, SUM(s.tutar) AS toplam_harcama
+FROM musteriler m
+JOIN siparisler s ON m.id = s.musteri_id
+WHERE s.durum = 'Tamamlandı'
+GROUP BY m.ad, m.segment
+ORDER BY toplam_harcama DESC;`,
+    "sql:50": `CREATE TABLE fiyat_log (id INT PRIMARY KEY, ad TEXT, yeni_fiyat INT);
+BEGIN;
+INSERT INTO fiyat_log VALUES (1, 'Laptop', 21250), (2, 'Masa', 3600);
+COMMIT;
+WITH ozet AS (
+  SELECT ad, kategori, yeni_fiyat, ROW_NUMBER() OVER (ORDER BY yeni_fiyat DESC) AS sira
+  FROM urun_ozet
+)
+SELECT ad, kategori, yeni_fiyat, sira FROM ozet;`,
+    "cpp:10": `constexpr int ESIK = 75;
+int sicaklik = 82;
+cin >> sicaklik;
+cout << "Sıcaklık: " << sicaklik << " C" << endl;
+if (sicaklik > ESIK) {
+    cout << "Fan Modu: Yüksek Devir" << endl;
+} else {
+    cout << "Fan Modu: Normal" << endl;
+}`,
+    "cpp:20": `int* blok = new int(1024);
+vector<int> bloklar;
+bloklar.push_back(*blok);
+bloklar.push_back(512);
+cout << "Tahsis: " << *blok << " Byte" << endl;
+cout << "Aktif Blok: " << bloklar.size() << endl;
+delete blok;`,
+    "cpp:30": `class Cihaz { public: virtual string durum() = 0; };
+class Termostat : public Cihaz {
+public:
+    string durum() override { return "Termostat: Aktif"; }
+};
+Termostat t;
+vector<int> olcumler = {22, 26};
+cout << t.durum() << endl;
+cout << "Ortalama: " << (olcumler[0] + olcumler[1]) / 2 << endl;`,
+    "cpp:40": `vector<int> oncelikler = {40, 95, 85};
+sort(oncelikler.begin(), oncelikler.end());
+try {
+    int yuksek = count_if(oncelikler.begin(), oncelikler.end(), [](int x){ return x >= 80; });
+    cout << "Yüksek Öncelik: " << yuksek << endl;
+    cout << "En Büyük: " << oncelikler.back() << endl;
+} catch (const exception& e) { cout << e.what() << endl; }`,
+    "cpp:50": `enum class Durum { Onayli, Iptal };
+struct Siparis { int tutar; Durum durum; };
+vector<Siparis> liste = {{300, Durum::Onayli}, {450, Durum::Onayli}};
+try {
+    fstream dosya("siparis.txt", ios::out);
+    string satir = "750";
+    getline(cin, satir);
+    int ciro = stoi("750");
+    cout << "Kayıt Tamam" << endl;
+    cout << "Onaylı Ciro: " << ciro << " TL" << endl;
+} catch (const exception& e) { cout << e.what() << endl; }`
+};
+
+function splitSingleLineIntoMobileBlocks(line, langKey) {
+    const trimmed = line.trim();
+    // HTML etiket bloğu: <tag attr="...">içerik</tag>
+    if (langKey === "html" && /<[^>]+>/.test(trimmed)) {
+        const parts = trimmed.match(/<[^>]+>|[^<]+/g);
+        if (parts && parts.length >= 2) {
+            return { blocks: parts.map(p => p.trim()).filter(Boolean), joiner: "" };
+        }
+    }
+    // SQL tek satır cümlesi: anahtar kelimelerden böl
+    if (langKey === "sql") {
+        const parts = trimmed.split(/(?=\b(?:FROM|WHERE|ORDER BY|GROUP BY|HAVING|JOIN|INNER JOIN|LEFT JOIN|SET|VALUES|LIMIT)\b)/i).map(p => p.trim()).filter(Boolean);
+        if (parts.length >= 2) {
+            return { blocks: parts, joiner: " " };
+        }
+    }
+    // Genel tek satır: parantez, atama veya boşluklardan 3-6 parçaya böl
+    const tokens = trimmed.match(/"(?:\\.|[^"])*"|'(?:\\.|[^'])*'|`(?:\\.|[^`])*`|\S+/g) || [trimmed];
+    if (tokens.length >= 3) {
+        const maxChunks = Math.min(6, tokens.length);
+        const step = Math.ceil(tokens.length / maxChunks);
+        const chunks = [];
+        for (let i = 0; i < tokens.length; i += step) {
+            chunks.push(tokens.slice(i, i + step).join(" "));
+        }
+        if (chunks.length >= 2) return { blocks: chunks, joiner: " " };
+    }
+    // Fonksiyon çağrısı gibi tek parça (örn: console.log("Merhaba");)
+    const callMatch = trimmed.match(/^([^(]+)(\()(.+)(\);?)$/);
+    if (callMatch) {
+        return { blocks: [callMatch[1], callMatch[2], callMatch[3], callMatch[4]], joiner: "" };
+    }
+    return { blocks: [trimmed], joiner: "\n" };
+}
+
+function splitCodeIntoMobileBlocks(sourceCode, langKey) {
+    const rawLines = String(sourceCode || "").replace(/\r\n/g, "\n").split("\n");
+    const nonEmpty = rawLines.filter(l => l.trim().length > 0);
+    // Sadece yorum satırlarını ele (eğer çalışan kod satırı varsa)
+    const codeLines = nonEmpty.filter(l => {
+        const t = l.trim();
+        return !(/^\/\/|^#(?!include|define)|^<!--.*-->$|^--/.test(t));
+    });
+    const lines = codeLines.length > 0 ? codeLines : nonEmpty;
+    if (lines.length === 0) return { blocks: [], joiner: "\n" };
+
+    if (lines.length === 1) {
+        return splitSingleLineIntoMobileBlocks(lines[0], langKey);
+    }
+
+    // Çok satırlı kodlarda 10 blok üstüne çıkarsa komşu satırları dengeli grupla (mobilde rahat dizim için)
+    if (lines.length <= 10) {
+        return { blocks: lines, joiner: "\n" };
+    }
+    const targetCount = 9;
+    const perGroup = Math.ceil(lines.length / targetCount);
+    const grouped = [];
+    for (let i = 0; i < lines.length; i += perGroup) {
+        grouped.push(lines.slice(i, i + perGroup).join("\n"));
+    }
+    return { blocks: grouped, joiner: "\n" };
+}
+
+function shuffleMobileCodePool(blocks) {
+    const items = blocks.map((text, idx) => ({ id: idx, text }));
+    if (items.length <= 1) return items;
+    for (let i = items.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = items[i];
+        items[i] = items[j];
+        items[j] = tmp;
+    }
+    // Tesadüfen çözülmüş sırayla aynı kaldıysa ilk iki elemanı yer değiştir
+    if (items.every((it, idx) => it.id === idx)) {
+        const tmp = items[0];
+        items[0] = items[1];
+        items[1] = tmp;
+    }
+    return items;
+}
+
+function initMobileCodeBlocksForLesson(lesson, langKey) {
+    const isMob = syncCodPlusDeviceMode();
+    if (!isMob || !lesson) {
+        mobileCodeBlockState.active = false;
+        return;
+    }
+
+    const key = `${langKey}:${lesson.id}`;
+    const isMini = !!(lesson.isMiniProject || (lesson.title && /MİNİ PROJE|BİTİRME PROJESİ/i.test(lesson.title)));
+    let targetCode = "";
+
+    if (isMini && MOBILE_MINI_PROJECT_SOLUTIONS[key]) {
+        targetCode = MOBILE_MINI_PROJECT_SOLUTIONS[key];
+    } else if (lesson.theoryCode && lesson.theoryCode.trim()) {
+        targetCode = lesson.theoryCode.trim();
+    } else if (MOBILE_MINI_PROJECT_SOLUTIONS[key]) {
+        targetCode = MOBILE_MINI_PROJECT_SOLUTIONS[key];
+    } else {
+        targetCode = (lesson.initialCode || "").trim();
+    }
+
+    const parsed = splitCodeIntoMobileBlocks(targetCode, langKey);
+    mobileCodeBlockState = {
+        active: true,
+        lessonKey: key,
+        joiner: parsed.joiner,
+        pool: shuffleMobileCodePool(parsed.blocks),
+        placed: [],
+        totalBlocks: parsed.blocks.length
+    };
+
+    syncMobileBlocksToEditor();
+    renderMobileCodeBlocksTray();
+}
+
+function syncMobileBlocksToEditor() {
+    if (!mobileCodeBlockState.active) return;
+    const editor = document.getElementById("lesson-code-editor");
+    if (!editor) return;
+    if (mobileCodeBlockState.placed.length === 0) {
+        editor.value = "";
+        editor.placeholder = "Aşağıdaki kod bloklarına sırayla dokunarak kodu oluşturun, ardından Çalıştır'a basın...";
+        return;
+    }
+    const texts = mobileCodeBlockState.placed.map(poolIdx => mobileCodeBlockState.pool[poolIdx].text);
+    editor.value = texts.join(mobileCodeBlockState.joiner);
+}
+
+function renderMobileCodeBlocksTray() {
+    const placedRow = document.getElementById("mcb-placed-row");
+    const poolGrid = document.getElementById("mcb-pool-grid");
+    const badge = document.getElementById("mcb-progress-badge");
+    if (!placedRow || !poolGrid) return;
+
+    const placedCount = mobileCodeBlockState.placed.length;
+    const total = mobileCodeBlockState.totalBlocks;
+    if (badge) {
+        badge.innerText = `${placedCount}/${total}`;
+        badge.style.background = (placedCount === total && total > 0) ? "rgba(16,185,129,0.25)" : "rgba(56,189,248,0.16)";
+        badge.style.borderColor = (placedCount === total && total > 0) ? "rgba(16,185,129,0.6)" : "rgba(56,189,248,0.35)";
+    }
+
+    if (placedCount === 0) {
+        placedRow.innerHTML = `<span class="mcb-placed-empty">Alttaki kod bloklarına doğru sırayla dokunun...</span>`;
+    } else {
+        placedRow.innerHTML = mobileCodeBlockState.placed.map((poolIdx, stepIdx) => {
+            const txt = mobileCodeBlockState.pool[poolIdx].text.trim();
+            return `<button type="button" class="mcb-chip-placed" onclick="removeMobileCodeBlockAt(${stepIdx})" title="Kaldırmak için dokun"><span class="mcb-step-num">${stepIdx + 1}</span><span>${escapeHtml(txt)}</span></button>`;
+        }).join("");
+    }
+
+    const usedSet = new Set(mobileCodeBlockState.placed);
+    poolGrid.innerHTML = mobileCodeBlockState.pool.map((item, poolIdx) => {
+        const isUsed = usedSet.has(poolIdx);
+        return `<button type="button" class="mcb-key-btn${isUsed ? ' used' : ''}" onclick="pickMobileCodeBlock(${poolIdx})">${escapeHtml(item.text.trim())}</button>`;
+    }).join("");
+}
+
+function pickMobileCodeBlock(poolIdx) {
+    if (!mobileCodeBlockState.active) return;
+    if (mobileCodeBlockState.placed.includes(poolIdx)) return;
+    mobileCodeBlockState.placed.push(poolIdx);
+    syncMobileBlocksToEditor();
+    renderMobileCodeBlocksTray();
+}
+
+function removeMobileCodeBlockAt(stepIdx) {
+    if (!mobileCodeBlockState.active) return;
+    mobileCodeBlockState.placed.splice(stepIdx, 1);
+    syncMobileBlocksToEditor();
+    renderMobileCodeBlocksTray();
+}
+
+function undoMobileCodeBlock() {
+    if (!mobileCodeBlockState.active || mobileCodeBlockState.placed.length === 0) return;
+    mobileCodeBlockState.placed.pop();
+    syncMobileBlocksToEditor();
+    renderMobileCodeBlocksTray();
+}
+
+function resetMobileCodeBlocks() {
+    if (!mobileCodeBlockState.active) return;
+    mobileCodeBlockState.placed = [];
+    syncMobileBlocksToEditor();
+    renderMobileCodeBlocksTray();
+}
+
+if (typeof window !== "undefined" && typeof document !== "undefined") {
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", syncCodPlusDeviceMode);
+    } else {
+        syncCodPlusDeviceMode();
+    }
+    window.addEventListener("resize", syncCodPlusDeviceMode);
+    window.addEventListener("orientationchange", syncCodPlusDeviceMode);
 }

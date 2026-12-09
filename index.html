@@ -19,7 +19,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
     
-    <link rel="stylesheet" href="style.css?v=88" />
+    <link rel="stylesheet" href="style.css?v=89" />
 </head>
 <body>
 
@@ -1382,6 +1382,18 @@
                             </div>
                         </div>
                         <textarea id="lesson-code-editor" spellcheck="false" style="flex:1; width:100%; min-height:0; background:transparent; border:none; color:#e2e8f0; font-family:'Fira Code', Consolas, monospace; padding:12px 14px; resize:none; outline:none; font-size:13.5px; line-height:1.55; position:relative; z-index:2; box-sizing:border-box;"></textarea>
+                        <!-- Yalnızca Mobil Cihazlarda Görünür: Blok Kodlama Klavyesi -->
+                        <div id="mobile-code-blocks-tray" class="mobile-code-blocks-tray" aria-label="Mobil Kod Blokları Klavyesi">
+                            <div class="mcb-header">
+                                <span class="mcb-title"><i class="fa-solid fa-cubes"></i> Kod Bloklarını Sırayla Diz <span id="mcb-progress-badge" class="mcb-progress-badge">0/0</span></span>
+                                <div class="mcb-actions">
+                                    <button type="button" class="mcb-action-btn" onclick="undoMobileCodeBlock()" title="Son Bloğu Geri Al"><i class="fa-solid fa-rotate-left"></i> Geri Al</button>
+                                    <button type="button" class="mcb-action-btn mcb-clear-btn" onclick="resetMobileCodeBlocks()" title="Tüm Blokları Temizle"><i class="fa-solid fa-trash-can"></i> Sıfırla</button>
+                                </div>
+                            </div>
+                            <div id="mcb-placed-row" class="mcb-placed-row"></div>
+                            <div id="mcb-pool-grid" class="mcb-pool-grid"></div>
+                        </div>
                     </div>
 
                     <!-- Sağ Panel: Ders Canlı Çıktı -->
@@ -3116,10 +3128,10 @@
         <div class="ai-resize-handle ai-resize-sw" data-resize="sw" title="Köşeden sürükleyerek boyutlandır"></div>
     </div>
 
-    <script src="courseData.js?v=88"></script>
-    <script src="bookData.js?v=88"></script>
-    <script src="quizBankData.js?v=88"></script>
-    <script src="script.js?v=88"></script>
+    <script src="courseData.js?v=89"></script>
+    <script src="bookData.js?v=89"></script>
+    <script src="quizBankData.js?v=89"></script>
+    <script src="script.js?v=89"></script>
 
     <!-- ===== LIDERLIK TABLOSU & LIG MODAL ===== -->
     <div id="leaderboard-modal" class="codplus-modal-overlay" style="display:none; z-index:9800;" onclick="if(event.target===this) closeLeaderboardModal()">
