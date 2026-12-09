@@ -19775,32 +19775,44 @@ function updateProjectWorkspaceHeaderLinks(proj) {
 
 async function openProjectLiveInNewTab() {
     const proj = getProjects().find(p => p.id === activePreviewProjectId);
-    // 1. Eğer şu an GitHub'dan anlık derlenmiş bir HTML önizlemesi hazırsa, doğrudan tam ekran yeni sekmede aç
-    if (activePreviewRenderedHtml) {
-        try {
-            const blob = new Blob([activePreviewRenderedHtml], { type: "text/html;charset=utf-8" });
-            const blobUrl = URL.createObjectURL(blob);
-            window.open(blobUrl, "_blank", "noopener,noreferrer");
-            return;
-        } catch (e) {}
-    }
-    // 2. Harici geçerli bir canlı URL varsa onu yeni sekmede aç
+    const parsedRepo = proj ? parseGitHubRepoUrl(proj.repoUrl) : null;
     const cleanLive = proj ? sanitizeExternalUrl(proj.liveUrl) : "";
-    if (cleanLive && !/^https?:\/\/(www\.)?github\.com\//i.test(cleanLive)) {
+
+    // Eğer GitHub reposu bağlıysa (ve harici Vercel/Netlify/Figma linki değilse),
+    // eski 404 github.io linkine gitmek yerine seçili klasördeki gerçek HTML'i tam ekran yeni sekmede aç!
+    const isExternalNonGitHubLive = cleanLive && !/^https?:\/\/([^/]+\.)?github\.(com|io)\//i.test(cleanLive);
+    if (isExternalNonGitHubLive && !activePreviewRenderedHtml) {
         window.open(cleanLive, "_blank", "noopener,noreferrer");
         return;
     }
-    // 3. Henüz HTML önizlemesi yüklenmediyse önce derleyip sonra yeni sekmede aç
-    if (proj && parseGitHubRepoUrl(proj.repoUrl)) {
-        await previewGitHubRepoLiveInstant(activePreviewGitHubPath || "");
+
+    // Popup engelleyiciye takılmamak için sekmeyi senkron açıp içeriği içine yazıyoruz
+    if (parsedRepo || activePreviewRenderedHtml) {
+        const win = window.open("", "_blank");
+        if (!win) {
+            alert("Tarayıcı yeni sekmeyi engelledi. Lütfen açılır pencereye (pop-up) izin verin.");
+            return;
+        }
+        win.document.write(`<!DOCTYPE html><html><head><meta charset="utf-8"><title>Yükleniyor...</title></head><body style="background:#0f172a;color:#e2e8f0;font-family:sans-serif;display:flex;align-items:center;justify-content:center;height:100vh;margin:0;">⚡ Proje canlı önizlemesi hazırlanıyor...</body></html>`);
+
+        if (!activePreviewRenderedHtml && parsedRepo) {
+            await previewGitHubRepoLiveInstant(activePreviewGitHubPath || "");
+        }
+
         if (activePreviewRenderedHtml) {
             const blob = new Blob([activePreviewRenderedHtml], { type: "text/html;charset=utf-8" });
             const blobUrl = URL.createObjectURL(blob);
-            window.open(blobUrl, "_blank", "noopener,noreferrer");
+            win.location.replace(blobUrl);
             return;
         }
+        win.close();
     }
-    alert("Önizlenecek bir canlı sayfa bulunamadı. Önce Canlı Sistem & Tasarım sekmesinden bir HTML sayfası seçebilirsiniz.");
+
+    if (cleanLive) {
+        window.open(cleanLive, "_blank", "noopener,noreferrer");
+        return;
+    }
+    alert("Önizlenecek bir HTML sayfası bulunamadı.");
 }
 
 function openSelectedProjectWorkspacePreview() {
