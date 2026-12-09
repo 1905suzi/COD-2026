@@ -18023,8 +18023,9 @@ async function acceptFriendRequest(id) {
             alert(`🎉 Arkadaşlık isteği kabul edildi! Mesaj gönderebilir ve projelerinize ekip üyesi olarak ekleyebilirsiniz.`);
             return;
         } catch (err) {
-            if (err && err.status && err.status >= 400 && err.status < 500) {
-                alert("⚠️ " + err.message);
+            const blockMsg = getCodPlusBlockingApiError(err);
+            if (blockMsg) {
+                alert("⚠️ " + blockMsg);
                 return;
             }
         }
@@ -18069,8 +18070,9 @@ async function sendFriendRequest(name, targetId = null) {
             alert(`📨 ${targetName || "Kullanıcı"} adlı kişiye arkadaşlık isteğiniz gönderildi!`);
             return;
         } catch (err) {
-            if (err && err.status && err.status >= 400 && err.status < 500) {
-                alert("⚠️ " + (err.message || "Arkadaşlık isteği gönderilemedi."));
+            const blockMsg = getCodPlusBlockingApiError(err);
+            if (blockMsg) {
+                alert("⚠️ " + blockMsg);
                 return;
             }
         }
@@ -18200,6 +18202,12 @@ function openChatMessengerModal(targetFriend = null) {
             selectChatFriend(friends[0].name);
         }
     }
+    if (getCodPlusJwtToken()) {
+        refreshFriendsFromBackend().then(() => {
+            renderChatFriendsList();
+            if (activeChatFriendName) selectChatFriend(activeChatFriendName);
+        }).catch(() => {});
+    }
 }
 
 function closeChatMessengerModal() {
@@ -18254,7 +18262,8 @@ function selectChatFriend(friendName) {
                 if (res && Array.isArray(res.messages)) {
                     const allChats = getChatMessages();
                     allChats[friend.name] = res.messages.map(m => {
-                        const dt = m.created_at ? new Date(m.created_at) : new Date();
+                        const rawTs = m.sent_at || m.created_at;
+                        const dt = rawTs ? new Date(rawTs) : new Date();
                         const timeStr = `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
                         const isMine = (userProfile && userProfile.id)
                             ? String(m.sender_id) === String(userProfile.id)
