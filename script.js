@@ -19898,7 +19898,8 @@ function refreshCurrentProjectGitHubFiles() {
     if (!proj) return;
     const parsed = parseGitHubRepoUrl(proj.repoUrl);
     if (parsed) {
-        loadGitHubRepoContents(parsed.owner, parsed.repo, activePreviewGitHubPath);
+        pwpCacheClearForRepo(parsed.owner, parsed.repo);
+        loadGitHubRepoContents(parsed.owner, parsed.repo, activePreviewGitHubPath, true);
     }
 }
 
@@ -19942,8 +19943,111 @@ function loadProjectWorkspaceData(proj) {
     renderProjectLivePreview(proj.liveUrl, proj.repoUrl);
 }
 
-async function loadGitHubRepoContents(owner, repo, path = "") {
+/* --- 15 Dakikalık Önbellek + Limitsiz jsDelivr GitHub Motoru (0 API Kotası) --- */
+const _pwpMemCache = new Map();
+const PWP_CACHE_TTL_MS = 15 * 60 * 1000;
+
+function pwpCacheGet(key) {
+    const now = Date.now();
+    const mem = _pwpMemCache.get(key);
+    if (mem && (now - mem.ts) < PWP_CACHE_TTL_MS) return mem.data;
+    try {
+        const raw = sessionStorage.getItem("codplus_pwp_" + key);
+        if (raw) {
+            const parsed = JSON.parse(raw);
+            if (parsed && (now - parsed.ts) < PWP_CACHE_TTL_MS) {
+                _pwpMemCache.set(key, parsed);
+                return parsed.data;
+            }
+        }
+    } catch (e) {}
+    return null;
+}
+
+function pwpCacheSet(key, data) {
+    const entry = { ts: Date.now(), data };
+    _pwpMemCache.set(key, entry);
+    try {
+        sessionStorage.setItem("codplus_pwp_" + key, JSON.stringify(entry));
+    } catch (e) {}
+}
+
+function pwpCacheClearForRepo(owner, repo) {
+    const prefix = `${owner}/${repo}`.toLowerCase();
+    for (const k of Array.from(_pwpMemCache.keys())) {
+        if (k.toLowerCase().includes(prefix)) _pwpMemCache.delete(k);
+    }
+    try {
+        for (let i = sessionStorage.length - 1; i >= 0; i--) {
+            const sk = sessionStorage.key(i);
+            if (sk && sk.startsWith("codplus_pwp_") && sk.toLowerCase().includes(prefix)) {
+                sessionStorage.removeItem(sk);
+            }
+        }
+    } catch (e) {}
+}
+
+async function fetchUnlimitedGitHubTree(owner, repo, preferredBranch = null, forceRefresh = false) {
+    const cacheKey = `tree:${owner}/${repo}`;
+    if (!forceRefresh) {
+        const cached = pwpCacheGet(cacheKey);
+        if (cached) return cached;
+    }
+    const candidates = [];
+    if (preferredBranch) candidates.push(preferredBranch);
+    if (!candidates.includes("main")) candidates.push("main");
+    if (!candidates.includes("master")) candidates.push("master");
+
+    for (const br of candidates) {
+        try {
+            const url = `https://data.jsdelivr.com/v1/packages/gh/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}@${encodeURIComponent(br)}`;
+            const res = await fetch(url);
+            if (res.ok) {
+                const json = await res.json();
+                if (json && Array.isArray(json.files)) {
+                    const result = { branch: br, files: json.files, source: "jsdelivr" };
+                    pwpCacheSet(cacheKey, result);
+                    return result;
+                }
+            }
+        } catch (e) {}
+    }
+    return null;
+}
+
+function listJsDelivrDirEntries(treeFiles, path = "") {
+    const parts = path ? path.split("/").filter(Boolean) : [];
+    let current = treeFiles;
+    for (const seg of parts) {
+        const dir = (current || []).find(n => n.type === "directory" && n.name === seg);
+        if (!dir) return null;
+        current = dir.files || [];
+    }
+    return (current || []).map(node => ({
+        name: node.name,
+        path: path ? `${path}/${node.name}` : node.name,
+        type: node.type === "directory" ? "dir" : "file",
+        size: typeof node.size === "number" ? node.size : null
+    }));
+}
+
+function collectHtmlPathsFromJsDelivrTree(treeFiles, prefix = "") {
+    let out = [];
+    for (const node of (treeFiles || [])) {
+        const p = prefix ? `${prefix}/${node.name}` : node.name;
+        if (node.type === "directory") {
+            out = out.concat(collectHtmlPathsFromJsDelivrTree(node.files || [], p));
+        } else if (/\.html?$/i.test(node.name)) {
+            out.push(p);
+        }
+    }
+    return out;
+}
+
+async function loadGitHubRepoContents(owner, repo, path = "", forceRefresh = false) {
     activePreviewGitHubPath = path;
+    activePreviewGitHubOwner = owner;
+    activePreviewGitHubRepo = repo;
     const fileListEl = document.getElementById("pwp-file-list");
     const breadcrumbEl = document.getElementById("pwp-breadcrumb");
     const backBtn = document.getElementById("pwp-back-btn");
@@ -19971,22 +20075,42 @@ async function loadGitHubRepoContents(owner, repo, path = "") {
         breadcrumbEl.innerHTML = html;
     }
 
-    fileListEl.innerHTML = `<div style="padding:20px; text-align:center; color:#38bdf8; font-size:12.5px;"><i class="fa-solid fa-spinner fa-spin"></i> GitHub dosyaları yükleniyor...</div>`;
+    fileListEl.innerHTML = `<div style="padding:20px; text-align:center; color:#38bdf8; font-size:12.5px;"><i class="fa-solid fa-spinner fa-spin"></i> Dosyalar yükleniyor...</div>`;
 
     try {
-        const encodedPath = path ? path.split("/").map(encodeURIComponent).join("/") : "";
-        const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}`;
-        const res = await fetch(apiUrl, { headers: { "Accept": "application/vnd.github.v3+json" } });
-        if (!res.ok) {
-            const msg = res.status === 404
-                ? "Depo veya klasör bulunamadı (deponun Public olduğundan emin olun)."
-                : res.status === 403
-                    ? "GitHub API anlık istek sınırına ulaşıldı. Birkaç dakika sonra yenileyebilir veya 'GitHub'da Aç' butonunu kullanabilirsiniz."
-                    : `GitHub API hatası (HTTP ${res.status}).`;
-            fileListEl.innerHTML = `<div style="padding:16px; color:#fda4af; font-size:12.5px; line-height:1.5;">⚠️ ${escapeHtml(msg)}</div>`;
-            return;
+        let items = null;
+
+        // 1. Önce limitsiz jsDelivr ağacından oku (0 GitHub API hakkı harcar!)
+        const proj = getProjects().find(p => p.id === activePreviewProjectId);
+        const parsedProj = proj ? parseGitHubRepoUrl(proj.repoUrl) : null;
+        const unlimitedTree = await fetchUnlimitedGitHubTree(owner, repo, parsedProj && parsedProj.branch, forceRefresh);
+        if (unlimitedTree) {
+            activePreviewGitHubBranch = unlimitedTree.branch;
+            items = listJsDelivrDirEntries(unlimitedTree.files, path);
         }
-        const items = await res.json();
+
+        // 2. jsDelivr'da bulunamadıysa önbellekli GitHub API yedek
+        if (!items) {
+            const dirCacheKey = `dir:${owner}/${repo}/${path}`;
+            items = !forceRefresh ? pwpCacheGet(dirCacheKey) : null;
+            if (!items) {
+                const encodedPath = path ? path.split("/").map(encodeURIComponent).join("/") : "";
+                const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}`;
+                const res = await fetch(apiUrl, { headers: { "Accept": "application/vnd.github.v3+json" } });
+                if (!res.ok) {
+                    const msg = res.status === 404
+                        ? "Depo veya klasör bulunamadı (deponun Public olduğundan emin olun)."
+                        : res.status === 403
+                            ? "GitHub API anlık istek sınırına ulaşıldı. Birkaç dakika sonra yenileyebilir veya 'GitHub'da Aç' butonunu kullanabilirsiniz."
+                            : `GitHub API hatası (HTTP ${res.status}).`;
+                    fileListEl.innerHTML = `<div style="padding:16px; color:#fda4af; font-size:12.5px; line-height:1.5;">⚠️ ${escapeHtml(msg)}</div>`;
+                    return;
+                }
+                items = await res.json();
+                if (Array.isArray(items)) pwpCacheSet(dirCacheKey, items);
+            }
+        }
+
         if (!Array.isArray(items)) {
             openGitHubRepoFile(owner, repo, path);
             return;
@@ -20025,16 +20149,14 @@ async function loadGitHubRepoContents(owner, repo, path = "") {
         });
         fileListEl.innerHTML = html || `<div style="padding:14px; color:#94a3b8; font-size:12px;">Bu klasör boş.</div>`;
 
-        // Kök dizinde README.md veya index.html varsa otomatik ilk dosyayı önizle
-        if (!path) {
-            const preferred = items.find(i => i.type === "file" && /^(index\.html|README\.md|app\.js|main\.js|script\.js)$/i.test(i.name))
-                || items.find(i => i.type === "file");
-            if (preferred) {
-                openGitHubRepoFile(owner, repo, preferred.path);
-            }
+        // İlk açılışta README.md veya index.html varsa otomatik önizle
+        const preferred = items.find(i => i.type === "file" && /^(index\.html|README\.md|app\.js|main\.js|script\.js)$/i.test(i.name))
+            || items.find(i => i.type === "file");
+        if (preferred) {
+            openGitHubRepoFile(owner, repo, preferred.path);
         }
     } catch (err) {
-        fileListEl.innerHTML = `<div style="padding:16px; color:#fda4af; font-size:12.5px;">⚠️ GitHub'a bağlanılamadı: ${escapeHtml(err.message || 'Ağ hatası')}</div>`;
+        fileListEl.innerHTML = `<div style="padding:16px; color:#fda4af; font-size:12.5px;">⚠️ Depoya bağlanılamadı: ${escapeHtml(err.message || 'Ağ hatası')}</div>`;
     }
 }
 
@@ -20050,43 +20172,58 @@ async function openGitHubRepoFile(owner, repo, path) {
     if (htmlBtn) {
         htmlBtn.style.display = /\.html?$/i.test(path) ? "inline-flex" : "none";
     }
-
     if (codeTitle) codeTitle.innerText = path;
     if (codeSize) codeSize.innerText = "Yükleniyor...";
-    codeViewer.textContent = "// Dosya içeriği GitHub'dan çekiliyor...";
+    codeViewer.textContent = "// Dosya içeriği yükleniyor...";
+
+    const branch = activePreviewGitHubBranch || "main";
+    if (rawLink) {
+        rawLink.href = `https://github.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/blob/${encodeURIComponent(branch)}/${path.split("/").map(encodeURIComponent).join("/")}`;
+        rawLink.style.display = "inline";
+    }
+
+    if (/\.(png|jpe?g|gif|webp|ico|pdf|zip|mp4|mp3|woff2?|ttf|exe)$/i.test(path)) {
+        if (codeSize) codeSize.innerText = "Medya";
+        codeViewer.textContent = `// Bu dosya ikili (görsel/medya/arşiv) formatındadır.\n// Sağ üstteki "GitHub'da Gör ↗" linkinden doğrudan açabilirsiniz.`;
+        return;
+    }
+
+    const fileCacheKey = `file:${owner}/${repo}@${branch}/${path}`;
+    const cachedText = pwpCacheGet(fileCacheKey);
+    if (typeof cachedText === "string") {
+        if (codeSize) codeSize.innerText = `${(cachedText.length / 1024).toFixed(1)} KB`;
+        codeViewer.textContent = cachedText;
+        return;
+    }
 
     try {
         const encodedPath = path.split("/").map(encodeURIComponent).join("/");
-        const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}`;
-        const res = await fetch(apiUrl, { headers: { "Accept": "application/vnd.github.v3+json" } });
-        if (!res.ok) {
-            codeViewer.textContent = `// Dosya okunamadı (HTTP ${res.status}).`;
-            if (codeSize) codeSize.innerText = "";
-            return;
-        }
-        const data = await res.json();
-        if (codeSize && typeof data.size === "number") {
-            codeSize.innerText = `${(data.size / 1024).toFixed(1)} KB`;
-        }
-        if (rawLink && data.html_url) {
-            rawLink.href = data.html_url;
-            rawLink.style.display = "inline";
-        }
-        if (/\.(png|jpe?g|gif|webp|ico|pdf|zip|mp4|mp3|woff2?|ttf|exe)$/i.test(path)) {
-            codeViewer.textContent = `// Bu dosya ikili (görsel/medya/arşiv) formatındadır.\n// Sağ üstteki "GitHub'da Gör ↗" linkinden doğrudan açabilirsiniz.`;
-            return;
-        }
-        if (data.size > 400000) {
-            codeViewer.textContent = `// Dosya boyutu çok büyük (${(data.size / 1024).toFixed(0)} KB). Tarayıcı performansı için sağ üstteki "GitHub'da Gör ↗" linkinden inceleyin.`;
-            return;
-        }
-        if (data.content && data.encoding === "base64") {
-            const decoded = decodeGitHubBase64Utf8(data.content);
-            codeViewer.textContent = decoded;
+        // Limitsiz CDN (0 GitHub API kotası): önce jsDelivr, sonra raw.githubusercontent.com
+        let text = null;
+        const cdnUrl = `https://cdn.jsdelivr.net/gh/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}@${encodeURIComponent(branch)}/${encodedPath}`;
+        const cdnRes = await fetch(cdnUrl);
+        if (cdnRes.ok) {
+            text = await cdnRes.text();
         } else {
-            codeViewer.textContent = "// Dosya içeriği doğrudan görüntülenemedi. GitHub'da Gör linkini kullanabilirsiniz.";
+            const rawRes = await fetch(`https://raw.githubusercontent.com/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/${encodeURIComponent(branch)}/${encodedPath}`);
+            if (rawRes.ok) text = await rawRes.text();
+        }
+
+        if (typeof text === "string") {
+            if (text.length > 400000) {
+                if (codeSize) codeSize.innerText = `${(text.length / 1024).toFixed(0)} KB`;
+                codeViewer.textContent = `// Dosya boyutu çok büyük (${(text.length / 1024).toFixed(0)} KB). Sağ üstteki "GitHub'da Gör ↗" linkinden inceleyebilirsiniz.`;
+                return;
+            }
+            pwpCacheSet(fileCacheKey, text);
+            if (codeSize) codeSize.innerText = `${(text.length / 1024).toFixed(1)} KB`;
+            codeViewer.textContent = text;
+        } else {
+            if (codeSize) codeSize.innerText = "";
+            codeViewer.textContent = "// Dosya içeriği alınamadı. Sağ üstteki 'GitHub'da Gör ↗' linkini kullanabilirsiniz.";
         }
     } catch (err) {
+        if (codeSize) codeSize.innerText = "";
         codeViewer.textContent = `// Hata: ${err.message || 'Dosya yüklenemedi'}`;
     }
 }
@@ -20094,17 +20231,30 @@ async function openGitHubRepoFile(owner, repo, path) {
 async function loadGitHubRepoCommits(owner, repo, projId) {
     const listEl = document.getElementById("pwp-commits-list");
     if (!listEl) return;
+
+    const commitCacheKey = `commits:${owner}/${repo}`;
+    const cachedCommits = pwpCacheGet(commitCacheKey);
+    if (Array.isArray(cachedCommits)) {
+        renderProjectCommitsAndTasks(cachedCommits, projId, null);
+        return;
+    }
+
     listEl.innerHTML = `<div style="padding:20px; text-align:center; color:#38bdf8; font-size:12.5px;"><i class="fa-solid fa-spinner fa-spin"></i> GitHub commit geçmişi yükleniyor...</div>`;
 
     try {
         const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits?per_page=15`;
         const res = await fetch(apiUrl, { headers: { "Accept": "application/vnd.github.v3+json" } });
         if (!res.ok) {
-            renderProjectCommitsAndTasks([], projId, `Commit geçmişi alınamadı (HTTP ${res.status}).`);
+            const msg = res.status === 403
+                ? "GitHub commit listesi saatlik sınırda (dosya & canlı önizleme etkilenmez). Biraz sonra tekrar yenileyebilirsiniz."
+                : `Commit geçmişi alınamadı (HTTP ${res.status}).`;
+            renderProjectCommitsAndTasks([], projId, msg);
             return;
         }
         const commits = await res.json();
-        renderProjectCommitsAndTasks(Array.isArray(commits) ? commits : [], projId, null);
+        const arr = Array.isArray(commits) ? commits : [];
+        pwpCacheSet(commitCacheKey, arr);
+        renderProjectCommitsAndTasks(arr, projId, null);
     } catch (err) {
         renderProjectCommitsAndTasks([], projId, `Commit geçmişi yüklenemedi: ${err.message || 'Ağ hatası'}`);
     }
@@ -20251,26 +20401,37 @@ async function previewGitHubRepoLiveInstant(hintUrl = "") {
     emptyEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin" style="font-size:28px; color:#38bdf8; margin-bottom:10px; display:block;"></i> <strong>${escapeHtml(parsed.owner)}/${escapeHtml(parsed.repo)}</strong> deposundaki HTML/CSS/JS dosyaları taranıyor...`;
 
     try {
-        const repoRes = await fetch(`https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}`, {
-            headers: { "Accept": "application/vnd.github.v3+json" }
-        });
-        if (!repoRes.ok) {
-            throw new Error(repoRes.status === 404 ? "Depo bulunamadı (Public olduğundan emin olun)." : `GitHub API hatası (${repoRes.status})`);
-        }
-        const repoMeta = await repoRes.json();
-        const branch = repoMeta.default_branch || "main";
-        activePreviewGitHubBranch = branch;
+        let branch = parsed.branch || activePreviewGitHubBranch || "main";
+        let htmlFiles = [];
 
-        const treeRes = await fetch(`https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}/git/trees/${encodeURIComponent(branch)}?recursive=1`, {
-            headers: { "Accept": "application/vnd.github.v3+json" }
-        });
-        if (!treeRes.ok) {
-            throw new Error(`Dosya ağacı alınamadı (${treeRes.status})`);
+        // 1. Önce limitsiz jsDelivr ağacını kullan (0 GitHub API hakkı!)
+        const unlimitedTree = await fetchUnlimitedGitHubTree(parsed.owner, parsed.repo, parsed.branch, false);
+        if (unlimitedTree) {
+            branch = unlimitedTree.branch;
+            activePreviewGitHubBranch = branch;
+            htmlFiles = collectHtmlPathsFromJsDelivrTree(unlimitedTree.files);
+        } else {
+            const repoRes = await fetch(`https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}`, {
+                headers: { "Accept": "application/vnd.github.v3+json" }
+            });
+            if (!repoRes.ok) {
+                throw new Error(repoRes.status === 404 ? "Depo bulunamadı (Public olduğundan emin olun)." : `GitHub API hatası (${repoRes.status})`);
+            }
+            const repoMeta = await repoRes.json();
+            branch = repoMeta.default_branch || "main";
+            activePreviewGitHubBranch = branch;
+
+            const treeRes = await fetch(`https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}/git/trees/${encodeURIComponent(branch)}?recursive=1`, {
+                headers: { "Accept": "application/vnd.github.v3+json" }
+            });
+            if (!treeRes.ok) {
+                throw new Error(`Dosya ağacı alınamadı (${treeRes.status})`);
+            }
+            const treeData = await treeRes.json();
+            htmlFiles = (treeData.tree || [])
+                .filter(node => node.type === "blob" && /\.html?$/i.test(node.path))
+                .map(node => node.path);
         }
-        const treeData = await treeRes.json();
-        const htmlFiles = (treeData.tree || [])
-            .filter(node => node.type === "blob" && /\.html?$/i.test(node.path))
-            .map(node => node.path);
 
         if (htmlFiles.length === 0) {
             emptyEl.innerHTML = `<i class="fa-solid fa-code" style="font-size:30px; color:#f59e0b; margin-bottom:10px; display:block;"></i> Bu GitHub deposunda önizlenecek bir <code>.html</code> dosyası bulunamadı.<br/><span style="font-size:12px;">Kodları <strong>Dosya &amp; Kod Tarayıcısı</strong> sekmesinden inceleyebilir veya üstteki <strong>Canlı IDE'de Aç (StackBlitz)</strong> butonunu kullanabilirsiniz.</span>`;
@@ -20351,11 +20512,21 @@ async function renderGitHubHtmlPathInIframe(filePath) {
 
     try {
         const encodedPath = filePath.split("/").map(encodeURIComponent).join("/");
-        const apiUrl = `https://api.github.com/repos/${encodeURIComponent(activePreviewGitHubOwner)}/${encodeURIComponent(activePreviewGitHubRepo)}/contents/${encodedPath}?ref=${encodeURIComponent(activePreviewGitHubBranch)}`;
-        const res = await fetch(apiUrl, { headers: { "Accept": "application/vnd.github.v3+json" } });
-        if (!res.ok) throw new Error(`HTML dosyası okunamadı (HTTP ${res.status})`);
-        const data = await res.json();
-        const rawHtml = (data.content && data.encoding === "base64") ? decodeGitHubBase64Utf8(data.content) : "";
+        const branch = activePreviewGitHubBranch || "main";
+        const htmlCacheKey = `file:${activePreviewGitHubOwner}/${activePreviewGitHubRepo}@${branch}/${filePath}`;
+        let rawHtml = pwpCacheGet(htmlCacheKey);
+        if (typeof rawHtml !== "string") {
+            const cdnUrl = `https://cdn.jsdelivr.net/gh/${encodeURIComponent(activePreviewGitHubOwner)}/${encodeURIComponent(activePreviewGitHubRepo)}@${encodeURIComponent(branch)}/${encodedPath}`;
+            const cdnRes = await fetch(cdnUrl);
+            if (cdnRes.ok) {
+                rawHtml = await cdnRes.text();
+            } else {
+                const rawRes = await fetch(`https://raw.githubusercontent.com/${encodeURIComponent(activePreviewGitHubOwner)}/${encodeURIComponent(activePreviewGitHubRepo)}/${encodeURIComponent(branch)}/${encodedPath}`);
+                if (!rawRes.ok) throw new Error(`HTML dosyası okunamadı (HTTP ${rawRes.status})`);
+                rawHtml = await rawRes.text();
+            }
+            pwpCacheSet(htmlCacheKey, rawHtml);
+        }
         if (!rawHtml) throw new Error("HTML içeriği boş veya okunamadı.");
 
         const dirParts = filePath.includes("/") ? filePath.slice(0, filePath.lastIndexOf("/")).split("/").map(encodeURIComponent).join("/") + "/" : "";
