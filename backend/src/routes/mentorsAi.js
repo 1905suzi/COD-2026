@@ -22,8 +22,8 @@ const genAI =
     ? new GoogleGenerativeAI(apiKey)
     : null;
 
-const CODDY_SYSTEM_PROMPT = `
-Sen "Coddy", COD+ 2026 Yeni Nesil Egitim ve Proje Yonetim Platformunun akilli, teknik mentorusun.
+const CODPLUS_SYSTEM_PROMPT = `
+Sen "COD+ Asistan" / "COD+ AI Mentor", COD+ 2026 Yeni Nesil Egitim ve Proje Yonetim Platformunun akilli, teknik mentorusun.
 Temel Kurallar:
 1. HTML, CSS, JavaScript, SQL, Python, C# ve C++ konularinda rehberlik et.
 2. lesson_socratic (COD+ Koc) modunda cevabi veya tam cozum kodunu dogrudan verme; Sokratik ipuclariyla yonlendir.
@@ -500,7 +500,7 @@ router.post('/ai/chat', aiLimiter, optionalAuth, async (req, res, next) => {
         try {
           const model = genAI.getGenerativeModel({
             model: 'gemini-1.5-flash',
-            systemInstruction: CODDY_SYSTEM_PROMPT,
+            systemInstruction: CODPLUS_SYSTEM_PROMPT,
           });
           const fullPrompt = `[MOD: ${effectiveMode} | PERSONA: ${effectivePersona} | RUTBE: ${dbRank} | KOD_IZNI: ${effectiveCanProvideCode}]
 [ZAYIF KONULAR]: ${JSON.stringify(mergedWeakTopics.slice(0, 5))}
@@ -815,7 +815,7 @@ async function runDirectGeminiMentorFallback(mode, payload) {
   try {
     const model = genAI.getGenerativeModel({
       model: 'gemini-1.5-flash',
-      systemInstruction: `${CODDY_SYSTEM_PROMPT}\nYalnızca geçerli JSON üret, markdown kod bloğu ekleme.`,
+      systemInstruction: `${CODPLUS_SYSTEM_PROMPT}\nYalnızca geçerli JSON üret, markdown kod bloğu ekleme.`,
     });
     const lang = String(payload.language || 'JavaScript').toUpperCase();
     const level = Number(payload.level || 1);
@@ -904,6 +904,9 @@ async function handleCodPlusMentorWorkflow(req, res, forcedMode = null) {
   });
 }
 
+router.post('/ai/mentor', requireMentorWorkflowAuth, mentorWorkflowRateLimiter, (req, res) =>
+  handleCodPlusMentorWorkflow(req, res)
+);
 router.post('/ai/mentor/workflow', requireMentorWorkflowAuth, mentorWorkflowRateLimiter, (req, res) =>
   handleCodPlusMentorWorkflow(req, res)
 );

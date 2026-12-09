@@ -19,6 +19,8 @@ const economyRoutes = require('./src/routes/economy');
 const projectRoutes = require('./src/routes/projects');
 const mentorAiRoutes = require('./src/routes/mentorsAi');
 const socialRoutes = require('./src/routes/social');
+const githubRoutes = require('./src/routes/github');
+const advisorRoutes = require('./src/routes/advisor');
 
 const app = express();
 const PORT = Number(process.env.PORT || 5000);
@@ -32,11 +34,10 @@ const configuredOrigins = String(
 )
   .split(',')
   .map((o) => o.trim())
-  .filter(Boolean);
+  .filter((o) => o && o !== '*' && o !== 'null');
 
 function isAllowedOrigin(origin) {
-  if (!origin || origin === 'null') return true; // Local file:// index.html & server-to-server calls
-  if (configuredOrigins.includes('*')) return true;
+  if (!origin) return true; // Same-origin or non-browser CLI/healthcheck requests without Origin
   if (configuredOrigins.includes(origin)) return true;
   if (/^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/i.test(origin)) return true;
   if (/^https:\/\/1905suzi\.github\.io$/i.test(origin)) return true;
@@ -81,6 +82,7 @@ app.get('/api/health', async (_req, res) => {
 
   if (!isConfigured()) {
     return res.status(503).json({
+      ok: false,
       status: 'degraded',
       platform: 'COD+ 2026 Backend API',
       database: 'Not Configured (DATABASE_URL missing or placeholder)',
@@ -115,8 +117,17 @@ app.get('/api/health', async (_req, res) => {
       missingItems.push('column:public.projects.invite_code');
     if (!hasColumn(schemaMeta, 'projects', 'mentor_invite_code'))
       missingItems.push('column:public.projects.mentor_invite_code');
+    if (!hasColumn(schemaMeta, 'projects', 'repo_url'))
+      missingItems.push('column:public.projects.repo_url');
+    if (!hasColumn(schemaMeta, 'projects', 'live_url'))
+      missingItems.push('column:public.projects.live_url');
+    if (hasTable(schemaMeta, 'tasks') && !hasColumn(schemaMeta, 'tasks', 'commit_url'))
+      missingItems.push('column:public.tasks.commit_url');
+    if (hasTable(schemaMeta, 'tasks') && !hasColumn(schemaMeta, 'tasks', 'preview_url'))
+      missingItems.push('column:public.tasks.preview_url');
 
     return res.json({
+      ok: true,
       status: 'online',
       platform: 'COD+ 2026 Backend API',
       database: 'Supabase PostgreSQL Connected',
@@ -137,6 +148,7 @@ app.get('/api/health', async (_req, res) => {
     });
   } catch (err) {
     return res.status(500).json({
+      ok: false,
       status: 'error',
       platform: 'COD+ 2026 Backend API',
       database: 'Supabase PostgreSQL Connection Failed',
@@ -153,6 +165,8 @@ app.use('/api', economyRoutes);
 app.use('/api', projectRoutes);
 app.use('/api', mentorAiRoutes);
 app.use('/api', socialRoutes);
+app.use('/api', githubRoutes);
+app.use('/api', advisorRoutes);
 
 // 404 handler
 app.use('/api', (req, res) => {

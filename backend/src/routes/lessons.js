@@ -12,6 +12,7 @@ const {
 } = require('../middleware/auth');
 const {
   SUPPORTED_LANGUAGES,
+  LANGUAGE_TOTAL_LEVELS,
   MAX_HEARTS,
   HEART_REGEN_MS,
   MISTAKES_PER_HEART,
@@ -88,10 +89,16 @@ async function buildUserProgressSnapshot(executor, schemaMeta, userId, userRole)
   let projectEligible = userRole === 'danisman' || userRole === 'admin';
 
   for (const lang of SUPPORTED_LANGUAGES) {
-    const reqInfo = reqMap[lang] || {
-      totalLevels: 30,
-      requiredLevel: PROJECT_BASE_LEVEL,
-    };
+    const defaultTotal = LANGUAGE_TOTAL_LEVELS[lang] || 30;
+    const reqInfo = reqMap[lang]
+      ? {
+          totalLevels: Math.max(defaultTotal, reqMap[lang].totalLevels || defaultTotal),
+          requiredLevel: reqMap[lang].requiredLevel || PROJECT_BASE_LEVEL,
+        }
+      : {
+          totalLevels: defaultTotal,
+          requiredLevel: PROJECT_BASE_LEVEL,
+        };
     const unlockedLevel = unlockedMap[lang] || 1;
     const langUnlocked = unlockedLevel >= reqInfo.requiredLevel;
     if (langUnlocked) projectEligible = true;
@@ -440,6 +447,111 @@ router.post('/lessons/mistake', authenticateToken, async (req, res, next) => {
 });
 
 /**
+ * Computes topic-level error counts, % distribution, weak lessons, and recent code errors.
+ */
+async function getStudentWeaknessSummary(executor, schemaMeta, targetUserId, langFilter = null) {
+  let weaknesses = [];
+  if (hasTable(schemaMeta, 'student_weaknesses')) {
+    const wSql = langFilter
+      ? `SELECT lang_key AS lang, lesson_id, lesson_title AS title, attempts, last_error, updated_at
+         FROM student_weaknesses
+         WHERE user_id = $1 AND lang_key = $2
+         ORDER BY attempts DESC, updated_at DESC
+         LIMIT 15`
+      : `SELECT lang_key AS lang, lesson_id, lesson_title AS title, attempts, last_error, updated_at
+         FROM student_weaknesses
+         WHERE user_id = $1
+         ORDER BY attempts DESC, updated_at DESC
+         LIMIT 15`;
+    const wRes = await executor.query(wSql, langFilter ? [targetUserId, langFilter] : [targetUserId]);
+    weaknesses = wRes.rows;
+  }
+
+  let topicMastery = [];
+  if (hasTable(schemaMeta, 'user_topic_mastery')) {
+    const tmSql = langFilter
+      ? `SELECT subcategory AS lang, topic, correct_count, wrong_count, mastery_percentage, needs_review, last_attempted_at
+         FROM user_topic_mastery
+         WHERE user_id = $1 AND subcategory = $2 AND (needs_review = TRUE OR wrong_count > 0)
+         ORDER BY wrong_count DESC, mastery_percentage ASC
+         LIMIT 15`
+      : `SELECT subcategory AS lang, topic, correct_count, wrong_count, mastery_percentage, needs_review, last_attempted_at
+         FROM user_topic_mastery
+         WHERE user_id = $1 AND (needs_review = TRUE OR wrong_count > 0)
+         ORDER BY wrong_count DESC, mastery_percentage ASC
+         LIMIT 15`;
+    const tmRes = await executor.query(
+      tmSql,
+      langFilter ? [targetUserId, langFilter] : [targetUserId]
+    );
+    topicMastery = tmRes.rows;
+  }
+
+  let recentErrors = [];
+  if (hasTable(schemaMeta, 'code_logs')) {
+    const clRes = await executor.query(
+      `SELECT id, error_msg, exec_time
+       FROM code_logs
+       WHERE user_id = $1 AND error_msg IS NOT NULL AND error_msg <> ''
+       ORDER BY exec_time DESC
+       LIMIT 10`,
+      [targetUserId]
+    );
+    recentErrors = clRes.rows;
+  }
+
+  const totalTopicWrong = topicMastery.reduce((sum, tm) => sum + Number(tm.wrong_count || 0), 0);
+  const totalWeakAttempts = weaknesses.reduce((sum, w) => sum + Number(w.attempts || 0), 0);
+
+  const topicBreakdown = topicMastery.map((tm) => {
+    const wrongCount = Number(tm.wrong_count || 0);
+    return {
+      lang: tm.lang,
+      topic: tm.topic,
+      wrong_count: wrongCount,
+      correct_count: Number(tm.correct_count || 0),
+      mastery_percentage: Number(tm.mastery_percentage || 0),
+      error_share_pct:
+        totalTopicWrong > 0 ? Math.round((wrongCount / totalTopicWrong) * 100) : 0,
+      needs_review: Boolean(tm.needs_review),
+      last_attempted_at: tm.last_attempted_at,
+    };
+  });
+
+  const enrichedWeaknesses = weaknesses.map((w) => {
+    const attempts = Number(w.attempts || 0);
+    return {
+      ...w,
+      attempts,
+      error_share_pct:
+        totalWeakAttempts > 0 ? Math.round((attempts / totalWeakAttempts) * 100) : 0,
+    };
+  });
+
+  const unifiedWeakTopics =
+    enrichedWeaknesses.length > 0
+      ? enrichedWeaknesses
+      : topicBreakdown.map((tm) => ({
+          lang: tm.lang,
+          lesson_id: null,
+          title: tm.topic,
+          attempts: tm.wrong_count,
+          error_share_pct: tm.error_share_pct,
+          last_error: `Konu hakimiyeti %${tm.mastery_percentage}`,
+          updated_at: tm.last_attempted_at,
+        }));
+
+  return {
+    userId: targetUserId,
+    total_mistakes: totalTopicWrong || totalWeakAttempts,
+    weak_topics: unifiedWeakTopics,
+    weaknesses: enrichedWeaknesses,
+    topic_mastery: topicBreakdown,
+    recent_errors: recentErrors,
+  };
+}
+
+/**
  * GET /api/users/me/weaknesses & GET /api/students/:userId/weaknesses
  * Render AI ve Danışman için öğrenci zayıflık özeti
  */
@@ -465,75 +577,13 @@ async function handleGetWeaknesses(req, res, next) {
       : null;
     const schemaMeta = await getSchemaMeta();
 
-    let weaknesses = [];
-    if (hasTable(schemaMeta, 'student_weaknesses')) {
-      const wSql = langFilter
-        ? `SELECT lang_key AS lang, lesson_id, lesson_title AS title, attempts, last_error, updated_at
-           FROM student_weaknesses
-           WHERE user_id = $1 AND lang_key = $2
-           ORDER BY attempts DESC, updated_at DESC
-           LIMIT 15`
-        : `SELECT lang_key AS lang, lesson_id, lesson_title AS title, attempts, last_error, updated_at
-           FROM student_weaknesses
-           WHERE user_id = $1
-           ORDER BY attempts DESC, updated_at DESC
-           LIMIT 15`;
-      const wRes = await query(wSql, langFilter ? [targetUserId, langFilter] : [targetUserId]);
-      weaknesses = wRes.rows;
-    }
-
-    let topicMastery = [];
-    if (hasTable(schemaMeta, 'user_topic_mastery')) {
-      const tmSql = langFilter
-        ? `SELECT subcategory AS lang, topic, correct_count, wrong_count, mastery_percentage, needs_review, last_attempted_at
-           FROM user_topic_mastery
-           WHERE user_id = $1 AND subcategory = $2 AND (needs_review = TRUE OR wrong_count > 0)
-           ORDER BY mastery_percentage ASC, wrong_count DESC
-           LIMIT 15`
-        : `SELECT subcategory AS lang, topic, correct_count, wrong_count, mastery_percentage, needs_review, last_attempted_at
-           FROM user_topic_mastery
-           WHERE user_id = $1 AND (needs_review = TRUE OR wrong_count > 0)
-           ORDER BY mastery_percentage ASC, wrong_count DESC
-           LIMIT 15`;
-      const tmRes = await query(
-        tmSql,
-        langFilter ? [targetUserId, langFilter] : [targetUserId]
-      );
-      topicMastery = tmRes.rows;
-    }
-
-    let recentErrors = [];
-    if (hasTable(schemaMeta, 'code_logs')) {
-      const clRes = await query(
-        `SELECT id, error_msg, exec_time
-         FROM code_logs
-         WHERE user_id = $1 AND error_msg IS NOT NULL AND error_msg <> ''
-         ORDER BY exec_time DESC
-         LIMIT 10`,
-        [targetUserId]
-      );
-      recentErrors = clRes.rows;
-    }
-
-    const unifiedWeakTopics =
-      weaknesses.length > 0
-        ? weaknesses
-        : topicMastery.map((tm) => ({
-            lang: tm.lang,
-            lesson_id: null,
-            title: tm.topic,
-            attempts: tm.wrong_count,
-            last_error: `Konu hakimiyeti %${tm.mastery_percentage}`,
-            updated_at: tm.last_attempted_at,
-          }));
-
-    return res.json({
-      userId: targetUserId,
-      weak_topics: unifiedWeakTopics,
-      weaknesses,
-      topic_mastery: topicMastery,
-      recent_errors: recentErrors,
-    });
+    const summary = await getStudentWeaknessSummary(
+      { query },
+      schemaMeta,
+      targetUserId,
+      langFilter
+    );
+    return res.json(summary);
   } catch (err) {
     return next(err);
   }
@@ -541,5 +591,8 @@ async function handleGetWeaknesses(req, res, next) {
 
 router.get('/users/me/weaknesses', authenticateToken, handleGetWeaknesses);
 router.get('/students/:userId/weaknesses', authenticateUserOrAiService, handleGetWeaknesses);
+
+router.buildUserProgressSnapshot = buildUserProgressSnapshot;
+router.getStudentWeaknessSummary = getStudentWeaknessSummary;
 
 module.exports = router;

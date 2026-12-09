@@ -60,10 +60,10 @@ Sağlık kontrolü: `GET http://localhost:5000/api/health`
 ### Aşama 2 — Ders İlerlemesi, Ekonomi, Mağaza & Zayıflık Hafızası
 | Metot | Endpoint | Yetki | Açıklama |
 |---|---|---|---|
-| `GET` | `/api/progress` | JWT | 7 dildeki (`html, css, javascript, python, csharp, sql, cpp`) açık seviye ve tamamlanan dersler |
+| `GET` | `/api/progress` | JWT | 7 dildeki (`html:30, css:40, javascript:50, python:40, csharp:50, sql:50, cpp:50` = 310 ders) açık seviye ve tamamlanan dersler |
 | `POST` | `/api/lessons/complete` | JWT | Kilit doğrulama, seviye açma, XP (`50 × 2x`), Elmas (`+10` / Mini Proje `+30`) ve günlük seri güncelleme |
 | `POST` | `/api/lessons/mistake` | JWT | `heart_mistake_count` (3 yanlışta `-1 ❤️`, `+30 dk`), `code_logs`, `user_topic_mastery` ve `student_weaknesses` UPSERT |
-| `GET` | `/api/users/me/weaknesses` *(ve `/api/students/:userId/weaknesses`)* | JWT / AI Key | `student_weaknesses` tablosundan öğrencinin en çok takıldığı dersler |
+| `GET` | `/api/users/me/weaknesses` *(ve `/api/students/:userId/weaknesses`)* | JWT / AI Key | Konu bazlı hata sayıları, `%` dağılımı ve zayıf dersler |
 | `GET` | `/api/economy` | JWT | Sunucu tarafı 30 dk can yenileme, elmas, seri, `2x XP` ve envanter |
 | `POST` | `/api/hearts/practice-reward` | JWT | 3 pratik sorusu tamamlandığında `+1 ❤️` (max 5) |
 | `POST` | `/api/streak/goal` | JWT | Seçmeli seri hedefi (`select` / `claim`: 7, 14, 30 gün) |
@@ -73,12 +73,14 @@ Sağlık kontrolü: `GET http://localhost:5000/api/health`
 ### Aşama 3 — Proje, Görev, Çift Kod & Danışman Paneli
 | Metot | Endpoint | Yetki | Açıklama |
 |---|---|---|---|
-| `GET` / `POST` | `/api/projects` | JWT | Proje listeleme ve oluşturma (`GRP-...` ve `MNT-...` ayrı) |
+| `GET` / `POST` / `PATCH` | `/api/projects` & `/api/projects/:id` | JWT | Proje listeleme, oluşturma (`GRP-...`, `MNT-...`) ve `repo_url` / `live_url` güncelleme |
 | `POST` | `/api/projects/join-by-code` | JWT | `GRP-...` → `project_members` (`joined_via='group_code'`); `MNT-...` → `projects.advisor_id` (ekip üyesi yapmaz) |
+| `GET` | `/api/github/proxy` | JWT | `GITHUB_TOKEN` ile güvenli GitHub `contents` / `commits` / `tree` proxy'si |
+| `GET` | `/api/advisor/students/:studentId/preview` | JWT (`danisman`) | Gizlilik filtreli öğrenci ön izlemesi (`messages` ve `ai_chats` asla dönülmez) |
 | `GET` | `/api/tasks` *(ve `/api/projects/:projectId/tasks`)* | JWT | Görev listesi |
-| `POST` | `/api/projects/:id/tasks` *(ve `/api/tasks`)* | JWT | Görev atama (`in_progress`) + `mentor_events` + asenkron Render AI bildirimi |
-| `PUT` | `/api/tasks/:id/submit` *(ve `PATCH /api/tasks/:taskId/submit`)* | JWT | Geliştirici kod teslimi (`review`) |
-| `PUT` | `/api/tasks/:id/review` *(ve özel `PATCH` uçları)* | JWT | Yönetici onayı (`manager_approve`), danışman gözetimi (`supervision_note`), danışman nihai onayı (`advisor_approve`, `+50 XP`), revize (`revise`) + `mentor_events` + asenkron Render AI `/api/ai/mentor-learn` bildirimi |
+| `POST` | `/api/projects/:id/tasks` *(ve `/api/tasks`)* | JWT | Görev atama (`todo` / `in_progress`) + `mentor_events` + asenkron Render AI bildirimi |
+| `PUT` | `/api/tasks/:id/submit` *(ve `PATCH /api/tasks/:taskId/submit`)* | JWT | Geliştirici kod teslimi (`review`, `commit_url`, `preview_url`) |
+| `PATCH` | `/api/tasks/:id` & `PUT /api/tasks/:id/review` | JWT | Genel güncelleme ve 2 aşamalı onay (`manager_approve`, `supervision_note`, `advisor_approve`, `revise`) |
 
 ### Aşama 4 & 5 — 4 Modlu AI Köprüsü, Sosyal, Lig & Düello
 | Metot | Endpoint | Yetki | Açıklama |
@@ -86,7 +88,7 @@ Sağlık kontrolü: `GET http://localhost:5000/api/health`
 | `POST` | `/api/ai/chat` | Rate-limit + Opsiyonel JWT | Supabase gerçek bağlamını (`level`, `student_weaknesses`, aktif projeler/görevler, `mentor_events`) ekleyip Render AI'a iletir; yanıtı `ai_chats` tablosuna kaydeder |
 | `POST` | `/api/ai/mentor-learn` | Rate-limit + Opsiyonel JWT | `mentor_events` kaydı + Render AI servisine iletim |
 | `POST` | `/api/ai/explain-code` | Rate-limit + Opsiyonel JWT | Satır satır kod analizi (Render AI köprüsü + yedek) |
-| `POST` | `/api/ai/mentor/workflow` *(ve `/api/ai/study-plan`, `/api/ai/code-review`)* | JWT / Supabase Auth / Email + Rate-limit | n8n COD+ AI Mentör iş akışı (`study_plan`, `code_review`) + Gemini fallback |
+| `POST` | `/api/ai/mentor` *(ve `/api/ai/mentor/workflow`, `/api/ai/study-plan`, `/api/ai/code-review`)* | JWT / Supabase Auth / Email + Rate-limit | n8n COD+ AI Mentör iş akışı (`study_plan`, `code_review`) + Gemini fallback |
 | `GET` | `/api/mentors/:mentorId/events` | JWT / AI Key | Render AI (`COD+ Mentör`) için danışman davranış olayları |
 | `GET` | `/api/leaderboard` | Opsiyonel JWT | `users` + `leagues` XP/lig/çerçeve sıralaması |
 | `GET` / `POST` | `/api/friends` | JWT | Arkadaş listesi & istek gönderme |

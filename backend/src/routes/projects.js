@@ -17,6 +17,18 @@ const { recordMentorBehaviorEvent } = require('../utils/mentorEvents');
 
 const router = express.Router();
 
+function sanitizeHttpUrl(raw, fieldName = 'URL') {
+  if (raw === undefined || raw === null) return undefined;
+  const trimmed = String(raw).trim();
+  if (!trimmed) return null;
+  if (!/^https?:\/\/[^\s/$.?#].[^\s]*$/i.test(trimmed)) {
+    const err = new Error(`Gecersiz ${fieldName}: yalnizca http:// veya https:// URL kabul edilir.`);
+    err.statusCode = 400;
+    throw err;
+  }
+  return trimmed;
+}
+
 function requireTasksTable(schemaMeta) {
   if (!hasTable(schemaMeta, 'tasks')) {
     const err = new Error(
@@ -148,6 +160,10 @@ router.post('/projects', authenticateToken, async (req, res, next) => {
       advisor_id,
       advisor_name,
       advisor_email,
+      repo_url,
+      repoUrl,
+      live_url,
+      liveUrl,
     } = req.body;
 
     const cleanTitle = String(title || '').trim();
@@ -246,6 +262,8 @@ router.post('/projects', authenticateToken, async (req, res, next) => {
         reference_code: reference_code || referenceCode || null,
         university: university || userRow.department || null,
         is_corporate: corporate,
+        repo_url: sanitizeHttpUrl(repo_url !== undefined ? repo_url : repoUrl, 'repo_url'),
+        live_url: sanitizeHttpUrl(live_url !== undefined ? live_url : liveUrl, 'live_url'),
       };
 
       const cols = [];
@@ -286,6 +304,132 @@ router.post('/projects', authenticateToken, async (req, res, next) => {
     });
 
     return res.status(201).json({ success: true, project: created });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * PATCH /api/projects/:id — Proje repo_url (GitHub), live_url ve detay güncelleme
+ */
+router.patch('/projects/:id', authenticateToken, async (req, res, next) => {
+  try {
+    const projectId = Number(req.params.id);
+    if (!Number.isInteger(projectId) || projectId <= 0) {
+      return res.status(400).json({ error: 'Gecersiz proje ID.' });
+    }
+
+    const schemaMeta = await getSchemaMeta();
+    const existingRes = await query('SELECT * FROM projects WHERE id = $1', [projectId]);
+    const proj = existingRes.rows[0];
+    if (!proj) {
+      return res.status(404).json({ error: 'Proje bulunamadi.' });
+    }
+
+    const isOwnerOrAdvisor =
+      Number(proj.creator_id) === Number(req.user.id) ||
+      Number(proj.manager_id) === Number(req.user.id) ||
+      Number(proj.advisor_id) === Number(req.user.id) ||
+      req.user.role === 'admin';
+
+    let isMember = false;
+    if (!isOwnerOrAdvisor && hasTable(schemaMeta, 'project_members')) {
+      const mRes = await query(
+        'SELECT 1 FROM project_members WHERE project_id = $1 AND user_id = $2 LIMIT 1',
+        [projectId, req.user.id]
+      );
+      isMember = mRes.rows.length > 0;
+    }
+
+    if (!isOwnerOrAdvisor && !isMember) {
+      return res.status(403).json({
+        error: 'Bu projeyi guncellemek icin proje uyesi, yoneticisi veya danismani olmalisiniz.',
+      });
+    }
+
+    const {
+      title,
+      description,
+      desc,
+      technologies,
+      tech,
+      looking_for_roles,
+      lookingFor,
+      category,
+      reference_code,
+      referenceCode,
+      university,
+      repo_url,
+      repoUrl,
+      live_url,
+      liveUrl,
+    } = req.body;
+
+    const candidatePatch = {};
+    if (title !== undefined) candidatePatch.title = String(title).trim();
+    if (description !== undefined || desc !== undefined) {
+      candidatePatch.description = String(description ?? desc).trim();
+    }
+    if (technologies !== undefined || tech !== undefined) {
+      const rawTech = technologies !== undefined ? technologies : tech;
+      candidatePatch.technologies = Array.isArray(rawTech)
+        ? rawTech.map((t) => String(t).trim()).filter(Boolean)
+        : String(rawTech || '')
+            .split(',')
+            .map((t) => t.trim())
+            .filter(Boolean);
+    }
+    if (looking_for_roles !== undefined || lookingFor !== undefined) {
+      const rawRoles = looking_for_roles !== undefined ? looking_for_roles : lookingFor;
+      candidatePatch.looking_for_roles = Array.isArray(rawRoles)
+        ? rawRoles.map((r) => String(r).trim()).filter(Boolean)
+        : [];
+    }
+    if (category !== undefined) candidatePatch.category = String(category).trim();
+    if (reference_code !== undefined || referenceCode !== undefined) {
+      candidatePatch.reference_code = reference_code ?? referenceCode ?? null;
+    }
+    if (university !== undefined) candidatePatch.university = university;
+    if (repo_url !== undefined || repoUrl !== undefined) {
+      candidatePatch.repo_url = sanitizeHttpUrl(repo_url !== undefined ? repo_url : repoUrl, 'repo_url');
+    }
+    if (live_url !== undefined || liveUrl !== undefined) {
+      candidatePatch.live_url = sanitizeHttpUrl(live_url !== undefined ? live_url : liveUrl, 'live_url');
+    }
+
+    const setParts = [];
+    const vals = [];
+    const skippedColumns = [];
+    for (const [col, val] of Object.entries(candidatePatch)) {
+      if (val === undefined) continue;
+      if (hasColumn(schemaMeta, 'projects', col)) {
+        vals.push(val);
+        setParts.push(`${col} = $${vals.length}`);
+      } else {
+        skippedColumns.push(col);
+      }
+    }
+
+    if (setParts.length === 0) {
+      return res.status(skippedColumns.length > 0 ? 503 : 400).json({
+        error:
+          skippedColumns.length > 0
+            ? `Veritabaninda su kolon(lar) henuz ekli degil: ${skippedColumns.join(', ')}`
+            : 'Guncellenecek gecerli alan gonderilmedi.',
+        missingColumns: skippedColumns,
+      });
+    }
+
+    vals.push(projectId);
+    const upRes = await query(
+      `UPDATE projects SET ${setParts.join(', ')} WHERE id = $${vals.length} RETURNING *`,
+      vals
+    );
+    return res.json({
+      success: true,
+      project: upRes.rows[0],
+      ...(skippedColumns.length > 0 ? { missingColumns: skippedColumns } : {}),
+    });
   } catch (err) {
     return next(err);
   }
@@ -480,7 +624,10 @@ async function handleCreateTask(req, res, next) {
       assignee_name,
       assignee,
       tech,
+      status,
     } = req.body;
+
+    const initialStatus = status === 'todo' ? 'todo' : 'in_progress';
 
     const pid = Number(req.params.id ?? project_id ?? projectId);
     const cleanTitle = String(title || '').trim();
@@ -513,7 +660,7 @@ async function handleCreateTask(req, res, next) {
         assignee_id: resolvedAssigneeId,
         assignee_name: assigneeLabel,
         tech: String(tech || 'JavaScript').trim(),
-        status: 'in_progress',
+        status: initialStatus,
         created_by: req.user.id,
       };
 
@@ -566,23 +713,55 @@ router.post('/projects/:id/tasks', authenticateToken, handleCreateTask);
 async function handleSubmitTask(req, res, next) {
   try {
     const taskId = Number(req.params.taskId ?? req.params.id);
-    const { submission_note, submissionNote, code_snippet, codeSnippet } = req.body;
+    const {
+      submission_note,
+      submissionNote,
+      code_snippet,
+      codeSnippet,
+      commit_url,
+      commitUrl,
+      preview_url,
+      previewUrl,
+    } = req.body;
     const schemaMeta = await getSchemaMeta();
     requireTasksTable(schemaMeta);
 
+    const setParts = [
+      "status = 'review'",
+      'submission_note = $1',
+      'code_snippet = $2',
+      'updated_at = NOW()',
+    ];
+    const vals = [
+      String(submission_note || submissionNote || '').trim(),
+      String(code_snippet || codeSnippet || '').trim(),
+    ];
+
+    const cleanCommitUrl = sanitizeHttpUrl(
+      commit_url !== undefined ? commit_url : commitUrl,
+      'commit_url'
+    );
+    const cleanPreviewUrl = sanitizeHttpUrl(
+      preview_url !== undefined ? preview_url : previewUrl,
+      'preview_url'
+    );
+
+    if (cleanCommitUrl !== undefined && hasColumn(schemaMeta, 'tasks', 'commit_url')) {
+      vals.push(cleanCommitUrl);
+      setParts.push(`commit_url = $${vals.length}`);
+    }
+    if (cleanPreviewUrl !== undefined && hasColumn(schemaMeta, 'tasks', 'preview_url')) {
+      vals.push(cleanPreviewUrl);
+      setParts.push(`preview_url = $${vals.length}`);
+    }
+
+    vals.push(taskId);
     const { rows } = await query(
       `UPDATE tasks
-       SET status = 'review',
-           submission_note = $1,
-           code_snippet = $2,
-           updated_at = NOW()
-       WHERE id = $3
+       SET ${setParts.join(', ')}
+       WHERE id = $${vals.length}
        RETURNING *`,
-      [
-        String(submission_note || submissionNote || '').trim(),
-        String(code_snippet || codeSnippet || '').trim(),
-        taskId,
-      ]
+      vals
     );
 
     if (rows.length === 0) {
@@ -858,5 +1037,126 @@ router.patch(
   makeReviewHandler('advisor_approve')
 );
 router.patch('/tasks/:taskId/revise', authenticateToken, makeReviewHandler('revise'));
+
+/**
+ * PATCH /api/tasks/:id — Genel görev güncelleme (todo/in_progress/review/manager_approved/completed)
+ */
+router.patch('/tasks/:id', authenticateToken, async (req, res, next) => {
+  try {
+    const taskId = Number(req.params.id);
+    if (!Number.isInteger(taskId) || taskId <= 0) {
+      return res.status(400).json({ error: 'Gecersiz gorev ID.' });
+    }
+
+    const schemaMeta = await getSchemaMeta();
+    requireTasksTable(schemaMeta);
+
+    const {
+      status,
+      action,
+      feedback,
+      submission_note,
+      submissionNote,
+      code_snippet,
+      codeSnippet,
+      commit_url,
+      commitUrl,
+      preview_url,
+      previewUrl,
+      title,
+      description,
+      desc,
+    } = req.body;
+
+    // Route 2-stage workflow transitions through unified review handler
+    if (
+      action ||
+      ['manager_approved', 'completed'].includes(status)
+    ) {
+      const resolvedAction =
+        action ||
+        (status === 'manager_approved' ? 'manager_approve' : 'advisor_approve');
+      const outcome = await withTransaction((client) =>
+        executeTaskReviewAction(client, schemaMeta, {
+          taskId,
+          user: req.user,
+          action: resolvedAction,
+          feedback: String(feedback || '').trim(),
+        })
+      );
+      return res.json({ success: true, ...outcome });
+    }
+
+    if (status === 'in_progress' && feedback) {
+      const outcome = await withTransaction((client) =>
+        executeTaskReviewAction(client, schemaMeta, {
+          taskId,
+          user: req.user,
+          action: 'revise',
+          feedback: String(feedback).trim(),
+        })
+      );
+      return res.json({ success: true, ...outcome });
+    }
+
+    const patch = {};
+    if (status !== undefined) {
+      if (!['todo', 'in_progress', 'review'].includes(status)) {
+        return res.status(400).json({
+          error:
+            "Gecersiz durum. 'todo', 'in_progress', 'review', 'manager_approved' veya 'completed' kullanin.",
+        });
+      }
+      patch.status = status;
+    }
+    if (title !== undefined) patch.title = String(title).trim();
+    if (description !== undefined || desc !== undefined) {
+      patch.description = String(description ?? desc).trim();
+    }
+    if (submission_note !== undefined || submissionNote !== undefined) {
+      patch.submission_note = String(submission_note ?? submissionNote).trim();
+    }
+    if (code_snippet !== undefined || codeSnippet !== undefined) {
+      patch.code_snippet = String(code_snippet ?? codeSnippet).trim();
+    }
+    if (commit_url !== undefined || commitUrl !== undefined) {
+      patch.commit_url = sanitizeHttpUrl(
+        commit_url !== undefined ? commit_url : commitUrl,
+        'commit_url'
+      );
+    }
+    if (preview_url !== undefined || previewUrl !== undefined) {
+      patch.preview_url = sanitizeHttpUrl(
+        preview_url !== undefined ? preview_url : previewUrl,
+        'preview_url'
+      );
+    }
+
+    const setParts = ['updated_at = NOW()'];
+    const vals = [];
+    for (const [col, val] of Object.entries(patch)) {
+      if (val !== undefined && hasColumn(schemaMeta, 'tasks', col)) {
+        vals.push(val);
+        setParts.push(`${col} = $${vals.length}`);
+      }
+    }
+
+    if (vals.length === 0) {
+      return res.status(400).json({ error: 'Guncellenecek gecerli gorev alani gonderilmedi.' });
+    }
+
+    vals.push(taskId);
+    const { rows } = await query(
+      `UPDATE tasks SET ${setParts.join(', ')} WHERE id = $${vals.length} RETURNING *`,
+      vals
+    );
+    if (rows.length === 0) {
+      return res.status(404).json({ error: 'Gorev bulunamadi.' });
+    }
+    return res.json({ success: true, task: rows[0] });
+  } catch (err) {
+    return next(err);
+  }
+});
 
 module.exports = router;

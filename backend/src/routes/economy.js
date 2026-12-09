@@ -12,7 +12,7 @@ const {
   MAX_HEARTS,
   HEART_REGEN_MS,
   SHOP_FRAMES,
-  SHOP_CODDY_THEMES,
+  SHOP_ASSISTANT_THEMES,
   STREAK_FREEZE_PRICE,
   MAX_STREAK_FREEZES,
   STREAK_RESTORE_PRICE,
@@ -401,7 +401,7 @@ router.post('/shop/purchase', authenticateToken, async (req, res, next) => {
       }
 
       if (itemType === 'assistant_theme') {
-        const theme = SHOP_CODDY_THEMES[itemId];
+        const theme = SHOP_ASSISTANT_THEMES[itemId];
         if (!theme) {
           const err = new Error('Gecersiz asistan temasi ID.');
           err.statusCode = 400;
@@ -506,7 +506,7 @@ router.post('/shop/equip', authenticateToken, async (req, res, next) => {
       });
     }
 
-    const theme = SHOP_CODDY_THEMES[itemId];
+    const theme = SHOP_ASSISTANT_THEMES[itemId];
     const ownedThemes = Array.isArray(userRow.owned_themes)
       ? userRow.owned_themes
       : ['cyber_blue'];

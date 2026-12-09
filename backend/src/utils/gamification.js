@@ -8,6 +8,16 @@ const SUPPORTED_LANGUAGES = [
   'cpp',
 ];
 
+const LANGUAGE_TOTAL_LEVELS = {
+  html: 30,
+  css: 40,
+  javascript: 50,
+  python: 40,
+  csharp: 50,
+  sql: 50,
+  cpp: 50,
+};
+
 const MAX_HEARTS = 5;
 const HEART_REGEN_MS = 30 * 60 * 1000;
 const MISTAKES_PER_HEART = 3;
@@ -37,7 +47,7 @@ const SHOP_FRAMES = {
   },
 };
 
-const SHOP_CODDY_THEMES = {
+const SHOP_ASSISTANT_THEMES = {
   cyber_blue: {
     id: 'cyber_blue',
     name: 'Siber Mavi',
@@ -244,12 +254,13 @@ function diffDays(fromStr, toStr) {
 
 module.exports = {
   SUPPORTED_LANGUAGES,
+  LANGUAGE_TOTAL_LEVELS,
   MAX_HEARTS,
   HEART_REGEN_MS,
   MISTAKES_PER_HEART,
   PROJECT_BASE_LEVEL,
   SHOP_FRAMES,
-  SHOP_CODDY_THEMES,
+  SHOP_ASSISTANT_THEMES,
   STREAK_FREEZE_PRICE,
   MAX_STREAK_FREEZES,
   STREAK_RESTORE_PRICE,
