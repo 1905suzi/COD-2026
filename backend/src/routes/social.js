@@ -306,9 +306,6 @@ async function handleRemoveFriend(req, res, next) {
 
 router.patch('/friends/:id/reject', authenticateToken, handleRemoveFriend);
 router.delete('/friends/:id', authenticateToken, handleRemoveFriend);
-    return next(err);
-  }
-});
 
 /**
  * GET /api/messages/:peerId — İki kullanıcı arasındaki sohbet geçmişi
