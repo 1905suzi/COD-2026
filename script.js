@@ -14316,6 +14316,8 @@ function normalizeProject(p) {
     p.category = p.category || (def && def.category) || (p.isCorporate ? "Kurumsal / Yarışma" : "Topluluk");
     p.referenceCode = p.referenceCode || null;
     p.university = p.university || null;
+    p.repoUrl = String(p.repoUrl || (def && def.repoUrl) || "").trim();
+    p.liveUrl = String(p.liveUrl || (def && def.liveUrl) || "").trim();
 
     // Danışman ekip üyesi olarak listelenmez; yalnızca Danışman Paneli üzerinden takip eder.
     const others = (p.members || []).filter(m => {
@@ -14728,6 +14730,9 @@ function renderProjects(filter = currentProjectFilter) {
                 <button type="button" onclick="openProjectTasks('${proj.id}')" style="background:rgba(245,158,11,0.15); border:1px solid #f59e0b; color:#f59e0b; border-radius:12px; padding:8px 12px; font-size:12px; cursor:pointer; font-weight:600; display:flex; align-items:center; gap:5px;">
                     <i class="fa-solid fa-list-check"></i> Görev Panosu
                 </button>
+                <button type="button" onclick="openProjectWorkspacePreview('${proj.id}')" style="background:rgba(14,165,233,0.15); border:1px solid #38bdf8; color:#7dd3fc; border-radius:12px; padding:8px 12px; font-size:12px; cursor:pointer; font-weight:600; display:flex; align-items:center; gap:5px;">
+                    <i class="fa-brands fa-github"></i> Kod &amp; Sistem${(proj.repoUrl || proj.liveUrl) ? ' ●' : ''}
+                </button>
                 ${isOwner || isMentor ? `
                     <button type="button" class="btn-primary" onclick="openAddMemberToProject('${proj.id}')" style="flex:1; border-radius:12px; padding:8px 12px; font-size:12px;">
                         <i class="fa-solid fa-user-plus"></i> Arkadaş Davet Et
@@ -14857,6 +14862,8 @@ function submitCreateProject() {
     const desc = document.getElementById("new-proj-desc").value.trim();
     const techInput = document.getElementById("new-proj-tech").value.trim();
     const tech = techInput ? techInput.split(',').map(t => t.trim()).filter(Boolean) : ["HTML", "JavaScript"];
+    const repoUrl = (document.getElementById("new-proj-repo-url") ? document.getElementById("new-proj-repo-url").value.trim() : "");
+    const liveUrl = (document.getElementById("new-proj-live-url") ? document.getElementById("new-proj-live-url").value.trim() : "");
 
     const roleBoxes = document.querySelectorAll('input[name="proj_roles"]:checked');
     const lookingFor = Array.from(roleBoxes).map(cb => cb.value);
@@ -14906,6 +14913,8 @@ function submitCreateProject() {
         isCorporate: isCorp,
         inviteCode,
         mentorInviteCode,
+        repoUrl,
+        liveUrl,
         members: membersList
     });
 
@@ -15797,6 +15806,13 @@ function renderTasks() {
                     <i class="fa-solid fa-user-gear" style="color:#64748b;"></i> Atanan Üye: <strong style="color:#f1f5f9;">${escapeHtml(task.assignee)}</strong>
                 </div>
 
+                ${(task.commitUrl || task.previewUrl) ? `
+                    <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px;">
+                        ${task.commitUrl && sanitizeExternalUrl(task.commitUrl) ? `<a href="${escapeHtml(sanitizeExternalUrl(task.commitUrl))}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px; padding:4px 9px; border-radius:8px; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.35); color:#7dd3fc; text-decoration:none; font-weight:600; display:inline-flex; align-items:center; gap:5px;"><i class="fa-brands fa-github"></i> Commit / PR ↗</a>` : ''}
+                        ${task.previewUrl && sanitizeExternalUrl(task.previewUrl) ? `<a href="${escapeHtml(sanitizeExternalUrl(task.previewUrl))}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px; padding:4px 9px; border-radius:8px; background:rgba(16,185,129,0.12); border:1px solid rgba(16,185,129,0.35); color:#6ee7b7; text-decoration:none; font-weight:600; display:inline-flex; align-items:center; gap:5px;"><i class="fa-solid fa-display"></i> Canlı Önizleme ↗</a>` : ''}
+                    </div>
+                ` : ''}
+
                 ${task.mentorFeedback ? `
                     <div style="font-size:11.5px; background:rgba(167,139,250,0.08); border-left:3px solid #a78bfa; padding:6px 10px; margin-bottom:12px; color:#e2e8f0; border-radius:0 8px 8px 0;">
                         <strong style="color:#a78bfa;">👨‍🏫 Danışman Notu:</strong> ${escapeHtml(task.mentorFeedback)}
@@ -15810,8 +15826,11 @@ function renderTasks() {
                 ` : ''}
             </div>
 
-            <div style="border-top:1px solid var(--glass-border); padding-top:12px; margin-top:8px;">
+            <div style="border-top:1px solid var(--glass-border); padding-top:12px; margin-top:8px; display:flex; flex-direction:column; gap:7px;">
                 ${actionBtnHtml}
+                <button type="button" onclick="openProjectWorkspacePreview('${task.projectId}')" style="width:100%; padding:7px 10px; background:rgba(14,165,233,0.1); border:1px solid rgba(56,189,248,0.3); color:#7dd3fc; border-radius:10px; font-weight:600; font-size:12px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
+                    <i class="fa-brands fa-github"></i> Proje Kodlarını &amp; Sistemi Görüntüle
+                </button>
             </div>
         `;
 
@@ -15952,8 +15971,12 @@ function openSubmitTaskModal(taskId) {
 
     const noteEl = document.getElementById("submit-task-note");
     const codeEl = document.getElementById("submit-task-code");
+    const commitEl = document.getElementById("submit-task-commit-url");
+    const previewEl = document.getElementById("submit-task-preview-url");
     if (noteEl) noteEl.value = savedNote;
     if (codeEl) codeEl.value = savedCode;
+    if (commitEl) commitEl.value = task.commitUrl || "";
+    if (previewEl) previewEl.value = task.previewUrl || "";
 
     const aiBox = document.getElementById("submit-task-ai-annotations");
     if (aiBox) {
@@ -16007,6 +16030,8 @@ function confirmSubmitTaskForReview() {
     const taskId = document.getElementById("submit-task-id").value;
     const note = document.getElementById("submit-task-note").value.trim();
     const code = document.getElementById("submit-task-code").value.trim();
+    const commitUrl = (document.getElementById("submit-task-commit-url") ? document.getElementById("submit-task-commit-url").value.trim() : "");
+    const previewUrl = (document.getElementById("submit-task-preview-url") ? document.getElementById("submit-task-preview-url").value.trim() : "");
 
     const tasks = getTasks();
     const task = tasks.find(t => t.id === taskId);
@@ -16015,6 +16040,8 @@ function confirmSubmitTaskForReview() {
     task.status = "review";
     task.submissionNote = note;
     task.codeSnippet = code;
+    if (commitUrl) task.commitUrl = commitUrl;
+    if (previewUrl) task.previewUrl = previewUrl;
 
     // Taslağı temizle (artık kesin kayıt oldu)
     try {
@@ -19621,5 +19648,731 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
         document.addEventListener('DOMContentLoaded', initIosEmojiEngine);
     } else {
         initIosEmojiEngine();
+    }
+}
+
+/* =========================================================================
+   COD+ PROJE KOD, COMMIT & CANLI SİSTEM ÖNİZLEME MERKEZİ (GITHUB REST API)
+   ========================================================================= */
+let activePreviewProjectId = null;
+let activePreviewGitHubPath = "";
+let activePreviewOpenFilePath = "";
+let activePreviewTab = "files";
+
+function sanitizeExternalUrl(rawUrl) {
+    const str = String(rawUrl || "").trim();
+    if (!str) return "";
+    try {
+        const candidate = /^https?:\/\//i.test(str) ? str : ("https://" + str);
+        const parsed = new URL(candidate);
+        if (parsed.protocol === "http:" || parsed.protocol === "https:") {
+            return parsed.href;
+        }
+    } catch (e) {}
+    return "";
+}
+
+function parseGitHubRepoUrl(rawUrl) {
+    const str = String(rawUrl || "").trim();
+    if (!str) return null;
+    // "owner/repo" kısa formatını da destekle
+    const shortMatch = str.match(/^([A-Za-z0-9_.-]+)\/([A-Za-z0-9_.-]+?)(?:\.git)?\/?$/);
+    if (shortMatch) {
+        return { owner: shortMatch[1], repo: shortMatch[2], branch: null, subpath: "" };
+    }
+    try {
+        const candidate = /^https?:\/\//i.test(str) ? str : ("https://" + str);
+        const u = new URL(candidate);
+        if (!/(^|\.)github\.com$/i.test(u.hostname)) return null;
+        const parts = u.pathname.replace(/^\/+|\/+$/g, "").split("/");
+        if (parts.length < 2) return null;
+        const owner = parts[0];
+        const repo = parts[1].replace(/\.git$/i, "");
+        if (!owner || !repo) return null;
+        let branch = null;
+        let subpath = "";
+        if ((parts[2] === "tree" || parts[2] === "blob") && parts[3]) {
+            branch = decodeURIComponent(parts[3]);
+            if (parts.length > 4) {
+                subpath = parts.slice(4).map(p => {
+                    try { return decodeURIComponent(p); } catch (e) { return p; }
+                }).join("/");
+            }
+        }
+        return { owner, repo, branch, subpath };
+    } catch (e) {
+        return null;
+    }
+}
+
+function decodeGitHubBase64Utf8(base64Str) {
+    const clean = String(base64Str || "").replace(/\s+/g, "");
+    if (!clean) return "";
+    if (typeof atob === "function") {
+        const binary = atob(clean);
+        const bytes = new Uint8Array(binary.length);
+        for (let i = 0; i < binary.length; i++) {
+            bytes[i] = binary.charCodeAt(i);
+        }
+        if (typeof TextDecoder === "function") {
+            return new TextDecoder("utf-8", { fatal: false }).decode(bytes);
+        }
+        try {
+            return decodeURIComponent(escape(binary));
+        } catch (e) {
+            return binary;
+        }
+    }
+    if (typeof Buffer !== "undefined") {
+        return Buffer.from(clean, "base64").toString("utf8");
+    }
+    return "";
+}
+
+function updateProjectWorkspaceHeaderLinks(proj) {
+    const ghLink = document.getElementById("pwp-open-github-link");
+    const sbLink = document.getElementById("pwp-open-stackblitz-link");
+    const liveLink = document.getElementById("pwp-open-live-link");
+
+    const parsed = parseGitHubRepoUrl(proj.repoUrl);
+    if (ghLink) {
+        if (parsed) {
+            ghLink.href = `https://github.com/${parsed.owner}/${parsed.repo}`;
+            ghLink.style.display = "inline-flex";
+        } else {
+            ghLink.style.display = "none";
+        }
+    }
+    if (sbLink) {
+        if (parsed) {
+            sbLink.href = `https://stackblitz.com/github/${parsed.owner}/${parsed.repo}`;
+            sbLink.style.display = "inline-flex";
+        } else {
+            sbLink.style.display = "none";
+        }
+    }
+    const cleanLive = sanitizeExternalUrl(proj.liveUrl);
+    if (liveLink) {
+        if (cleanLive) {
+            liveLink.href = cleanLive;
+            liveLink.style.display = "inline-flex";
+        } else {
+            liveLink.style.display = "none";
+        }
+    }
+}
+
+function openSelectedProjectWorkspacePreview() {
+    const projSelect = document.getElementById("tasks-project-filter");
+    const selectedId = projSelect ? projSelect.value : "all";
+    const projects = getProjects();
+    if (!projects.length) {
+        alert("Henüz görüntülenecek bir proje bulunamadı.");
+        return;
+    }
+    const target = (selectedId && selectedId !== "all")
+        ? (projects.find(p => p.id === selectedId) || projects[0])
+        : projects[0];
+    openProjectWorkspacePreview(target.id);
+}
+
+function openProjectWorkspacePreview(projId, initialTab = "files") {
+    const projects = getProjects();
+    const proj = projects.find(p => p.id === projId);
+    if (!proj) {
+        alert("Proje bulunamadı.");
+        return;
+    }
+    activePreviewProjectId = proj.id;
+    activePreviewGitHubPath = "";
+
+    const modal = document.getElementById("project-workspace-preview-modal");
+    if (!modal) return;
+
+    const titleEl = document.getElementById("pwp-project-title");
+    const metaEl = document.getElementById("pwp-project-meta");
+    const repoInput = document.getElementById("pwp-repo-input");
+    const liveInput = document.getElementById("pwp-live-input");
+    const statusEl = document.getElementById("pwp-url-status");
+
+    if (titleEl) titleEl.innerText = proj.title;
+    if (metaEl) metaEl.innerText = `Yönetici: ${proj.manager || proj.creator || '-'} · Teknolojiler: ${(proj.tech || []).join(', ') || 'Genel'}`;
+    if (repoInput) repoInput.value = proj.repoUrl || "";
+    if (liveInput) liveInput.value = proj.liveUrl || "";
+    if (statusEl) {
+        const parsed = parseGitHubRepoUrl(proj.repoUrl);
+        if (parsed) {
+            statusEl.style.color = "#6ee7b7";
+            statusEl.innerText = `✓ Bağlı GitHub Deposu: ${parsed.owner}/${parsed.repo}`;
+        } else {
+            statusEl.style.color = "#94a3b8";
+            statusEl.innerText = "GitHub repo linkinizi (herkese açık / public) ve varsa canlı site linkinizi yapıştırıp kaydedin.";
+        }
+    }
+
+    updateProjectWorkspaceHeaderLinks(proj);
+    modal.classList.remove("hidden");
+    switchProjectWorkspaceTab(initialTab);
+    loadProjectWorkspaceData(proj);
+}
+
+function closeProjectWorkspacePreview() {
+    const modal = document.getElementById("project-workspace-preview-modal");
+    if (modal) modal.classList.add("hidden");
+}
+
+function switchProjectWorkspaceTab(tab) {
+    activePreviewTab = tab;
+    const tabs = ["files", "commits", "live"];
+    tabs.forEach(t => {
+        const btn = document.getElementById("pwp-tab-" + t);
+        const pane = document.getElementById("pwp-pane-" + t);
+        const active = (t === tab);
+        if (pane) pane.style.display = active ? "block" : "none";
+        if (btn) {
+            btn.style.borderColor = active ? "#38bdf8" : "var(--glass-border)";
+            btn.style.background = active ? "rgba(56,189,248,0.18)" : "rgba(255,255,255,0.04)";
+            btn.style.color = active ? "#e0f2fe" : "#cbd5e1";
+            btn.style.fontWeight = active ? "700" : "600";
+        }
+    });
+}
+
+function saveProjectWorkspaceUrls() {
+    if (!activePreviewProjectId) return;
+    const repoInput = document.getElementById("pwp-repo-input");
+    const liveInput = document.getElementById("pwp-live-input");
+    const statusEl = document.getElementById("pwp-url-status");
+
+    const rawRepo = repoInput ? repoInput.value.trim() : "";
+    const rawLive = liveInput ? liveInput.value.trim() : "";
+
+    if (rawRepo && !parseGitHubRepoUrl(rawRepo)) {
+        if (statusEl) {
+            statusEl.style.color = "#fda4af";
+            statusEl.innerText = "⚠️ Geçerli bir GitHub repo adresi girin (örn: https://github.com/kullanici/proje).";
+        }
+        return;
+    }
+    if (rawLive && !sanitizeExternalUrl(rawLive)) {
+        if (statusEl) {
+            statusEl.style.color = "#fda4af";
+            statusEl.innerText = "⚠️ Geçerli bir https:// canlı site veya tasarım linki girin.";
+        }
+        return;
+    }
+
+    const projects = getProjects();
+    const idx = projects.findIndex(p => p.id === activePreviewProjectId);
+    if (idx === -1) return;
+
+    const parsed = parseGitHubRepoUrl(rawRepo);
+    if (parsed) {
+        projects[idx].repoUrl = parsed.subpath
+            ? `https://github.com/${parsed.owner}/${parsed.repo}/tree/${parsed.branch || 'main'}/${parsed.subpath}`
+            : `https://github.com/${parsed.owner}/${parsed.repo}`;
+    } else {
+        projects[idx].repoUrl = "";
+    }
+    projects[idx].liveUrl = sanitizeExternalUrl(rawLive);
+    saveProjects(projects);
+    renderProjects();
+
+    if (repoInput) repoInput.value = projects[idx].repoUrl;
+    if (liveInput) liveInput.value = projects[idx].liveUrl;
+    if (statusEl) {
+        statusEl.style.color = "#6ee7b7";
+        statusEl.innerText = "✓ Proje bağlantıları kaydedildi ve veriler yenileniyor...";
+    }
+
+    activePreviewGitHubPath = "";
+    updateProjectWorkspaceHeaderLinks(projects[idx]);
+    loadProjectWorkspaceData(projects[idx]);
+}
+
+function refreshCurrentProjectGitHubFiles() {
+    const proj = getProjects().find(p => p.id === activePreviewProjectId);
+    if (!proj) return;
+    const parsed = parseGitHubRepoUrl(proj.repoUrl);
+    if (parsed) {
+        loadGitHubRepoContents(parsed.owner, parsed.repo, activePreviewGitHubPath);
+    }
+}
+
+function loadProjectWorkspaceData(proj) {
+    const parsed = parseGitHubRepoUrl(proj.repoUrl);
+    const fileListEl = document.getElementById("pwp-file-list");
+    const breadcrumbEl = document.getElementById("pwp-breadcrumb");
+    const codeViewer = document.getElementById("pwp-code-viewer");
+    const codeTitle = document.getElementById("pwp-code-filename");
+    const codeSize = document.getElementById("pwp-code-filesize");
+    const rawLink = document.getElementById("pwp-code-raw-link");
+
+    if (codeTitle) codeTitle.innerText = "Dosya seçilmedi";
+    if (codeSize) codeSize.innerText = "";
+    if (rawLink) rawLink.style.display = "none";
+    if (codeViewer) codeViewer.textContent = "// Soldaki listeden bir dosya seçerek kaynak kodunu doğrudan burada inceleyebilirsiniz.";
+
+    if (parsed) {
+        const startPath = parsed.subpath || "";
+        loadGitHubRepoContents(parsed.owner, parsed.repo, startPath);
+        loadGitHubRepoCommits(parsed.owner, parsed.repo, proj.id);
+    } else {
+        if (breadcrumbEl) breadcrumbEl.innerHTML = `<span style="color:#94a3b8;">Repo bağlı değil</span>`;
+        if (fileListEl) {
+            fileListEl.innerHTML = `<div style="padding:18px; text-align:center; color:#94a3b8; font-size:12.5px; line-height:1.5;">Bu projeye henüz GitHub deposu eklenmedi.<br/>Yukarıdaki kutuya <strong>https://github.com/kullanici/proje</strong> adresini yapıştırıp <strong>Bağlantıları Kaydet</strong> butonuna basın.</div>`;
+        }
+        renderProjectCommitsAndTasks([], proj.id, null);
+    }
+
+    renderProjectLivePreview(proj.liveUrl, proj.repoUrl);
+}
+
+async function loadGitHubRepoContents(owner, repo, path = "") {
+    activePreviewGitHubPath = path;
+    const fileListEl = document.getElementById("pwp-file-list");
+    const breadcrumbEl = document.getElementById("pwp-breadcrumb");
+    if (!fileListEl) return;
+
+    // Breadcrumb oluştur
+    if (breadcrumbEl) {
+        const parts = path ? path.split("/").filter(Boolean) : [];
+        let html = `<button type="button" onclick="loadGitHubRepoContents('${escapeHtml(owner)}','${escapeHtml(repo)}','')" style="background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.3); color:#7dd3fc; border-radius:6px; padding:2px 7px; font-size:11.5px; cursor:pointer; font-family:inherit;">${escapeHtml(owner)}/${escapeHtml(repo)}</button>`;
+        let acc = "";
+        parts.forEach(part => {
+            acc = acc ? (acc + "/" + part) : part;
+            const currentAcc = acc;
+            html += ` <span style="color:#64748b;">/</span> <button type="button" onclick="loadGitHubRepoContents('${escapeHtml(owner)}','${escapeHtml(repo)}','${escapeHtml(currentAcc)}')" style="background:transparent; border:none; color:#e2e8f0; cursor:pointer; font-size:11.5px; font-family:inherit; padding:2px 4px;">${escapeHtml(part)}</button>`;
+        });
+        breadcrumbEl.innerHTML = html;
+    }
+
+    fileListEl.innerHTML = `<div style="padding:20px; text-align:center; color:#38bdf8; font-size:12.5px;"><i class="fa-solid fa-spinner fa-spin"></i> GitHub dosyaları yükleniyor...</div>`;
+
+    try {
+        const encodedPath = path ? path.split("/").map(encodeURIComponent).join("/") : "";
+        const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}`;
+        const res = await fetch(apiUrl, { headers: { "Accept": "application/vnd.github.v3+json" } });
+        if (!res.ok) {
+            const msg = res.status === 404
+                ? "Depo veya klasör bulunamadı (deponun Public olduğundan emin olun)."
+                : res.status === 403
+                    ? "GitHub API anlık istek sınırına ulaşıldı. Birkaç dakika sonra yenileyebilir veya 'GitHub'da Aç' butonunu kullanabilirsiniz."
+                    : `GitHub API hatası (HTTP ${res.status}).`;
+            fileListEl.innerHTML = `<div style="padding:16px; color:#fda4af; font-size:12.5px; line-height:1.5;">⚠️ ${escapeHtml(msg)}</div>`;
+            return;
+        }
+        const items = await res.json();
+        if (!Array.isArray(items)) {
+            openGitHubRepoFile(owner, repo, path);
+            return;
+        }
+
+        // Klasörler üstte, dosyalar altta alfabetik
+        items.sort((a, b) => {
+            if (a.type === b.type) return a.name.localeCompare(b.name);
+            return a.type === "dir" ? -1 : 1;
+        });
+
+        let html = "";
+        if (path) {
+            const parentPath = path.includes("/") ? path.slice(0, path.lastIndexOf("/")) : "";
+            html += `<button type="button" onclick="loadGitHubRepoContents('${escapeHtml(owner)}','${escapeHtml(repo)}','${escapeHtml(parentPath)}')" style="width:100%; text-align:left; background:rgba(255,255,255,0.03); border:none; color:#94a3b8; padding:7px 9px; border-radius:8px; cursor:pointer; font-size:12px; display:flex; align-items:center; gap:7px; margin-bottom:4px;"><i class="fa-solid fa-turn-up"></i> .. (Üst Klasör)</button>`;
+        }
+
+        items.forEach(item => {
+            const isDir = item.type === "dir";
+            const icon = isDir
+                ? `<i class="fa-solid fa-folder" style="color:#f59e0b;"></i>`
+                : `<i class="fa-regular fa-file-code" style="color:#38bdf8;"></i>`;
+            const safePath = item.path.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+            const safeOwner = owner.replace(/'/g, "\\'");
+            const safeRepo = repo.replace(/'/g, "\\'");
+            const clickHandler = isDir
+                ? `loadGitHubRepoContents('${safeOwner}','${safeRepo}','${safePath}')`
+                : `openGitHubRepoFile('${safeOwner}','${safeRepo}','${safePath}')`;
+            const sizeText = (!isDir && typeof item.size === "number") ? `${(item.size / 1024).toFixed(1)} KB` : "";
+            html += `
+                <button type="button" onclick="${clickHandler}" style="width:100%; text-align:left; background:transparent; border:1px solid transparent; color:#e2e8f0; padding:7px 9px; border-radius:8px; cursor:pointer; font-size:12.5px; display:flex; align-items:center; justify-content:space-between; gap:6px; margin-bottom:2px;" onmouseover="this.style.background='rgba(56,189,248,0.12)'" onmouseout="this.style.background='transparent'">
+                    <span style="display:flex; align-items:center; gap:7px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">${icon} ${escapeHtml(item.name)}</span>
+                    <span style="font-size:10.5px; color:#64748b; flex-shrink:0;">${sizeText}</span>
+                </button>
+            `;
+        });
+        fileListEl.innerHTML = html || `<div style="padding:14px; color:#94a3b8; font-size:12px;">Bu klasör boş.</div>`;
+
+        // Kök dizinde README.md veya index.html varsa otomatik ilk dosyayı önizle
+        if (!path) {
+            const preferred = items.find(i => i.type === "file" && /^(index\.html|README\.md|app\.js|main\.js|script\.js)$/i.test(i.name))
+                || items.find(i => i.type === "file");
+            if (preferred) {
+                openGitHubRepoFile(owner, repo, preferred.path);
+            }
+        }
+    } catch (err) {
+        fileListEl.innerHTML = `<div style="padding:16px; color:#fda4af; font-size:12.5px;">⚠️ GitHub'a bağlanılamadı: ${escapeHtml(err.message || 'Ağ hatası')}</div>`;
+    }
+}
+
+async function openGitHubRepoFile(owner, repo, path) {
+    activePreviewOpenFilePath = path;
+    const codeViewer = document.getElementById("pwp-code-viewer");
+    const codeTitle = document.getElementById("pwp-code-filename");
+    const codeSize = document.getElementById("pwp-code-filesize");
+    const rawLink = document.getElementById("pwp-code-raw-link");
+    const htmlBtn = document.getElementById("pwp-preview-this-html-btn");
+    if (!codeViewer) return;
+
+    if (htmlBtn) {
+        htmlBtn.style.display = /\.html?$/i.test(path) ? "inline-flex" : "none";
+    }
+
+    if (codeTitle) codeTitle.innerText = path;
+    if (codeSize) codeSize.innerText = "Yükleniyor...";
+    codeViewer.textContent = "// Dosya içeriği GitHub'dan çekiliyor...";
+
+    try {
+        const encodedPath = path.split("/").map(encodeURIComponent).join("/");
+        const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/contents/${encodedPath}`;
+        const res = await fetch(apiUrl, { headers: { "Accept": "application/vnd.github.v3+json" } });
+        if (!res.ok) {
+            codeViewer.textContent = `// Dosya okunamadı (HTTP ${res.status}).`;
+            if (codeSize) codeSize.innerText = "";
+            return;
+        }
+        const data = await res.json();
+        if (codeSize && typeof data.size === "number") {
+            codeSize.innerText = `${(data.size / 1024).toFixed(1)} KB`;
+        }
+        if (rawLink && data.html_url) {
+            rawLink.href = data.html_url;
+            rawLink.style.display = "inline";
+        }
+        if (/\.(png|jpe?g|gif|webp|ico|pdf|zip|mp4|mp3|woff2?|ttf|exe)$/i.test(path)) {
+            codeViewer.textContent = `// Bu dosya ikili (görsel/medya/arşiv) formatındadır.\n// Sağ üstteki "GitHub'da Gör ↗" linkinden doğrudan açabilirsiniz.`;
+            return;
+        }
+        if (data.size > 400000) {
+            codeViewer.textContent = `// Dosya boyutu çok büyük (${(data.size / 1024).toFixed(0)} KB). Tarayıcı performansı için sağ üstteki "GitHub'da Gör ↗" linkinden inceleyin.`;
+            return;
+        }
+        if (data.content && data.encoding === "base64") {
+            const decoded = decodeGitHubBase64Utf8(data.content);
+            codeViewer.textContent = decoded;
+        } else {
+            codeViewer.textContent = "// Dosya içeriği doğrudan görüntülenemedi. GitHub'da Gör linkini kullanabilirsiniz.";
+        }
+    } catch (err) {
+        codeViewer.textContent = `// Hata: ${err.message || 'Dosya yüklenemedi'}`;
+    }
+}
+
+async function loadGitHubRepoCommits(owner, repo, projId) {
+    const listEl = document.getElementById("pwp-commits-list");
+    if (!listEl) return;
+    listEl.innerHTML = `<div style="padding:20px; text-align:center; color:#38bdf8; font-size:12.5px;"><i class="fa-solid fa-spinner fa-spin"></i> GitHub commit geçmişi yükleniyor...</div>`;
+
+    try {
+        const apiUrl = `https://api.github.com/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}/commits?per_page=15`;
+        const res = await fetch(apiUrl, { headers: { "Accept": "application/vnd.github.v3+json" } });
+        if (!res.ok) {
+            renderProjectCommitsAndTasks([], projId, `Commit geçmişi alınamadı (HTTP ${res.status}).`);
+            return;
+        }
+        const commits = await res.json();
+        renderProjectCommitsAndTasks(Array.isArray(commits) ? commits : [], projId, null);
+    } catch (err) {
+        renderProjectCommitsAndTasks([], projId, `Commit geçmişi yüklenemedi: ${err.message || 'Ağ hatası'}`);
+    }
+}
+
+function renderProjectCommitsAndTasks(commits, projId, errorMsg) {
+    const listEl = document.getElementById("pwp-commits-list");
+    if (!listEl) return;
+
+    const projTasks = getTasks().filter(t => t.projectId === projId && (t.submissionNote || t.commitUrl || t.previewUrl));
+    let html = "";
+
+    if (errorMsg) {
+        html += `<div style="padding:12px; border-radius:10px; background:rgba(244,63,94,0.1); border:1px solid rgba(244,63,94,0.3); color:#fda4af; font-size:12px;">⚠️ ${escapeHtml(errorMsg)}</div>`;
+    }
+
+    if (commits.length > 0) {
+        html += `<div style="font-size:11.5px; font-weight:700; color:#38bdf8; text-transform:uppercase; letter-spacing:0.4px; margin-bottom:2px;">Son GitHub Commit İşlemleri (${commits.length})</div>`;
+        commits.forEach(c => {
+            const sha = (c.sha || "").slice(0, 7);
+            const msg = (c.commit && c.commit.message) ? c.commit.message.split("\n")[0] : "Commit";
+            const author = (c.commit && c.commit.author && c.commit.author.name) || (c.author && c.author.login) || "Geliştirici";
+            const dateStr = (c.commit && c.commit.author && c.commit.author.date)
+                ? new Date(c.commit.author.date).toLocaleString("tr-TR", { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" })
+                : "";
+            const url = sanitizeExternalUrl(c.html_url);
+            html += `
+                <div style="background:rgba(15,23,42,0.8); border:1px solid var(--glass-border); border-radius:12px; padding:10px 12px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                    <div style="min-width:0; flex:1;">
+                        <div style="font-size:13px; color:#f8fafc; font-weight:600; margin-bottom:3px;">${escapeHtml(msg)}</div>
+                        <div style="font-size:11.5px; color:#94a3b8; display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                            <span><i class="fa-solid fa-user-pen"></i> ${escapeHtml(author)}</span>
+                            <span><i class="fa-regular fa-clock"></i> ${escapeHtml(dateStr)}</span>
+                        </div>
+                    </div>
+                    ${url ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer" style="padding:5px 10px; border-radius:8px; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.35); color:#7dd3fc; font-family:'Fira Code', monospace; font-size:11.5px; text-decoration:none; font-weight:700;">${escapeHtml(sha)} ↗</a>` : ''}
+                </div>
+            `;
+        });
+    }
+
+    if (projTasks.length > 0) {
+        html += `<div style="font-size:11.5px; font-weight:700; color:#f59e0b; text-transform:uppercase; letter-spacing:0.4px; margin-top:10px; margin-bottom:2px;">COD+ Görev Teslim Kayıtları (${projTasks.length})</div>`;
+        projTasks.forEach(t => {
+            html += `
+                <div style="background:rgba(30,41,59,0.55); border:1px solid rgba(245,158,11,0.25); border-radius:12px; padding:10px 12px;">
+                    <div style="font-size:12.5px; color:#f8fafc; font-weight:700;">${escapeHtml(t.title)} <span style="color:#94a3b8; font-weight:500;">· ${escapeHtml(t.assignee || '')}</span></div>
+                    ${t.submissionNote ? `<div style="font-size:12px; color:#cbd5e1; margin-top:4px;">${escapeHtml(t.submissionNote)}</div>` : ''}
+                    <div style="display:flex; gap:8px; flex-wrap:wrap; margin-top:6px;">
+                        ${t.commitUrl && sanitizeExternalUrl(t.commitUrl) ? `<a href="${escapeHtml(sanitizeExternalUrl(t.commitUrl))}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px; color:#7dd3fc; text-decoration:none;"><i class="fa-brands fa-github"></i> Commit/PR ↗</a>` : ''}
+                        ${t.previewUrl && sanitizeExternalUrl(t.previewUrl) ? `<a href="${escapeHtml(sanitizeExternalUrl(t.previewUrl))}" target="_blank" rel="noopener noreferrer" style="font-size:11.5px; color:#6ee7b7; text-decoration:none;"><i class="fa-solid fa-display"></i> Canlı Önizleme ↗</a>` : ''}
+                    </div>
+                </div>
+            `;
+        });
+    }
+
+    if (!html) {
+        html = `<div style="padding:20px; text-align:center; color:#94a3b8; font-size:12.5px;">Henüz commit veya görev teslim kaydı bulunamadı.</div>`;
+    }
+    listEl.innerHTML = html;
+}
+
+let activePreviewGitHubBranch = "main";
+let activePreviewGitHubOwner = "";
+let activePreviewGitHubRepo = "";
+
+function injectBaseHrefForGitHubHtml(htmlText, baseHref) {
+    const safeHref = String(baseHref || "").replace(/"/g, "%22");
+    const baseTag = `<base href="${safeHref}">`;
+    if (/<head[^>]*>/i.test(htmlText)) {
+        return htmlText.replace(/<head[^>]*>/i, match => `${match}\n    ${baseTag}`);
+    }
+    if (/<html[^>]*>/i.test(htmlText)) {
+        return htmlText.replace(/<html[^>]*>/i, match => `${match}\n<head>${baseTag}</head>`);
+    }
+    return `<!DOCTYPE html><html><head><meta charset="utf-8">${baseTag}</head><body>${htmlText}</body></html>`;
+}
+
+function renderProjectLivePreview(liveUrl, repoUrl = "") {
+    const iframe = document.getElementById("pwp-live-iframe");
+    const emptyEl = document.getElementById("pwp-live-empty");
+    const hintEl = document.getElementById("pwp-live-hint");
+    const pickerEl = document.getElementById("pwp-gh-html-picker");
+    const clean = sanitizeExternalUrl(liveUrl);
+    if (!iframe || !emptyEl) return;
+
+    const isGithubDomain = clean && /^https?:\/\/(www\.)?github\.com\//i.test(clean);
+
+    // Eğer canlı URL boşsa veya yanlışlıkla github.com linki yapıştırıldıysa,
+    // GitHub reposundan anlık HTML/CSS/JS canlı önizlemeyi otomatik çalıştır.
+    if (!clean || isGithubDomain) {
+        const parsed = parseGitHubRepoUrl(repoUrl || liveUrl);
+        if (parsed) {
+            previewGitHubRepoLiveInstant(liveUrl);
+            return;
+        }
+        if (pickerEl) pickerEl.style.display = "none";
+        iframe.removeAttribute("srcdoc");
+        iframe.src = "about:blank";
+        iframe.style.display = "none";
+        emptyEl.style.display = "block";
+        return;
+    }
+
+    if (pickerEl) pickerEl.style.display = "none";
+    iframe.removeAttribute("srcdoc");
+    // Harici (farklı origin) sitelerde kendi localStorage/çerezleri için allow-same-origin güvenli; aynı origin'de kapalı tut.
+    let isCrossOrigin = false;
+    try {
+        isCrossOrigin = (typeof window !== "undefined" && window.location && new URL(clean).origin !== window.location.origin);
+    } catch (e) {}
+    iframe.setAttribute("sandbox", isCrossOrigin ? "allow-scripts allow-same-origin allow-forms allow-popups" : "allow-scripts allow-forms allow-popups");
+    emptyEl.style.display = "none";
+    iframe.style.display = "block";
+    iframe.src = clean;
+    if (hintEl) {
+        hintEl.innerText = "Canlı URL doğrudan yükleniyor. Sayfa 404 veriyorsa 'GitHub'dan Canlı Çalıştır' butonunu kullanabilirsiniz.";
+    }
+}
+
+async function previewGitHubRepoLiveInstant(hintUrl = "") {
+    const proj = getProjects().find(p => p.id === activePreviewProjectId);
+    const repoInput = document.getElementById("pwp-repo-input");
+    const parsed = parseGitHubRepoUrl((proj && proj.repoUrl) || (repoInput && repoInput.value) || hintUrl);
+    const iframe = document.getElementById("pwp-live-iframe");
+    const emptyEl = document.getElementById("pwp-live-empty");
+    const hintEl = document.getElementById("pwp-live-hint");
+    const pickerEl = document.getElementById("pwp-gh-html-picker");
+
+    if (!iframe || !emptyEl) return;
+    if (!parsed) {
+        emptyEl.style.display = "block";
+        iframe.style.display = "none";
+        emptyEl.innerHTML = `<i class="fa-brands fa-github" style="font-size:32px; color:#f59e0b; margin-bottom:10px; display:block;"></i> Önce yukarıya geçerli bir <strong>GitHub Repo URL</strong> ekleyin.`;
+        return;
+    }
+
+    activePreviewGitHubOwner = parsed.owner;
+    activePreviewGitHubRepo = parsed.repo;
+
+    iframe.style.display = "none";
+    emptyEl.style.display = "block";
+    emptyEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin" style="font-size:28px; color:#38bdf8; margin-bottom:10px; display:block;"></i> <strong>${escapeHtml(parsed.owner)}/${escapeHtml(parsed.repo)}</strong> deposundaki HTML/CSS/JS dosyaları taranıyor...`;
+
+    try {
+        const repoRes = await fetch(`https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}`, {
+            headers: { "Accept": "application/vnd.github.v3+json" }
+        });
+        if (!repoRes.ok) {
+            throw new Error(repoRes.status === 404 ? "Depo bulunamadı (Public olduğundan emin olun)." : `GitHub API hatası (${repoRes.status})`);
+        }
+        const repoMeta = await repoRes.json();
+        const branch = repoMeta.default_branch || "main";
+        activePreviewGitHubBranch = branch;
+
+        const treeRes = await fetch(`https://api.github.com/repos/${encodeURIComponent(parsed.owner)}/${encodeURIComponent(parsed.repo)}/git/trees/${encodeURIComponent(branch)}?recursive=1`, {
+            headers: { "Accept": "application/vnd.github.v3+json" }
+        });
+        if (!treeRes.ok) {
+            throw new Error(`Dosya ağacı alınamadı (${treeRes.status})`);
+        }
+        const treeData = await treeRes.json();
+        const htmlFiles = (treeData.tree || [])
+            .filter(node => node.type === "blob" && /\.html?$/i.test(node.path))
+            .map(node => node.path);
+
+        if (htmlFiles.length === 0) {
+            emptyEl.innerHTML = `<i class="fa-solid fa-code" style="font-size:30px; color:#f59e0b; margin-bottom:10px; display:block;"></i> Bu GitHub deposunda önizlenecek bir <code>.html</code> dosyası bulunamadı.<br/><span style="font-size:12px;">Kodları <strong>Dosya &amp; Kod Tarayıcısı</strong> sekmesinden inceleyebilir veya üstteki <strong>Canlı IDE'de Aç (StackBlitz)</strong> butonunu kullanabilirsiniz.</span>`;
+            if (pickerEl) pickerEl.style.display = "none";
+            return;
+        }
+
+        // Öncelik sırası: seçili klasör/dosya (hintUrl veya activePreviewGitHubPath) -> kök index.html -> herhangi bir index.html -> ilk .html
+        const folderHint = (typeof hintUrl === "string" && hintUrl && !/^https?:\/\//i.test(hintUrl))
+            ? hintUrl.replace(/^\/+|\/+$/g, "")
+            : (parsed.subpath || activePreviewGitHubPath || "").replace(/^\/+|\/+$/g, "");
+
+        let scopedFiles = htmlFiles;
+        if (folderHint) {
+            const lowerHint = folderHint.toLowerCase();
+            const inFolder = htmlFiles.filter(p => p.toLowerCase() === lowerHint || p.toLowerCase().startsWith(lowerHint + "/"));
+            if (inFolder.length > 0) scopedFiles = inFolder;
+        }
+
+        let preferred = scopedFiles.find(p => /(^|\/)index\.html?$/i.test(p))
+            || scopedFiles[0];
+
+        if (hintUrl && /^https?:\/\//i.test(hintUrl)) {
+            const decodedHint = decodeURIComponent(hintUrl).toLowerCase();
+            const matched = htmlFiles.find(p => decodedHint.includes(p.toLowerCase()));
+            if (matched) preferred = matched;
+        }
+
+        if (pickerEl) {
+            pickerEl.innerHTML = htmlFiles.map(f => `<option value="${escapeHtml(f)}" ${f === preferred ? 'selected' : ''}>📄 ${escapeHtml(f)}</option>`).join("");
+            pickerEl.style.display = htmlFiles.length > 0 ? "inline-block" : "none";
+        }
+        if (hintEl) {
+            hintEl.innerText = `⚡ ${parsed.owner}/${parsed.repo} (${branch}) → ${preferred} canlı önizleniyor.`;
+        }
+        await renderGitHubHtmlPathInIframe(preferred);
+    } catch (err) {
+        emptyEl.style.display = "block";
+        iframe.style.display = "none";
+        emptyEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation" style="font-size:28px; color:#fda4af; margin-bottom:10px; display:block;"></i> Canlı önizleme hazırlanamadı: ${escapeHtml(err.message || 'Bağlantı hatası')}`;
+    }
+}
+
+function renderSelectedGitHubHtmlFile() {
+    const pickerEl = document.getElementById("pwp-gh-html-picker");
+    if (!pickerEl || !pickerEl.value) return;
+    renderGitHubHtmlPathInIframe(pickerEl.value);
+}
+
+function previewCurrentFolderLive() {
+    switchProjectWorkspaceTab("live");
+    previewGitHubRepoLiveInstant(activePreviewGitHubPath || "");
+}
+
+function previewActiveHtmlFileLive() {
+    if (!activePreviewOpenFilePath || !/\.html?$/i.test(activePreviewOpenFilePath)) {
+        previewCurrentFolderLive();
+        return;
+    }
+    switchProjectWorkspaceTab("live");
+    if (activePreviewGitHubOwner && activePreviewGitHubRepo) {
+        const pickerEl = document.getElementById("pwp-gh-html-picker");
+        if (pickerEl) pickerEl.value = activePreviewOpenFilePath;
+        renderGitHubHtmlPathInIframe(activePreviewOpenFilePath);
+    } else {
+        previewGitHubRepoLiveInstant(activePreviewOpenFilePath);
+    }
+}
+
+async function renderGitHubHtmlPathInIframe(filePath) {
+    const iframe = document.getElementById("pwp-live-iframe");
+    const emptyEl = document.getElementById("pwp-live-empty");
+    if (!iframe || !emptyEl || !activePreviewGitHubOwner || !activePreviewGitHubRepo) return;
+
+    iframe.style.display = "none";
+    emptyEl.style.display = "block";
+    emptyEl.innerHTML = `<i class="fa-solid fa-spinner fa-spin" style="font-size:26px; color:#38bdf8; margin-bottom:8px; display:block;"></i> <strong>${escapeHtml(filePath)}</strong> canlı derleniyor...`;
+
+    try {
+        const encodedPath = filePath.split("/").map(encodeURIComponent).join("/");
+        const apiUrl = `https://api.github.com/repos/${encodeURIComponent(activePreviewGitHubOwner)}/${encodeURIComponent(activePreviewGitHubRepo)}/contents/${encodedPath}?ref=${encodeURIComponent(activePreviewGitHubBranch)}`;
+        const res = await fetch(apiUrl, { headers: { "Accept": "application/vnd.github.v3+json" } });
+        if (!res.ok) throw new Error(`HTML dosyası okunamadı (HTTP ${res.status})`);
+        const data = await res.json();
+        const rawHtml = (data.content && data.encoding === "base64") ? decodeGitHubBase64Utf8(data.content) : "";
+        if (!rawHtml) throw new Error("HTML içeriği boş veya okunamadı.");
+
+        const dirParts = filePath.includes("/") ? filePath.slice(0, filePath.lastIndexOf("/")).split("/").map(encodeURIComponent).join("/") + "/" : "";
+        const baseHref = `https://cdn.jsdelivr.net/gh/${encodeURIComponent(activePreviewGitHubOwner)}/${encodeURIComponent(activePreviewGitHubRepo)}@${encodeURIComponent(activePreviewGitHubBranch)}/${dirParts}`;
+        const finalHtml = injectBaseHrefForGitHubHtml(rawHtml, baseHref);
+
+        emptyEl.style.display = "none";
+        iframe.style.display = "block";
+        // Güvenlik: srcdoc içeriği COD+ localStorage/DOM'una erişemesin diye allow-same-origin kesinlikle kapalı.
+        iframe.setAttribute("sandbox", "allow-scripts allow-forms allow-popups");
+        iframe.removeAttribute("src");
+        iframe.srcdoc = finalHtml;
+        const hintEl = document.getElementById("pwp-live-hint");
+        if (hintEl) {
+            hintEl.innerText = `⚡ ${activePreviewGitHubOwner}/${activePreviewGitHubRepo} (${activePreviewGitHubBranch}) → ${filePath} izole sandbox'ta canlı önizleniyor.`;
+        }
+    } catch (err) {
+        emptyEl.style.display = "block";
+        iframe.style.display = "none";
+        emptyEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation" style="font-size:28px; color:#fda4af; margin-bottom:10px; display:block;"></i> ${escapeHtml(err.message || 'Önizleme yüklenemedi')}`;
+    }
+}
+
+function setProjectPreviewViewport(mode) {
+    const iframe = document.getElementById("pwp-live-iframe");
+    const btnDesk = document.getElementById("pwp-vp-desktop");
+    const btnMob = document.getElementById("pwp-vp-mobile");
+    const isMobile = (mode === "mobile");
+
+    if (iframe) {
+        iframe.style.width = isMobile ? "390px" : "100%";
+        iframe.style.maxWidth = "100%";
+    }
+    if (btnDesk) {
+        btnDesk.style.borderColor = !isMobile ? "#38bdf8" : "var(--glass-border)";
+        btnDesk.style.background = !isMobile ? "rgba(56,189,248,0.18)" : "rgba(255,255,255,0.04)";
+        btnDesk.style.color = !isMobile ? "#e0f2fe" : "#cbd5e1";
+    }
+    if (btnMob) {
+        btnMob.style.borderColor = isMobile ? "#38bdf8" : "var(--glass-border)";
+        btnMob.style.background = isMobile ? "rgba(56,189,248,0.18)" : "rgba(255,255,255,0.04)";
+        btnMob.style.color = isMobile ? "#e0f2fe" : "#cbd5e1";
     }
 }

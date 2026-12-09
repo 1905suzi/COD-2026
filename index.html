@@ -19,7 +19,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
     
-    <link rel="stylesheet" href="style.css?v=84" />
+    <link rel="stylesheet" href="style.css?v=88" />
 </head>
 <body>
 
@@ -1736,6 +1736,9 @@
                             <select id="tasks-project-filter" onchange="filterTasksByProject()" style="background:rgba(15,23,42,0.9); border:1px solid var(--glass-border); color:#f8fafc; padding:7px 14px; border-radius:12px; font-size:13px; outline:none;">
                                 <option value="all">Tüm Projelerim</option>
                             </select>
+                            <button type="button" onclick="openSelectedProjectWorkspacePreview()" style="background:rgba(14,165,233,0.16); border:1px solid rgba(56,189,248,0.45); color:#7dd3fc; padding:7px 13px; border-radius:12px; font-size:12.5px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
+                                <i class="fa-brands fa-github"></i> Kod &amp; Sistem Önizleme
+                            </button>
                         </div>
                         <div class="tasks-filter-pills" style="display:flex; gap:8px; flex-wrap:wrap;">
                             <button class="task-filter-btn active" data-task-filter="all" onclick="filterTasks('all')">Tüm Görevler</button>
@@ -2542,6 +2545,23 @@
                     <input type="text" id="new-proj-tech" placeholder="Örn: React, Node.js, SQL, Python, Docker" style="border-radius:14px; width:100%; padding:10px 14px; background:rgba(15,23,42,0.8); border:1px solid var(--glass-border); color:white; font-size:13px;" />
                 </div>
 
+                <!-- GitHub Repo / Klasör Bağlantısı (Tek Link - Opsiyonel) -->
+                <div style="margin-bottom:14px; padding:12px 14px; background:rgba(56,189,248,0.06); border:1px dashed rgba(56,189,248,0.32); border-radius:16px;">
+                    <div style="font-size:12.5px; color:#7dd3fc; font-weight:700; margin-bottom:8px; display:flex; align-items:center; gap:6px;">
+                        <i class="fa-brands fa-github"></i> GitHub Proje Linki (İsteğe Bağlı · Tek Link Yeterli)
+                    </div>
+                    <div style="display:grid; grid-template-columns:1fr; gap:8px;">
+                        <div>
+                            <label style="font-size:11.5px; color:#cbd5e1; margin-bottom:3px; display:block;">GitHub Repo veya Klasör Linki (Kodlar, Commitler ve Canlı Önizleme buradan otomatik çekilir)</label>
+                            <input type="url" id="new-proj-repo-url" placeholder="https://github.com/kullanici/proje (veya .../tree/main/klasor)" style="border-radius:12px; width:100%; padding:9px 12px; background:rgba(15,23,42,0.85); border:1px solid var(--glass-border); color:white; font-size:12.5px;" />
+                        </div>
+                        <details style="font-size:11.5px; color:#94a3b8;">
+                            <summary style="cursor:pointer; color:#7dd3fc; font-weight:600; user-select:none;">+ Harici Canlı Site / Figma Linki varsa ekle (opsiyonel)</summary>
+                            <input type="url" id="new-proj-live-url" placeholder="https://...vercel.app veya Figma linki" style="margin-top:6px; border-radius:12px; width:100%; padding:9px 12px; background:rgba(15,23,42,0.85); border:1px solid var(--glass-border); color:white; font-size:12.5px;" />
+                        </details>
+                    </div>
+                </div>
+
                 <!-- Aranan Roller / Pozisyonlar -->
                 <div style="margin-bottom:14px;">
                     <label style="font-size:12.5px; color:#cbd5e1; margin-bottom:6px; display:block; font-weight:600;">
@@ -2764,6 +2784,17 @@
                 <div class="input-group" style="margin-bottom:12px;">
                     <label style="font-size:12.5px; color:#cbd5e1; margin-bottom:4px; display:block;">Yapılan İşin Özeti / Çözüm Notu:</label>
                     <input type="text" id="submit-task-note" required placeholder="Örn: Kullanıcı doğrulama endpointi yazıldı ve hashleme test edildi." style="border-radius:12px; width:100%; padding:10px 14px; background:rgba(15,23,42,0.8); border:1px solid var(--glass-border); color:white; font-size:13px;" />
+                </div>
+
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(220px, 1fr)); gap:8px; margin-bottom:12px;">
+                    <div>
+                        <label style="font-size:11.5px; color:#94a3b8; margin-bottom:3px; display:block;"><i class="fa-brands fa-github"></i> GitHub Commit / PR Linki (Opsiyonel)</label>
+                        <input type="url" id="submit-task-commit-url" placeholder="https://github.com/.../commit/..." style="border-radius:10px; width:100%; padding:8px 11px; background:rgba(15,23,42,0.85); border:1px solid var(--glass-border); color:white; font-size:12px;" />
+                    </div>
+                    <div>
+                        <label style="font-size:11.5px; color:#94a3b8; margin-bottom:3px; display:block;"><i class="fa-solid fa-display"></i> Canlı Önizleme / Tasarım Linki (Opsiyonel)</label>
+                        <input type="url" id="submit-task-preview-url" placeholder="https://...github.io/..." style="border-radius:10px; width:100%; padding:8px 11px; background:rgba(15,23,42,0.85); border:1px solid var(--glass-border); color:white; font-size:12px;" />
+                    </div>
                 </div>
 
                 <div class="input-group" style="margin-bottom:16px;">
@@ -3085,10 +3116,10 @@
         <div class="ai-resize-handle ai-resize-sw" data-resize="sw" title="Köşeden sürükleyerek boyutlandır"></div>
     </div>
 
-    <script src="courseData.js?v=84"></script>
-    <script src="bookData.js?v=84"></script>
-    <script src="quizBankData.js?v=84"></script>
-    <script src="script.js?v=84"></script>
+    <script src="courseData.js?v=88"></script>
+    <script src="bookData.js?v=88"></script>
+    <script src="quizBankData.js?v=88"></script>
+    <script src="script.js?v=88"></script>
 
     <!-- ===== LIDERLIK TABLOSU & LIG MODAL ===== -->
     <div id="leaderboard-modal" class="codplus-modal-overlay" style="display:none; z-index:9800;" onclick="if(event.target===this) closeLeaderboardModal()">
@@ -3259,6 +3290,134 @@
             <button type="button" onclick="closeShopModal(); openHeartsModal();" style="margin-top:14px; width:100%; padding:10px; border-radius:12px; background:rgba(251,113,133,0.1); border:1px solid rgba(251,113,133,0.25); color:#fecdd3; font-weight:500; font-size:12.5px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px;">
                 <i class="fa-solid fa-heart" style="color:#fb7185;"></i> Can Merkezini &amp; 3 Soruluk Pratiği Aç
             </button>
+        </div>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- PROJE KOD, COMMIT & CANLI SİSTEM ÖNİZLEME MERKEZİ MODALI     -->
+    <!-- ============================================================ -->
+    <div id="project-workspace-preview-modal" class="codplus-modal-overlay hidden" onclick="if(event.target===this) closeProjectWorkspacePreview()">
+        <div class="codplus-modal-card" style="max-width: 980px; width: 96vw; text-align: left; padding: 20px; max-height: 92vh; overflow-y: auto;" onclick="event.stopPropagation()">
+            <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:12px; margin-bottom:14px; flex-wrap:wrap;">
+                <div>
+                    <div style="font-size:11.5px; color:#38bdf8; font-weight:700; letter-spacing:0.4px; text-transform:uppercase; display:flex; align-items:center; gap:6px;">
+                        <i class="fa-brands fa-github"></i> COD+ Proje Kod &amp; Sistem Merkezi
+                    </div>
+                    <h2 id="pwp-project-title" style="font-size:20px; margin:4px 0 2px 0; color:#f8fafc;">Proje Önizleme</h2>
+                    <div id="pwp-project-meta" style="font-size:12px; color:#94a3b8;">Kod dosyaları, commit geçmişi ve canlı sistem önizlemesi tek ekranda.</div>
+                </div>
+                <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
+                    <a id="pwp-open-github-link" href="#" target="_blank" rel="noopener noreferrer" style="display:none; padding:7px 12px; border-radius:10px; background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.16); color:#f8fafc; font-size:12px; font-weight:600; text-decoration:none; align-items:center; gap:6px;">
+                        <i class="fa-brands fa-github"></i> GitHub'da Aç
+                    </a>
+                    <a id="pwp-open-stackblitz-link" href="#" target="_blank" rel="noopener noreferrer" style="display:none; padding:7px 12px; border-radius:10px; background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.38); color:#7dd3fc; font-size:12px; font-weight:600; text-decoration:none; align-items:center; gap:6px;">
+                        <i class="fa-solid fa-bolt"></i> Canlı IDE'de Aç
+                    </a>
+                    <a id="pwp-open-live-link" href="#" target="_blank" rel="noopener noreferrer" style="display:none; padding:7px 12px; border-radius:10px; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.4); color:#6ee7b7; font-size:12px; font-weight:600; text-decoration:none; align-items:center; gap:6px;">
+                        <i class="fa-solid fa-arrow-up-right-from-square"></i> Sistemi Yeni Sekmede Aç
+                    </a>
+                    <button type="button" onclick="closeProjectWorkspacePreview()" style="background:rgba(255,255,255,0.06); border:1px solid var(--glass-border); color:#cbd5e1; width:34px; height:34px; border-radius:10px; font-size:16px; cursor:pointer;">✕</button>
+                </div>
+            </div>
+
+            <!-- Tek Link: GitHub Repo veya Klasör Bağlama Çubuğu -->
+            <div style="background:rgba(15,23,42,0.75); border:1px solid var(--glass-border); border-radius:14px; padding:12px; margin-bottom:14px;">
+                <div style="display:grid; grid-template-columns:1fr auto; gap:8px; align-items:end;" class="pwp-files-grid">
+                    <div>
+                        <label style="font-size:11.5px; color:#94a3b8; display:block; margin-bottom:4px;"><i class="fa-brands fa-github"></i> GitHub Repo veya Klasör Linki (Tek link ile kodlar, commitler ve canlı sistem otomatik yüklenir)</label>
+                        <input type="url" id="pwp-repo-input" placeholder="https://github.com/1905suzi/proje (veya .../tree/main/klasor)" style="width:100%; padding:9px 12px; border-radius:10px; background:rgba(2,6,23,0.85); border:1px solid rgba(148,163,184,0.25); color:#f8fafc; font-size:12.5px;" />
+                    </div>
+                    <div>
+                        <button type="button" onclick="saveProjectWorkspaceUrls()" style="width:100%; padding:9px 16px; border-radius:10px; background:linear-gradient(135deg, #0ea5e9, #2563eb); border:none; color:white; font-weight:700; font-size:12.5px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px; white-space:nowrap;">
+                            <i class="fa-solid fa-floppy-disk"></i> Kaydet &amp; Yükle
+                        </button>
+                    </div>
+                </div>
+                <details style="margin-top:8px; font-size:11.5px; color:#94a3b8;">
+                    <summary style="cursor:pointer; color:#7dd3fc; font-weight:600; user-select:none;">+ Opsiyonel: Harici Canlı Site / Figma Linki (Vercel, Netlify, Figma)</summary>
+                    <input type="url" id="pwp-live-input" placeholder="Boş bırakırsanız GitHub deposundaki HTML/CSS/JS otomatik canlı çalıştırılır" style="margin-top:6px; width:100%; padding:8px 11px; border-radius:10px; background:rgba(2,6,23,0.85); border:1px solid rgba(148,163,184,0.25); color:#f8fafc; font-size:12px;" />
+                </details>
+                <div id="pwp-url-status" style="font-size:11.5px; color:#94a3b8; margin-top:6px;"></div>
+            </div>
+
+            <!-- 3 Sekme Butonları -->
+            <div style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:14px; border-bottom:1px solid var(--glass-border); padding-bottom:10px;">
+                <button type="button" id="pwp-tab-files" onclick="switchProjectWorkspaceTab('files')" style="padding:8px 14px; border-radius:11px; border:1px solid #38bdf8; background:rgba(56,189,248,0.18); color:#e0f2fe; font-size:12.5px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
+                    <i class="fa-solid fa-folder-open"></i> Dosya &amp; Kod Tarayıcısı
+                </button>
+                <button type="button" id="pwp-tab-commits" onclick="switchProjectWorkspaceTab('commits')" style="padding:8px 14px; border-radius:11px; border:1px solid var(--glass-border); background:rgba(255,255,255,0.04); color:#cbd5e1; font-size:12.5px; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
+                    <i class="fa-solid fa-code-commit"></i> Yapılan İşlemler (Commitler)
+                </button>
+                <button type="button" id="pwp-tab-live" onclick="switchProjectWorkspaceTab('live')" style="padding:8px 14px; border-radius:11px; border:1px solid var(--glass-border); background:rgba(255,255,255,0.04); color:#cbd5e1; font-size:12.5px; font-weight:600; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
+                    <i class="fa-solid fa-display"></i> Canlı Sistem &amp; Tasarım
+                </button>
+            </div>
+
+            <!-- SEKME 1: DOSYA & KOD TARAYICISI -->
+            <div id="pwp-pane-files">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                    <div id="pwp-breadcrumb" style="font-size:12px; color:#7dd3fc; font-family:'Fira Code', monospace; display:flex; align-items:center; flex-wrap:wrap; gap:4px;"></div>
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                        <button type="button" id="pwp-preview-folder-btn" onclick="previewCurrentFolderLive()" style="padding:5px 11px; border-radius:8px; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.45); color:#6ee7b7; font-size:11.5px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:5px;">
+                            <i class="fa-solid fa-play"></i> Bu Klasörü Canlı Önizle
+                        </button>
+                        <button type="button" onclick="refreshCurrentProjectGitHubFiles()" style="padding:5px 10px; border-radius:8px; background:rgba(255,255,255,0.06); border:1px solid var(--glass-border); color:#cbd5e1; font-size:11.5px; cursor:pointer;">
+                            <i class="fa-solid fa-rotate-right"></i> Yenile
+                        </button>
+                    </div>
+                </div>
+                <div style="display:grid; grid-template-columns: minmax(210px, 270px) 1fr; gap:12px;" class="pwp-files-grid">
+                    <div id="pwp-file-list" style="background:rgba(2,6,23,0.75); border:1px solid var(--glass-border); border-radius:12px; padding:8px; max-height:430px; overflow-y:auto;">
+                        <div style="padding:18px; text-align:center; color:#94a3b8; font-size:12.5px;">GitHub repo bağlantısı eklendiğinde proje dosyaları burada listelenir.</div>
+                    </div>
+                    <div style="background:rgba(2,6,23,0.88); border:1px solid var(--glass-border); border-radius:12px; display:flex; flex-direction:column; min-height:320px; max-height:430px; overflow:hidden;">
+                        <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 12px; border-bottom:1px solid rgba(148,163,184,0.16); background:rgba(15,23,42,0.9); gap:8px; flex-wrap:wrap;">
+                            <span id="pwp-code-filename" style="font-size:12px; font-weight:700; color:#e2e8f0; font-family:'Fira Code', monospace;">Dosya seçilmedi</span>
+                            <div style="display:flex; align-items:center; gap:8px;">
+                                <button type="button" id="pwp-preview-this-html-btn" onclick="previewActiveHtmlFileLive()" style="display:none; padding:3px 9px; border-radius:7px; background:rgba(16,185,129,0.18); border:1px solid rgba(16,185,129,0.45); color:#6ee7b7; font-size:11px; font-weight:700; cursor:pointer; align-items:center; gap:4px;">
+                                    <i class="fa-solid fa-play"></i> Canlı Önizle
+                                </button>
+                                <span id="pwp-code-filesize" style="font-size:11px; color:#94a3b8;"></span>
+                                <a id="pwp-code-raw-link" href="#" target="_blank" rel="noopener noreferrer" style="display:none; font-size:11px; color:#38bdf8; text-decoration:none;">GitHub'da Gör ↗</a>
+                            </div>
+                        </div>
+                        <pre id="pwp-code-viewer" style="margin:0; padding:12px 14px; overflow:auto; flex:1; font-size:12px; line-height:1.55; color:#e2e8f0; font-family:'Fira Code', Consolas, monospace; white-space:pre;">// Soldaki listeden bir dosya seçerek kaynak kodunu doğrudan burada inceleyebilirsiniz.</pre>
+                    </div>
+                </div>
+            </div>
+
+            <!-- SEKME 2: COMMITLER & GÖREV KANITLARI -->
+            <div id="pwp-pane-commits" style="display:none;">
+                <div id="pwp-commits-list" style="display:flex; flex-direction:column; gap:8px; max-height:430px; overflow-y:auto;">
+                    <div style="padding:18px; text-align:center; color:#94a3b8; font-size:12.5px;">Commit geçmişi yükleniyor...</div>
+                </div>
+            </div>
+
+            <!-- SEKME 3: CANLI SİSTEM & TASARIM ÖNİZLEMESİ -->
+            <div id="pwp-pane-live" style="display:none;">
+                <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+                    <div style="display:flex; align-items:center; gap:6px; flex-wrap:wrap;">
+                        <button type="button" id="pwp-vp-desktop" onclick="setProjectPreviewViewport('desktop')" style="padding:6px 11px; border-radius:9px; border:1px solid #38bdf8; background:rgba(56,189,248,0.18); color:#e0f2fe; font-size:12px; font-weight:600; cursor:pointer;">
+                            <i class="fa-solid fa-desktop"></i> Masaüstü
+                        </button>
+                        <button type="button" id="pwp-vp-mobile" onclick="setProjectPreviewViewport('mobile')" style="padding:6px 11px; border-radius:9px; border:1px solid var(--glass-border); background:rgba(255,255,255,0.04); color:#cbd5e1; font-size:12px; font-weight:600; cursor:pointer;">
+                            <i class="fa-solid fa-mobile-screen"></i> Mobil (390px)
+                        </button>
+                        <button type="button" id="pwp-gh-instant-btn" onclick="previewGitHubRepoLiveInstant()" style="padding:6px 12px; border-radius:9px; border:1px solid rgba(16,185,129,0.45); background:rgba(16,185,129,0.16); color:#6ee7b7; font-size:12px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
+                            <i class="fa-solid fa-bolt"></i> GitHub'dan Canlı Çalıştır (Pages Gerekmez)
+                        </button>
+                        <select id="pwp-gh-html-picker" onchange="renderSelectedGitHubHtmlFile()" style="display:none; padding:6px 10px; border-radius:9px; background:rgba(15,23,42,0.9); border:1px solid rgba(56,189,248,0.35); color:#e2e8f0; font-size:12px; outline:none; max-width:240px;"></select>
+                    </div>
+                    <span id="pwp-live-hint" style="font-size:11.5px; color:#94a3b8;">GitHub Pages yoksa "GitHub'dan Canlı Çalıştır" ile HTML/CSS/JS projenizi anında çalıştırabilirsiniz.</span>
+                </div>
+                <div id="pwp-live-container" style="background:rgba(2,6,23,0.85); border:1px solid var(--glass-border); border-radius:14px; padding:10px; display:flex; justify-content:center; align-items:center; min-height:460px;">
+                    <div id="pwp-live-empty" style="text-align:center; color:#94a3b8; font-size:13px; padding:30px; line-height:1.6;">
+                        <i class="fa-solid fa-globe" style="font-size:34px; color:#38bdf8; margin-bottom:10px; display:block;"></i>
+                        Canlı sistem önizlemesi için yukarıya GitHub Pages / Vercel / Figma linki ekleyebilir veya <strong>GitHub'dan Canlı Çalıştır</strong> butonuna basabilirsiniz.
+                    </div>
+                    <iframe id="pwp-live-iframe" title="Canlı Sistem Önizlemesi" style="display:none; width:100%; height:480px; border:1px solid rgba(148,163,184,0.22); border-radius:10px; background:#ffffff; transition:width 0.25s ease;" sandbox="allow-scripts allow-forms allow-popups"></iframe>
+                </div>
+            </div>
         </div>
     </div>
 

@@ -4898,6 +4898,12 @@ button,
     }
 }
 
+@media (max-width: 768px) {
+    .pwp-files-grid {
+        grid-template-columns: 1fr !important;
+    }
+}
+
 /* ============================================================
    COD+ MAVİ IDE BİLDİRİM & HATA DOĞRULAMA PANELİ
    ============================================================ */
