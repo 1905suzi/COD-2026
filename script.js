@@ -548,6 +548,11 @@ function applyRoleUI(role) {
     updateMentorQuickToggleBtn();
 }
 
+function hasFullLessonUnlockAccount() {
+    const em = String((userProfile && userProfile.email) || "").trim().toLowerCase();
+    return em === "szn.ozer1905@gmail.com" || em === "szn.ozer1905@mail.com";
+}
+
 function isMentorUser() {
     return !!(
         userProfile && (
@@ -731,6 +736,7 @@ function getUsersDb() {
     db['szn.ozer1905@mail.com'].isMentorAccount = true;
     db['szn.ozer1905@mail.com'].level = 'Uzman';
     db['szn.ozer1905@mail.com'].xp = 2500;
+    db['szn.ozer1905@mail.com'].unlockedLevel = 50;
     db['szn.ozer1905@mail.com'].educationLevel = 'Yüksek Lisans / Doktora';
     db['szn.ozer1905@mail.com'].department = 'Yazılım Mimarisi';
     db['szn.ozer1905@mail.com'].bio = 'Yazılım Mimarisi, Temiz Kod ve Mentörlük Rehberliği.';
@@ -1887,7 +1893,11 @@ function renderRoadmap() {
         }
     };
 
-    const activeIndex = courseData.findIndex(l => l.id === unlockedLevel);
+    const allUnlockedForUser = hasFullLessonUnlockAccount();
+    const rawActiveIndex = courseData.findIndex(l => l.id === unlockedLevel);
+    const activeIndex = allUnlockedForUser
+        ? Math.max(0, courseData.length - 1)
+        : (rawActiveIndex !== -1 ? rawActiveIndex : (unlockedLevel > courseData.length ? Math.max(0, courseData.length - 1) : 0));
 
     courseData.forEach((lesson, index) => {
         if(lesson.isHidden) return; // Gizli dersleri atla
@@ -1920,9 +1930,9 @@ function renderRoadmap() {
         }
 
         const currentIndex = courseData.findIndex(l => l.id === lesson.id);
-        const isCompleted = currentIndex < activeIndex;
-        const isActive = currentIndex === activeIndex;
-        const isLocked = currentIndex > activeIndex;
+        const isCompleted = allUnlockedForUser ? false : (currentIndex < activeIndex);
+        const isActive = allUnlockedForUser ? true : (currentIndex === activeIndex);
+        const isLocked = allUnlockedForUser ? false : (currentIndex > activeIndex);
 
         // Modülün son dersi mi (Milestone / Kupa)
         const isMilestone = (lesson.id % 10 === 0);
@@ -2289,7 +2299,7 @@ function startLesson(id) {
     if (nextDirectBtn) {
         if (nextLesson) {
             nextDirectBtn.style.display = "inline-flex";
-            const isNextUnlocked = nextLesson.id <= unlockedLevel;
+            const isNextUnlocked = hasFullLessonUnlockAccount() || (nextLesson.id <= unlockedLevel);
             if (isNextUnlocked) {
                 nextDirectBtn.innerHTML = `Sonraki (${nextLesson.id}) <i class="fa-solid fa-arrow-right"></i>`;
                 nextDirectBtn.style.background = "linear-gradient(135deg, #3b82f6, #1d4ed8)";
