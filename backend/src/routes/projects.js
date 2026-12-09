@@ -171,8 +171,8 @@ router.post('/projects', authenticateToken, async (req, res, next) => {
     if (cleanTitle.length < 3) {
       return res.status(400).json({ error: 'Proje basligi en az 3 karakter olmalidir.' });
     }
-    if (cleanDesc.length < 15) {
-      return res.status(400).json({ error: 'Proje aciklamasi en az 15 karakter olmalidir.' });
+    if (cleanDesc.length < 3) {
+      return res.status(400).json({ error: 'Proje aciklamasi en az 3 karakter olmalidir.' });
     }
 
     const schemaMeta = await getSchemaMeta();
