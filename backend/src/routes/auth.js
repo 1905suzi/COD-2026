@@ -22,6 +22,7 @@ const {
   updateUserFields,
   syncUserEconomyState,
 } = require('../utils/userQueries');
+const lessonRoutes = require('./lessons');
 
 const router = express.Router();
 const BCRYPT_ROUNDS = 10;
@@ -566,16 +567,15 @@ async function handleGetMe(req, res, next) {
     const synced = await syncUserEconomyState({ query }, schemaMeta, row);
     const user = sanitizeUserRow(synced);
 
+    const progressSnapshot = await lessonRoutes.buildUserProgressSnapshot(
+      { query },
+      schemaMeta,
+      req.user.id,
+      user.role
+    );
     const langProgress = {};
-    for (const lang of SUPPORTED_LANGUAGES) langProgress[lang] = 1;
-    if (hasTable(schemaMeta, 'user_language_progress')) {
-      const lpRes = await query(
-        'SELECT language, current_level FROM user_language_progress WHERE user_id = $1',
-        [req.user.id]
-      );
-      for (const r of lpRes.rows) {
-        langProgress[r.language] = Number(r.current_level || 1);
-      }
+    for (const lang of SUPPORTED_LANGUAGES) {
+      langProgress[lang] = progressSnapshot.languages[lang]?.unlockedLevel || 1;
     }
 
     let mentorProfile = null;

@@ -32,10 +32,15 @@ router.get('/friends', authenticateToken, async (req, res, next) => {
       hasTable(schemaMeta, t)
     );
 
+    const hasDomainArea = hasColumn(schemaMeta, 'users', 'domain_area');
+    const hasAvatarUrl = hasColumn(schemaMeta, 'users', 'avatar_url');
+
     for (const table of tablesToCheck) {
       const { rows } = await query(
         `SELECT f.id, f.user_id, f.friend_id, f.status, f.created_at,
-                u.id AS peer_id, u.username, u.role, u.level, u.domain_area, u.avatar_url
+                u.id AS peer_id, u.username, u.role, u.level,
+                ${hasDomainArea ? 'u.domain_area' : "'frontend' AS domain_area"},
+                ${hasAvatarUrl ? 'u.avatar_url' : "'avatar_default.png' AS avatar_url"}
          FROM ${table} f
          JOIN users u ON u.id = CASE WHEN f.user_id = $1 THEN f.friend_id ELSE f.user_id END
          WHERE f.user_id = $1 OR f.friend_id = $1

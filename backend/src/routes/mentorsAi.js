@@ -917,4 +917,136 @@ router.post('/ai/code-review', requireMentorWorkflowAuth, mentorWorkflowRateLimi
   handleCodPlusMentorWorkflow(req, res, 'code_review')
 );
 
+/**
+ * POST /api/ai/student-analysis — Danışman ön izleme & öğrenci öz-analiz raporu
+ * Yalnızca akademik/proje verisiyle çalışır; özel mesajlar ve AI sohbetleri kesinlikle kullanılmaz.
+ */
+router.post(
+  '/ai/student-analysis',
+  requireMentorWorkflowAuth,
+  mentorWorkflowRateLimiter,
+  async (req, res, next) => {
+    try {
+      const {
+        scope = 'student_self_analysis',
+        student_name = 'Öğrenci',
+        languages = [],
+        focus_topics = [],
+        streak_days = 1,
+        xp = 0,
+        tasks = [],
+      } = req.body || {};
+
+      const payload = {
+        scope,
+        student_name: String(student_name || 'Öğrenci'),
+        languages: Array.isArray(languages) ? languages : [],
+        focus_topics: Array.isArray(focus_topics) ? focus_topics.slice(0, 10) : [],
+        streak_days: Number(streak_days || 0),
+        xp: Number(xp || 0),
+        tasks: Array.isArray(tasks) ? tasks.slice(0, 20) : [],
+      };
+
+      // 1. Render AI servisini dene
+      try {
+        const aiData = await fetchJsonWithTimeout(
+          `${RENDER_AI_URL}/api/ai/student-analysis`,
+          payload,
+          16000
+        );
+        if (aiData && (aiData.data || aiData.error_breakdown)) {
+          return res.json({
+            ok: true,
+            source: 'render-ai',
+            fallback: false,
+            data: aiData.data || aiData,
+          });
+        }
+      } catch (renderErr) {
+        console.warn('⚠️ Render AI /api/ai/student-analysis ulasilamadi, yedek motora geciliyor:', renderErr.message);
+      }
+
+      // 2. Gemini yedek analiz motoru
+      if (genAI) {
+        try {
+          const model = genAI.getGenerativeModel({
+            model: 'gemini-1.5-flash',
+            systemInstruction: `${CODPLUS_SYSTEM_PROMPT}\nYalnızca geçerli JSON üret, markdown kod bloğu ekleme.`,
+          });
+          const prompt = `Kapsam: ${payload.scope} | Öğrenci: ${payload.student_name} | XP: ${payload.xp} | Seri: ${payload.streak_days} gün
+Diller: ${JSON.stringify(payload.languages)}
+Odak Konular: ${JSON.stringify(payload.focus_topics)}
+Görevler: ${JSON.stringify(payload.tasks)}
+
+JSON şeması (yüzdeler toplamı 100 olsun):
+{"student_name":"","summary":"","error_breakdown":[{"topic":"","percentage":0,"error_count":0}],"recommended_reviews":[{"language":"","lesson_id":1,"title":"","reason":""}],"strengths":[""],"next_action":""}`;
+          const result = await model.generateContent(prompt);
+          let txt = result.response.text().trim();
+          txt = txt.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```$/i, '').trim();
+          return res.json({
+            ok: true,
+            source: 'gemini-fallback',
+            fallback: true,
+            data: JSON.parse(txt),
+          });
+        } catch (_) {
+          // Fall through to structured local analysis
+        }
+      }
+
+      // 3. Yapısal yerel fallback
+      const topics =
+        payload.focus_topics.length > 0
+          ? payload.focus_topics
+          : ['Temel Sözdizimi & Mantık', 'Koşul/Döngü Akışı', 'Veri Yapıları'];
+      const weights =
+        topics.length === 1 ? [65, 35] : topics.length === 2 ? [52, 33, 15] : [45, 35, 20];
+      const labels =
+        topics.length === 1
+          ? [topics[0], 'Sözdizimi & Kenar Durumları']
+          : topics.length === 2
+            ? [topics[0], topics[1], 'Genel Sözdizimi & Test']
+            : topics.slice(0, 3);
+
+      const errorBreakdown = labels.map((t, idx) => ({
+        topic: t,
+        percentage: weights[idx] || 15,
+        error_count: Math.max(1, Math.round((weights[idx] || 15) / 8)),
+      }));
+      const primaryLang = payload.languages[0] || {
+        key: 'javascript',
+        name: 'JavaScript',
+        completed: 1,
+        total: 50,
+      };
+      const curComp = Math.max(1, Number(primaryLang.completed || 1));
+
+      return res.json({
+        ok: true,
+        source: 'local-fallback',
+        fallback: true,
+        data: {
+          student_name: payload.student_name,
+          summary: `${payload.student_name} için akademik hata ve görev metrikleri incelendi. En yüksek yoğunluk (%${errorBreakdown[0].percentage}) "${errorBreakdown[0].topic}" alanında.`,
+          error_breakdown: errorBreakdown,
+          recommended_reviews: [
+            {
+              language: primaryLang.name || 'JavaScript',
+              lesson_id: Math.max(1, curComp - 1),
+              title: `${primaryLang.name || 'JavaScript'} Ders ${Math.max(1, curComp - 1)} — Temel Tekrar`,
+              reason: `${errorBreakdown[0].topic} konusunda hata payı %${errorBreakdown[0].percentage}`,
+            },
+          ],
+          strengths: [
+            `${payload.streak_days} günlük seri ve ${payload.xp} XP ile düzenli ilerleme`,
+          ],
+          next_action: `Öncelikle "${errorBreakdown[0].topic}" tekrarını tamamlayıp seviye uyumlu 1v1 düello çözün.`,
+        },
+      });
+    } catch (err) {
+      return next(err);
+    }
+  }
+);
+
 module.exports = router;

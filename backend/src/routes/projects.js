@@ -270,7 +270,7 @@ router.post('/projects', authenticateToken, async (req, res, next) => {
       const vals = [];
       const ph = [];
       for (const [k, v] of Object.entries(candidate)) {
-        if (hasColumn(schemaMeta, 'projects', k)) {
+        if (v !== undefined && hasColumn(schemaMeta, 'projects', k)) {
           cols.push(k);
           vals.push(v);
           ph.push(`$${vals.length}`);
