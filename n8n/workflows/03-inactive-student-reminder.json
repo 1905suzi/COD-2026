@@ -1,0 +1,155 @@
+{
+  "name": "COD+ 03 - Pasif Öğrenci Hatırlatma (Haftalık Cron)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "0 18 * * 0"
+            }
+          ]
+        }
+      },
+      "id": "w3-cron",
+      "name": "Weekly Sunday 18:00 Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/users?role=eq.ogrenci&select=id,username,email,selected_language,level,last_active,last_reminder_sent_at",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "w3-fetch-students",
+      "name": "Fetch Student Activity from Supabase",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const nowMs = Date.now();\nconst SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;\nconst items = $input.all().map(i => i.json);\nconst eligible = [];\n\nfor (const u of items) {\n  if (!u.email || !String(u.email).includes('@')) continue;\n  const lastActiveMs = u.last_active ? new Date(u.last_active).getTime() : 0;\n  const lastRemMs = u.last_reminder_sent_at ? new Date(u.last_reminder_sent_at).getTime() : 0;\n  const inactiveLongEnough = (nowMs - lastActiveMs) >= SEVEN_DAYS_MS;\n  const notRemindedRecently = !lastRemMs || ((nowMs - lastRemMs) >= SEVEN_DAYS_MS);\n\n  if (inactiveLongEnough && notRemindedRecently) {\n    eligible.push({\n      json: {\n        id: u.id,\n        username: u.username || u.email.split('@')[0],\n        email: u.email,\n        selected_language: (u.selected_language || 'html').toUpperCase(),\n        level: u.level || 'Çırak',\n        days_inactive: Math.max(7, Math.floor((nowMs - lastActiveMs) / (24 * 60 * 60 * 1000)))\n      }\n    });\n  }\n}\nreturn eligible;"
+      },
+      "id": "w3-filter-inactive",
+      "name": "Filter 7+ Days Inactive (Anti-Spam)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "const appUrl = $env.CODPLUS_APP_URL || 'https://codplus.example.com';\nreturn $input.all().map(item => {\n  const u = item.json;\n  const subject = `Seni Özledik ${u.username}! ${u.selected_language} Yolculuğuna Devam Et 🚀`;\n  const html = `\n<!DOCTYPE html><html lang=\"tr\"><head><meta charset=\"UTF-8\"></head>\n<body style=\"margin:0;padding:24px;background:#0b1120;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#e2e8f0;\">\n  <table role=\"presentation\" width=\"100%\" style=\"max-width:560px;margin:0 auto;background:#0f172a;border:1px solid #1e293b;border-radius:14px;overflow:hidden;\">\n    <tr><td style=\"padding:22px 24px;background:linear-gradient(135deg,#0284c7,#0f172a);border-bottom:1px solid #1e293b;\">\n      <div style=\"font-size:19px;font-weight:800;color:#fff;\">COD+ Asistan Hatırlatma</div>\n    </td></tr>\n    <tr><td style=\"padding:24px;\">\n      <p style=\"margin:0 0 12px;font-size:15px;\">Merhaba <strong>${u.username}</strong>,</p>\n      <p style=\"margin:0 0 14px;font-size:14px;color:#cbd5e1;line-height:1.65;\">\n        Son <strong>${u.days_inactive} gündür</strong> <strong>${u.selected_language}</strong> ders haritanda yeni bir adım görmedik. Şu anki seviyen: <strong>${u.level}</strong>.\n      </p>\n      <p style=\"margin:0 0 22px;font-size:14px;color:#94a3b8;line-height:1.6;\">\n        Günde sadece 10 dakikalık kısa bir ders veya 5 soruluk düello ile ritmini yeniden yakalayabilirsin.\n      </p>\n      <div style=\"text-align:center;\">\n        <a href=\"${appUrl}\" style=\"display:inline-block;background:#0ea5e9;color:#ffffff;text-decoration:none;font-weight:700;padding:12px 26px;border-radius:10px;\">Kaldığın Yerden Devam Et</a>\n      </div>\n    </td></tr>\n    <tr><td style=\"padding:14px 24px;border-top:1px solid #1e293b;font-size:12px;color:#64748b;text-align:center;\">COD+ Asistan · Haftalık Öğrenci Hatırlatması</td></tr>\n  </table>\n</body></html>`;\n  return { json: { ...u, subject, html, nowIso: new Date().toISOString() } };\n});"
+      },
+      "id": "w3-build-html",
+      "name": "Build Reminder HTML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [920, 300]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.RESEND_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"from\": \"{{ $env.RESEND_FROM_EMAIL || 'COD+ Asistan <noreply@codplus.example.com>' }}\",\n  \"to\": [\"{{ $json.email }}\"],\n  \"reply_to\": \"{{ $env.RESEND_REPLY_TO || 'destek@codplus.example.com' }}\",\n  \"subject\": {{ JSON.stringify($json.subject) }},\n  \"html\": {{ JSON.stringify($json.html) }}\n}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "w3-send-email",
+      "name": "Send Reminder Email (Resend)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1160, 300]
+    },
+    {
+      "parameters": {
+        "method": "PATCH",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/users?id=eq.{{ $('Build Reminder HTML').item.json.id }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"last_reminder_sent_at\": \"{{ $('Build Reminder HTML').item.json.nowIso }}\"\n}",
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "w3-update-timestamp",
+      "name": "Mark last_reminder_sent_at",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1400, 300]
+    }
+  ],
+  "connections": {
+    "Weekly Sunday 18:00 Trigger": {
+      "main": [[{ "node": "Fetch Student Activity from Supabase", "type": "main", "index": 0 }]]
+    },
+    "Fetch Student Activity from Supabase": {
+      "main": [[{ "node": "Filter 7+ Days Inactive (Anti-Spam)", "type": "main", "index": 0 }]]
+    },
+    "Filter 7+ Days Inactive (Anti-Spam)": {
+      "main": [[{ "node": "Build Reminder HTML", "type": "main", "index": 0 }]]
+    },
+    "Build Reminder HTML": {
+      "main": [[{ "node": "Send Reminder Email (Resend)", "type": "main", "index": 0 }]]
+    },
+    "Send Reminder Email (Resend)": {
+      "main": [[{ "node": "Mark last_reminder_sent_at", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": [{ "name": "COD+" }, { "name": "Retention" }]
+}

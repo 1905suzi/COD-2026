@@ -1,0 +1,330 @@
+{
+  "name": "COD+ 02 - Anlık Proje & Görev Bildirimleri (Supabase UPDATE)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "codplus-task-notifications",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "w2-webhook",
+      "name": "Supabase Task Update Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [180, 320]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "w2-sec",
+              "leftValue": "={{ $json.headers['x-codplus-secret'] || $json.headers['X-Codplus-Secret'] || '' }}",
+              "rightValue": "={{ $env.CODPLUS_N8N_SECRET }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      },
+      "id": "w2-verify-secret",
+      "name": "Verify x-codplus-secret",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [410, 320]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"ok\":false,\"error\":\"Unauthorized: invalid x-codplus-secret\"}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "w2-respond-401",
+      "name": "Respond 401 Unauthorized",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [650, 500]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "w2-diff",
+              "leftValue": "={{ ($json.body && $json.body.old_record && $json.body.old_record.status) || '' }}",
+              "rightValue": "={{ ($json.body && $json.body.record && $json.body.record.status) || '' }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEquals"
+              }
+            }
+          ]
+        }
+      },
+      "id": "w2-status-changed",
+      "name": "Did Status Change?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [650, 260]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"ok\":true,\"skipped\":true,\"reason\":\"status_unchanged\"}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "w2-respond-noop",
+      "name": "Respond 200 No-Op",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [890, 420]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/projects?id=eq.{{ $json.body.record.project_id }}&select=id,title,creator_id,advisor_id",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "w2-fetch-project",
+      "name": "Fetch Project Stakeholders",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [890, 220]
+    },
+    {
+      "parameters": {
+        "jsCode": "const webhookData = $('Supabase Task Update Webhook').first().json.body || {};\nconst record = webhookData.record || {};\nconst oldRecord = webhookData.old_record || {};\nconst projArr = $input.all().map(i => i.json);\nconst project = projArr[0] || {};\nconst newStatus = String(record.status || '').toLowerCase();\n\nlet targetRole = 'none';\nlet targetUserId = null;\nif (newStatus === 'review' || newStatus === 'in_review') {\n  targetRole = 'manager';\n  targetUserId = project.creator_id || null;\n} else if (newStatus === 'manager_approved' || newStatus === 'done' || newStatus === 'completed') {\n  targetRole = 'advisor';\n  targetUserId = project.advisor_id || null;\n}\n\nreturn [{\n  json: {\n    targetRole,\n    targetUserId,\n    taskId: record.id,\n    taskTitle: record.title || 'Proje Görevi',\n    taskDesc: record.description || '',\n    assigneeName: record.assignee_name || 'Öğrenci',\n    oldStatus: oldRecord.status || '-',\n    newStatus,\n    projectTitle: project.title || 'COD+ Projesi'\n  }\n}];"
+      },
+      "id": "w2-route-prep",
+      "name": "Determine Recipient Role",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1120, 220]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.targetRole }}",
+                    "rightValue": "manager",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Proje Yöneticisi (İnceleme)"
+            },
+            {
+              "conditions": {
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.targetRole }}",
+                    "rightValue": "advisor",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Danışman (Ön Onay / Tamamlandı)"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "w2-switch",
+      "name": "Switch by Target Role",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [1340, 220]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/users?id=eq.{{ $json.targetUserId }}&select=id,username,email,role",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "w2-fetch-manager",
+      "name": "Fetch Manager Contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1590, 100]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/users?id=eq.{{ $json.targetUserId }}&select=id,username,email,role",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 10000
+        }
+      },
+      "id": "w2-fetch-advisor",
+      "name": "Fetch Advisor Contact",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1590, 280]
+    },
+    {
+      "parameters": {
+        "jsCode": "const ctx = $('Determine Recipient Role').first().json;\nconst user = $input.first().json || {};\nif (!user.email) return [{ json: { skip: true } }];\nconst appUrl = $env.CODPLUS_APP_URL || 'https://codplus.example.com';\nconst isAdvisor = ctx.targetRole === 'advisor';\nconst badgeText = isAdvisor ? (ctx.newStatus === 'done' ? 'Görev Tamamlandı' : 'Yönetici Ön Onayı Verildi') : 'İnceleme Bekliyor';\nconst subject = isAdvisor\n  ? `[COD+] ${ctx.projectTitle}: ${ctx.taskTitle} (${badgeText})`\n  : `[COD+] İnceleme Talebi: ${ctx.taskTitle} (${ctx.projectTitle})`;\nconst html = `\n<!DOCTYPE html><html lang=\"tr\"><head><meta charset=\"UTF-8\"></head>\n<body style=\"margin:0;padding:24px;background:#0b1120;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#e2e8f0;\">\n  <table role=\"presentation\" width=\"100%\" style=\"max-width:580px;margin:0 auto;background:#0f172a;border:1px solid #1e293b;border-radius:14px;overflow:hidden;\">\n    <tr><td style=\"padding:20px 24px;background:#0f172a;border-bottom:1px solid #1e293b;\">\n      <span style=\"font-size:18px;font-weight:800;color:#38bdf8;\">COD+ Proje & Görev Bildirimi</span>\n    </td></tr>\n    <tr><td style=\"padding:24px;\">\n      <p style=\"margin:0 0 12px;font-size:15px;\">Merhaba <strong>${user.username || 'Yönetici'}</strong>,</p>\n      <p style=\"margin:0 0 16px;font-size:14px;color:#cbd5e1;line-height:1.6;\">\n        <strong>${ctx.projectTitle}</strong> projesindeki bir görev durumu güncellendi:\n      </p>\n      <div style=\"background:#111c33;border:1px solid #1e3a5f;border-radius:10px;padding:14px 16px;font-size:14px;line-height:1.7;\">\n        <div><strong>Görev:</strong> ${ctx.taskTitle}</div>\n        <div><strong>Sorumlu:</strong> ${ctx.assigneeName}</div>\n        <div><strong>Durum Değişikliği:</strong> ${ctx.oldStatus} &rarr; <span style=\"color:#38bdf8;font-weight:700;\">${badgeText}</span></div>\n      </div>\n      <div style=\"text-align:center;margin-top:22px;\">\n        <a href=\"${appUrl}\" style=\"display:inline-block;background:#0ea5e9;color:#ffffff;text-decoration:none;font-weight:700;padding:11px 24px;border-radius:9px;\">Panelde İncele</a>\n      </div>\n    </td></tr>\n    <tr><td style=\"padding:14px 24px;border-top:1px solid #1e293b;font-size:12px;color:#64748b;text-align:center;\">COD+ Asistan · Anlık Bildirim Servisi</td></tr>\n  </table>\n</body></html>`;\nreturn [{ json: { skip: false, to: user.email, subject, html, discordText: `📌 **${ctx.projectTitle}** | **${ctx.taskTitle}** (${ctx.assigneeName}) → **${badgeText}**` } }];"
+      },
+      "id": "w2-build-email",
+      "name": "Build Notification HTML",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1830, 190]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.RESEND_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"from\": \"{{ $env.RESEND_FROM_EMAIL || 'COD+ Asistan <noreply@codplus.example.com>' }}\",\n  \"to\": [\"{{ $json.to }}\"],\n  \"reply_to\": \"{{ $env.RESEND_REPLY_TO || 'destek@codplus.example.com' }}\",\n  \"subject\": {{ JSON.stringify($json.subject) }},\n  \"html\": {{ JSON.stringify($json.html) }}\n}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "w2-send-email",
+      "name": "Send Notification Email (Resend)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [2060, 190]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"ok\":true,\"workflow\":\"02-task-notifications\"}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "w2-respond-200",
+      "name": "Respond 200 OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [2290, 260]
+    }
+  ],
+  "connections": {
+    "Supabase Task Update Webhook": {
+      "main": [[{ "node": "Verify x-codplus-secret", "type": "main", "index": 0 }]]
+    },
+    "Verify x-codplus-secret": {
+      "main": [
+        [{ "node": "Did Status Change?", "type": "main", "index": 0 }],
+        [{ "node": "Respond 401 Unauthorized", "type": "main", "index": 0 }]
+      ]
+    },
+    "Did Status Change?": {
+      "main": [
+        [{ "node": "Fetch Project Stakeholders", "type": "main", "index": 0 }],
+        [{ "node": "Respond 200 No-Op", "type": "main", "index": 0 }]
+      ]
+    },
+    "Fetch Project Stakeholders": {
+      "main": [[{ "node": "Determine Recipient Role", "type": "main", "index": 0 }]]
+    },
+    "Determine Recipient Role": {
+      "main": [[{ "node": "Switch by Target Role", "type": "main", "index": 0 }]]
+    },
+    "Switch by Target Role": {
+      "main": [
+        [{ "node": "Fetch Manager Contact", "type": "main", "index": 0 }],
+        [{ "node": "Fetch Advisor Contact", "type": "main", "index": 0 }],
+        [{ "node": "Respond 200 OK", "type": "main", "index": 0 }]
+      ]
+    },
+    "Fetch Manager Contact": {
+      "main": [[{ "node": "Build Notification HTML", "type": "main", "index": 0 }]]
+    },
+    "Fetch Advisor Contact": {
+      "main": [[{ "node": "Build Notification HTML", "type": "main", "index": 0 }]]
+    },
+    "Build Notification HTML": {
+      "main": [[{ "node": "Send Notification Email (Resend)", "type": "main", "index": 0 }]]
+    },
+    "Send Notification Email (Resend)": {
+      "main": [[{ "node": "Respond 200 OK", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": [{ "name": "COD+" }, { "name": "Notifications" }]
+}

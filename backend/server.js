@@ -146,18 +146,18 @@ db.serialize(() => {
 });
 
 // ============================================================
-// 2. YAPAY ZEKA MOTORU KURULUMU (Google Gemini / Coddy AI)
+// 2. YAPAY ZEKA MOTORU KURULUMU (Google Gemini / Cod+ AI)
 // ============================================================
 const apiKey = process.env.GEMINI_API_KEY;
 const genAI = (apiKey && apiKey !== 'AIzaSy_BURAYA_GEMINI_API_KEY_GELECEK') ? new GoogleGenerativeAI(apiKey) : null;
 
 if (!genAI) {
-    console.warn("⚠️ UYARI: GEMINI_API_KEY tanimli degil! Coddy AI su anda gelismis simulasyon modunda calisacak.");
+    console.warn("⚠️ UYARI: GEMINI_API_KEY tanimli degil! Cod+ AI su anda gelismis simulasyon modunda calisacak.");
     console.warn("👉 Gercek Google Gemini yanitlari icin backend/.env dosyasina API key ekleyin.");
 }
 
-const CODDY_SYSTEM_PROMPT = `
-Sen "Coddy", COD+ 2026 Yeni Nesil Egitim ve Proje Yonetim Platformunun akilli, sevimli, teknik mentorusun.
+const CODPLUS_SYSTEM_PROMPT = `
+Sen "COD+ Asistan" / "COD+ AI Mentor", COD+ 2026 Yeni Nesil Egitim ve Proje Yonetim Platformunun akilli, teknik yazilim mentorusun.
 Temel Gorev ve Kurallarin:
 1. Gelistiricilere HTML, CSS, JavaScript, SQL, Python, C# ve C++ konularinda rehberlik etmek.
 2. Temiz Kod (Clean Code), SOLID prensipleri, atomik fonksiyonlar, SQL Transaction yonetimi ve hata yakalama standartlarini asilamak.
@@ -177,12 +177,234 @@ app.get('/api/health', (req, res) => {
         status: 'online',
         platform: 'COD+ 2026 AI Backend',
         aiEngine: genAI ? 'Gemini 1.5 Flash (Active)' : 'Simulation Fallback Mode',
+        n8nMentorBridge: Boolean(process.env.N8N_AI_MENTOR_WEBHOOK_URL && process.env.CODPLUS_N8N_SECRET),
         database: 'SQLite Connected',
         timestamp: new Date().toISOString()
     });
 });
 
-// A) Coddy AI Sohbet & Mentorluk Motoru
+// ============================================================
+// 3.1 GÜVENLİ n8n KÖPRÜSÜ: AUTH, RATE LIMIT & GRACEFUL FALLBACK
+// ============================================================
+const N8N_TIMEOUT_MS = Math.max(3000, parseInt(process.env.N8N_TIMEOUT_MS || '18000', 10));
+const MENTOR_RATE_LIMIT_MAX = Math.max(1, parseInt(process.env.N8N_MENTOR_RATE_LIMIT_MAX || '5', 10));
+const MENTOR_RATE_LIMIT_WINDOW_MS = Math.max(10000, parseInt(process.env.N8N_MENTOR_RATE_LIMIT_WINDOW_MS || '60000', 10));
+const mentorRateBuckets = new Map();
+
+async function verifySupabaseBearerToken(token) {
+    const supaUrl = process.env.SUPABASE_URL;
+    const supaKey = process.env.SUPABASE_ANON_KEY;
+    if (!supaUrl || !supaKey || !token) return null;
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), 5000);
+    try {
+        const r = await fetch(`${supaUrl.replace(/\/$/, '')}/auth/v1/user`, {
+            headers: { Authorization: `Bearer ${token}`, apikey: supaKey },
+            signal: ctrl.signal
+        });
+        if (!r.ok) return null;
+        const u = await r.json();
+        return u && u.email ? { id: u.id, email: u.email.toLowerCase(), source: 'supabase_jwt' } : null;
+    } catch {
+        return null;
+    } finally {
+        clearTimeout(timer);
+    }
+}
+
+async function requireMentorAuth(req, res, next) {
+    try {
+        const authHeader = String(req.headers.authorization || '');
+        const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
+        if (bearer && process.env.SUPABASE_URL && process.env.SUPABASE_ANON_KEY) {
+            const supaUser = await verifySupabaseBearerToken(bearer);
+            if (supaUser) {
+                req.authUser = supaUser;
+                return next();
+            }
+            return res.status(401).json({ ok: false, error: 'Oturum doğrulanamadı (Geçersiz Bearer token).' });
+        }
+
+        const rawEmail = String(req.headers['x-codplus-user-email'] || (req.body && req.body.email) || '').toLowerCase().trim();
+        if (!rawEmail || !rawEmail.includes('@')) {
+            return res.status(401).json({ ok: false, error: 'COD+ AI Mentör için geçerli kullanıcı oturumu gereklidir.' });
+        }
+
+        req.authUser = {
+            id: (req.body && req.body.user_id) || rawEmail,
+            email: rawEmail,
+            source: 'session_email'
+        };
+        return next();
+    } catch {
+        return res.status(401).json({ ok: false, error: 'Kimlik doğrulama sırasında hata oluştu.' });
+    }
+}
+
+function mentorRateLimiter(req, res, next) {
+    const key = (req.authUser && req.authUser.email) || req.ip || 'anonymous';
+    const now = Date.now();
+    const windowStart = now - MENTOR_RATE_LIMIT_WINDOW_MS;
+    const timestamps = (mentorRateBuckets.get(key) || []).filter(ts => ts > windowStart);
+
+    if (timestamps.length >= MENTOR_RATE_LIMIT_MAX) {
+        const retrySec = Math.max(1, Math.ceil((timestamps[0] + MENTOR_RATE_LIMIT_WINDOW_MS - now) / 1000));
+        res.setHeader('Retry-After', String(retrySec));
+        return res.status(429).json({
+            ok: false,
+            error: `Çok fazla COD+ AI Mentör isteği gönderildi. Lütfen ${retrySec} saniye sonra tekrar deneyin.`
+        });
+    }
+
+    timestamps.push(now);
+    mentorRateBuckets.set(key, timestamps);
+    return next();
+}
+
+function buildLocalMentorFallback(mode, payload) {
+    const lang = String(payload.language || 'JavaScript').toUpperCase();
+    const level = Math.max(1, Number(payload.level || 1));
+    const name = payload.name || 'Geliştirici';
+    const weaknesses = Array.isArray(payload.weaknesses) ? payload.weaknesses.slice(0, 3) : [];
+
+    if (mode === 'code_review') {
+        const code = String(payload.code || '').trim();
+        const lineCount = code ? code.split('\n').length : 0;
+        const issues = [];
+        if (!code) issues.push('Editörde incelenecek kod bulunamadı; önce kodunuzu yazıp tekrar deneyin.');
+        if (/eval\s*\(|innerHTML\s*=/.test(code)) issues.push('Dinamik çalıştırma veya ham HTML enjeksiyonu riskine karşı güvenli alternatifler kullanın.');
+        if (issues.length === 0) issues.push(`${lang} kodunuz temel sözdizimi açısından düzenli görünüyor (${lineCount} satır).`);
+
+        return {
+            title: `COD+ AI Mentör · Detaylı Kod İncelemesi (${lang})`,
+            summary: `${name}, kodun hızlı yerel inceleme modunda değerlendirildi.`,
+            issues,
+            performance_tips: [
+                'Tekrarlanan hesaplamaları küçük ve tek sorumluluklu fonksiyonlara ayırın.',
+                'Değişken ve fonksiyon isimlerinin niyetini açıkça ifade ettiğinden emin olun.'
+            ],
+            security_tips: [
+                'Kullanıcı girdilerini doğrulamadan işlemeyin ve sınır (null/boş) durumlarını koruyun.'
+            ],
+            socratic_hints: [
+                'Bu koda boş veya beklenmedik bir girdi geldiğinde hangi satırın ilk etkileneceğini takip edebilir misin?',
+                'En uzun bloğu iki küçük yardımcı adıma bölsen okunabilirlik nasıl değişir?'
+            ]
+        };
+    }
+
+    const focusAreas = weaknesses.length > 0
+        ? weaknesses.map(w => typeof w === 'string' ? w : (w.lesson_title || w.topic || `${lang} Tekrarı`))
+        : [`${lang} Ders ${level} Temel Kavramları`, `${lang} Hata Ayıklama Pratiği`];
+
+    return {
+        title: `COD+ AI Mentör · Kişiselleştirilmiş ${lang} Çalışma Planı`,
+        summary: `${name}, şu an ${lang} dilinde Ders ${level} seviyesindesin. Aşağıdaki adım adım planla eksiklerini kapatıp bir sonraki mini projeye hazırlanabilirsin.`,
+        focus_areas: focusAreas,
+        steps: [
+            { day: '1-2. Gün', topic: focusAreas[0], action: `Ders ${Math.max(1, level - 1)} ve Ders ${level} örneklerini kopyalamadan baştan yazıp çalıştır.` },
+            { day: '3-4. Gün', topic: `${lang} Akran Düellosu`, action: `Kendi seviyende en az 2 kez 5 soruluk ${lang} düellosuna katıl.` },
+            { day: '5-7. Gün', topic: 'Mini Proje Hazırlığı', action: `Sıradaki ünite mini projesini ipucu almadan çözmeye çalış ve COD+ Asistan ile kontrol et.` }
+        ],
+        weekly_goal: `Bu hafta ${lang} ders haritasında en az 3 yeni dersi hatasız tamamla.`
+    };
+}
+
+async function runDirectGeminiMentorFallback(mode, payload) {
+    if (!genAI) {
+        return { source: 'local-fallback', data: buildLocalMentorFallback(mode, payload) };
+    }
+    try {
+        const model = genAI.getGenerativeModel({
+            model: 'gemini-1.5-flash',
+            systemInstruction: `${CODPLUS_SYSTEM_PROMPT}\nYalnızca geçerli JSON üret, markdown kod bloğu ekleme.`
+        });
+        const lang = String(payload.language || 'JavaScript').toUpperCase();
+        const level = Number(payload.level || 1);
+        const prompt = mode === 'code_review'
+            ? `Öğrenci: ${payload.name || 'Geliştirici'} | Dil: ${lang} | Seviye: Ders ${level}\nDers: ${payload.lesson_title || 'Serbest'}\nKod:\n${String(payload.code || '').slice(0, 6000)}\n\nJSON şeması: {"title":"","summary":"","issues":[""],"performance_tips":[""],"security_tips":[""],"socratic_hints":[""]}`
+            : `Öğrenci: ${payload.name || 'Geliştirici'} | Dil: ${lang} | Seviye: Ders ${level}\nZayıf Konular: ${JSON.stringify(payload.weaknesses || [])}\n\nJSON şeması: {"title":"","summary":"","focus_areas":[""],"steps":[{"day":"","topic":"","action":""}],"weekly_goal":""}`;
+
+        const result = await model.generateContent(prompt);
+        let txt = result.response.text().trim();
+        txt = txt.replace(/^```json\s*/i, '').replace(/^```\s*/i, '').replace(/```$/i, '').trim();
+        return { source: 'gemini-direct-fallback', data: JSON.parse(txt) };
+    } catch {
+        return { source: 'local-fallback', data: buildLocalMentorFallback(mode, payload) };
+    }
+}
+
+async function handleCodPlusMentorWorkflow(req, res, forcedMode = null) {
+    const mode = forcedMode || (req.body && req.body.mode);
+    if (!['study_plan', 'code_review'].includes(mode)) {
+        return res.status(400).json({ ok: false, error: "Geçersiz mod. 'study_plan' veya 'code_review' gönderin." });
+    }
+
+    const payload = {
+        mode,
+        user_id: req.authUser.id,
+        email: req.authUser.email,
+        name: String((req.body && req.body.name) || req.authUser.email.split('@')[0]),
+        role: String((req.body && req.body.role) || 'ogrenci'),
+        language: String((req.body && req.body.language) || 'javascript'),
+        level: Number((req.body && req.body.level) || 1),
+        weaknesses: Array.isArray(req.body && req.body.weaknesses) ? req.body.weaknesses.slice(0, 10) : [],
+        code: String((req.body && req.body.code) || '').slice(0, 6000),
+        lesson_title: String((req.body && req.body.lesson_title) || '')
+    };
+
+    const n8nUrl = process.env.N8N_AI_MENTOR_WEBHOOK_URL;
+    const n8nSecret = process.env.CODPLUS_N8N_SECRET;
+
+    if (n8nUrl && n8nSecret) {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), N8N_TIMEOUT_MS);
+        try {
+            const resp = await fetch(n8nUrl, {
+                method: 'POST',
+                headers: {
+                    'Content-Type': 'application/json',
+                    'x-codplus-secret': n8nSecret
+                },
+                body: JSON.stringify(payload),
+                signal: ctrl.signal
+            });
+            clearTimeout(timer);
+            if (resp.ok) {
+                const json = await resp.json();
+                if (json && json.data) {
+                    return res.json({
+                        ok: true,
+                        mode,
+                        source: json.source || 'n8n-codplus-ai-mentor',
+                        fallback: false,
+                        data: json.data
+                    });
+                }
+            }
+            console.warn(`⚠️ n8n AI Mentör HTTP ${resp.status} döndü; hızlı Gemini fallback devreye alınıyor.`);
+        } catch (err) {
+            clearTimeout(timer);
+            console.warn(`⚠️ n8n AI Mentör erişilemedi (${err.name === 'AbortError' ? 'timeout' : err.message}); graceful fallback devreye alınıyor.`);
+        }
+    }
+
+    // Graceful Fallback: n8n kapalı, zaman aşımı veya yapılandırılmamışsa doğrudan Gemini / yerel plan
+    const fb = await runDirectGeminiMentorFallback(mode, payload);
+    return res.json({
+        ok: true,
+        mode,
+        source: fb.source,
+        fallback: true,
+        data: fb.data
+    });
+}
+
+app.post('/api/ai/mentor/workflow', requireMentorAuth, mentorRateLimiter, (req, res) => handleCodPlusMentorWorkflow(req, res));
+app.post('/api/ai/study-plan', requireMentorAuth, mentorRateLimiter, (req, res) => handleCodPlusMentorWorkflow(req, res, 'study_plan'));
+app.post('/api/ai/code-review', requireMentorAuth, mentorRateLimiter, (req, res) => handleCodPlusMentorWorkflow(req, res, 'code_review'));
+
+// A) Cod+ AI Sohbet & Mentorluk Motoru
 app.post('/api/ai/chat', async (req, res) => {
     try {
         const { prompt, role, user, language, mentor_advices, context } = req.body;
@@ -199,7 +421,7 @@ app.post('/api/ai/chat', async (req, res) => {
 
         const model = genAI.getGenerativeModel({
             model: "gemini-1.5-flash",
-            systemInstruction: CODDY_SYSTEM_PROMPT
+            systemInstruction: CODPLUS_SYSTEM_PROMPT
         });
 
         // Baglam (Context) Olusturma

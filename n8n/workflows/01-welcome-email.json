@@ -1,0 +1,165 @@
+{
+  "name": "COD+ 01 - Hoş Geldin E-postası (Supabase INSERT)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "codplus-welcome-email",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "w1-webhook",
+      "name": "Supabase User Insert Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict"
+          },
+          "conditions": [
+            {
+              "id": "sec-check-1",
+              "leftValue": "={{ $json.headers['x-codplus-secret'] || $json.headers['X-Codplus-Secret'] || '' }}",
+              "rightValue": "={{ $env.CODPLUS_N8N_SECRET }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "w1-verify-secret",
+      "name": "Verify x-codplus-secret",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"ok\":false,\"error\":\"Unauthorized: invalid x-codplus-secret\"}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "w1-respond-401",
+      "name": "Respond 401 Unauthorized",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [720, 480]
+    },
+    {
+      "parameters": {
+        "jsCode": "const body = $input.first().json.body || {};\nconst record = body.record || body;\nconst email = String(record.email || '').trim();\nif (!email || !email.includes('@')) {\n  return [{ json: { skip: true, reason: 'missing_email' } }];\n}\nconst displayName = String(record.username || record.name || email.split('@')[0]).trim();\nconst appUrl = $env.CODPLUS_APP_URL || 'https://codplus.example.com';\nconst subject = \"COD+'a Hoş Geldin! 🚀\";\nconst html = `\n<!DOCTYPE html>\n<html lang=\"tr\">\n<head><meta charset=\"UTF-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1.0\"></head>\n<body style=\"margin:0;padding:0;background:#0b1120;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#e2e8f0;\">\n  <table role=\"presentation\" width=\"100%\" cellspacing=\"0\" cellpadding=\"0\" style=\"padding:28px 14px;\">\n    <tr><td align=\"center\">\n      <table role=\"presentation\" width=\"100%\" style=\"max-width:580px;background:#0f172a;border:1px solid #1e293b;border-radius:16px;overflow:hidden;\">\n        <tr>\n          <td style=\"padding:24px 28px;background:linear-gradient(135deg,#0284c7,#0f172a);border-bottom:1px solid #1e293b;\">\n            <div style=\"font-size:22px;font-weight:800;color:#ffffff;letter-spacing:0.4px;\">COD+ 2026</div>\n            <div style=\"font-size:13px;color:#bae6fd;margin-top:4px;\">Yeni Nesil Etkileşimli Yazılım Eğitim Platformu</div>\n          </td>\n        </tr>\n        <tr>\n          <td style=\"padding:28px;\">\n            <h1 style=\"margin:0 0 14px;font-size:20px;color:#f8fafc;\">Merhaba ${displayName}, COD+'a hoş geldin! 🚀</h1>\n            <p style=\"margin:0 0 14px;font-size:15px;line-height:1.65;color:#cbd5e1;\">\n              Seni aramızda görmekten mutluluk duyuyoruz. Birlikte öğrenerek yeni projelere yelken açma zamanı!\n            </p>\n            <p style=\"margin:0 0 22px;font-size:14px;line-height:1.65;color:#94a3b8;\">\n              İlk adım olarak ders haritandan hedef dilini seçebilir, etkileşimli IDE'de kodlarını anında test edebilir ve takıldığın her an <strong>COD+ Asistan</strong> ile ipuçları alabilirsin.\n            </p>\n            <div style=\"text-align:center;margin:26px 0;\">\n              <a href=\"${appUrl}\" style=\"display:inline-block;background:#0ea5e9;color:#ffffff;text-decoration:none;font-weight:700;font-size:15px;padding:13px 28px;border-radius:10px;\">Ders Haritasına Başla</a>\n            </div>\n            <div style=\"background:#111c33;border:1px solid #1e3a5f;border-radius:10px;padding:14px 16px;font-size:13px;color:#cbd5e1;\">\n              <strong>Hızlı Başlangıç İpuçları:</strong>\n              <ul style=\"margin:8px 0 0;padding-left:18px;line-height:1.6;\">\n                <li>Seviye tespit testiyle bildiğin konuları hızla geç.</li>\n                <li>Her 10 derste bir mini proje ile öğrendiklerini pekiştir.</li>\n                <li>Akran düellolarıyla kendi seviyendeki sorularda pratik yap.</li>\n              </ul>\n            </div>\n          </td>\n        </tr>\n        <tr>\n          <td style=\"padding:16px 28px;border-top:1px solid #1e293b;font-size:12px;color:#64748b;text-align:center;\">\n            COD+ Asistan · COD+ 2026 Eğitim Platformu\n          </td>\n        </tr>\n      </table>\n    </td></tr>\n  </table>\n</body>\n</html>`;\n\nreturn [{ json: { skip: false, to: email, subject, html, displayName } }];"
+      },
+      "id": "w1-build-email",
+      "name": "Build Welcome HTML Email",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [720, 220]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "skip-check",
+              "leftValue": "={{ $json.skip }}",
+              "rightValue": false,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      },
+      "id": "w1-if-valid-email",
+      "name": "Has Valid Email?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [950, 220]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.resend.com/emails",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.RESEND_API_KEY }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"from\": \"{{ $env.RESEND_FROM_EMAIL || 'COD+ Asistan <noreply@codplus.example.com>' }}\",\n  \"to\": [\"{{ $json.to }}\"],\n  \"reply_to\": \"{{ $env.RESEND_REPLY_TO || 'destek@codplus.example.com' }}\",\n  \"subject\": {{ JSON.stringify($json.subject) }},\n  \"html\": {{ JSON.stringify($json.html) }}\n}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "w1-send-resend",
+      "name": "Send Welcome Email (Resend)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1190, 160]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"ok\":true,\"workflow\":\"01-welcome-email\"}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "w1-respond-200",
+      "name": "Respond 200 OK",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1430, 220]
+    }
+  ],
+  "connections": {
+    "Supabase User Insert Webhook": {
+      "main": [[{ "node": "Verify x-codplus-secret", "type": "main", "index": 0 }]]
+    },
+    "Verify x-codplus-secret": {
+      "main": [
+        [{ "node": "Build Welcome HTML Email", "type": "main", "index": 0 }],
+        [{ "node": "Respond 401 Unauthorized", "type": "main", "index": 0 }]
+      ]
+    },
+    "Build Welcome HTML Email": {
+      "main": [[{ "node": "Has Valid Email?", "type": "main", "index": 0 }]]
+    },
+    "Has Valid Email?": {
+      "main": [
+        [{ "node": "Send Welcome Email (Resend)", "type": "main", "index": 0 }],
+        [{ "node": "Respond 200 OK", "type": "main", "index": 0 }]
+      ]
+    },
+    "Send Welcome Email (Resend)": {
+      "main": [[{ "node": "Respond 200 OK", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": [{ "name": "COD+" }, { "name": "Onboarding" }]
+}

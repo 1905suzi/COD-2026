@@ -1,6 +1,6 @@
 # 🤖 COD+ 2026 — Backend & Yapay Zeka Entegrasyon Rehberi (Esma İçin)
 
-Bu klasör (`backend/`), **COD+ 2026** platformunun **Yapay Zeka (Coddy AI)** ve **Veritabanı (SQLite / PostgreSQL / MongoDB)** mimarisini yönetmek üzere hazırlanmıştır.
+Bu klasör (`backend/`), **COD+ 2026** platformunun **Yapay Zeka (Cod+ AI)** ve **Veritabanı (SQLite / PostgreSQL / MongoDB)** mimarisini yönetmek üzere hazırlanmıştır.
 
 ---
 
@@ -47,7 +47,7 @@ Frontend (`script.js`), aşağıdaki endpoint'lerle otomatik haberleşir:
 | `GET` | `/api/health` | Sunucu ve AI durum kontrolü | - |
 | `GET` | `/api/users/mock` | Hazır Mock Öğrenci ve Danışman bilgileri | - |
 | `POST` | `/api/auth/login` | Kullanıcı giriş ve otomatik kayıt | `{ email, password, name, role }` |
-| `POST` | `/api/ai/chat` | Coddy AI sohbeti ve mentörlük | `{ prompt, role, user, language, mentor_advices, context }` |
+| `POST` | `/api/ai/chat` | Cod+ AI sohbeti ve mentörlük | `{ prompt, role, user, language, mentor_advices, context }` |
 | `POST` | `/api/ai/explain-code` | IDE satır satır kod analizi | `{ code, language }` |
 | `GET` | `/api/projects` | Tüm projeleri listeler | - |
 | `POST` | `/api/projects` | Yeni proje ve açık pozisyon ekler | `{ id, title, desc, domain, leadName, ... }` |

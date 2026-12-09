@@ -26,7 +26,7 @@ html, body {
 }
 
 body {
-    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    font-family: 'Plus Jakarta Sans', 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Apple Color Emoji', sans-serif;
     font-weight: 400;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
@@ -1214,18 +1214,18 @@ body {
 }
 
 /* ========================================================
-   CODDY STYLE UI ENHANCEMENTS
+   Cod+ STYLE UI ENHANCEMENTS
    ======================================================== */
 
-/* Coddy Stats Bar (Top Gamification Pills) */
-.coddy-stats-bar {
+/* Cod+ Stats Bar (Top Gamification Pills) */
+.codplus-stats-bar {
     display: flex;
     align-items: center;
     gap: 12px;
     flex-wrap: wrap;
 }
 
-.coddy-stat-item {
+.codplus-stat-item {
     display: flex;
     align-items: center;
     gap: 7px;
@@ -1240,11 +1240,11 @@ body {
     transition: transform 0.2s ease, border-color 0.2s ease;
     user-select: none;
 }
-.coddy-stat-item:hover {
+.codplus-stat-item:hover {
     transform: translateY(-2px);
 }
 
-.coddy-stat-item .stat-icon {
+.codplus-stat-item .stat-icon {
     font-size: 16px;
     filter: drop-shadow(0 2px 4px rgba(0,0,0,0.3));
 }
@@ -1266,8 +1266,8 @@ body {
     text-transform: uppercase;
 }
 
-/* Coddy Mascot Banner (Roadmap Welcome Card) */
-.coddy-mascot-banner {
+/* Cod+ Mascot Banner (Roadmap Welcome Card) */
+.codplus-mascot-banner {
     display: flex;
     align-items: center;
     gap: 16px;
@@ -1284,23 +1284,23 @@ body {
     position: relative;
     overflow: hidden;
 }
-.coddy-mascot-banner:hover {
+.codplus-mascot-banner:hover {
     transform: translateY(-3px) scale(1.01);
     border-color: rgba(56, 189, 248, 0.6);
     box-shadow: 0 15px 35px -5px rgba(56, 189, 248, 0.25);
 }
-.coddy-mascot-banner:active {
+.codplus-mascot-banner:active {
     transform: scale(0.99);
 }
 
-.coddy-mini-robot-wrap {
+.codplus-mini-robot-wrap {
     flex-shrink: 0;
 }
 
-.coddy-bubble-content {
+.codplus-bubble-content {
     flex: 1;
 }
-.coddy-bubble-name {
+.codplus-bubble-name {
     font-size: 14px;
     font-weight: 800;
     color: #38bdf8;
@@ -1309,7 +1309,7 @@ body {
     align-items: center;
     gap: 8px;
 }
-.coddy-bubble-name span {
+.codplus-bubble-name span {
     font-size: 10px;
     background: rgba(56, 189, 248, 0.15);
     color: #93c5fd;
@@ -1318,17 +1318,17 @@ body {
     font-weight: 600;
 }
 
-.coddy-bubble-text {
+.codplus-bubble-text {
     font-size: 14px;
     line-height: 1.45;
     color: #f1f5f9;
     font-style: italic;
 }
 
-.coddy-bubble-action {
+.codplus-bubble-action {
     flex-shrink: 0;
 }
-.btn-coddy-poke {
+.btn-codplus-poke {
     width: 38px;
     height: 38px;
     border-radius: 50%;
@@ -1342,13 +1342,13 @@ body {
     justify-content: center;
     transition: transform 0.2s ease, background 0.2s ease;
 }
-.btn-coddy-poke:hover {
+.btn-codplus-poke:hover {
     transform: rotate(20deg) scale(1.1);
     background: rgba(251, 191, 36, 0.2);
 }
 
-/* Coddy Level-Up Celebration Modal */
-.coddy-modal-overlay {
+/* Cod+ Level-Up Celebration Modal */
+.codplus-modal-overlay {
     position: fixed;
     inset: 0;
     background: rgba(2, 6, 23, 0.8);
@@ -1363,7 +1363,7 @@ body {
     box-sizing: border-box;
 }
 
-.coddy-modal-card {
+.codplus-modal-card {
     background: linear-gradient(145deg, #1e293b, #0f172a);
     border: 2px solid rgba(56, 189, 248, 0.4);
     box-shadow: 0 25px 60px -15px rgba(0, 0, 0, 0.7), 0 0 40px rgba(56, 189, 248, 0.2);
@@ -1374,36 +1374,36 @@ body {
     overflow-y: auto;
     padding: 32px 26px;
     text-align: center;
-    animation: coddyPopIn 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+    animation: codplusPopIn 0.35s cubic-bezier(0.175, 0.885, 0.32, 1.275);
     position: relative;
     box-sizing: border-box;
 }
 
-.coddy-modal-stars {
+.codplus-modal-stars {
     font-size: 24px;
     margin-bottom: 8px;
-    animation: coddyStarsTwinkle 1.5s infinite alternate;
+    animation: codplusStarsTwinkle 1.5s infinite alternate;
 }
 
-.coddy-modal-robot-wrap {
+.codplus-modal-robot-wrap {
     margin-bottom: 12px;
 }
 
-.coddy-modal-card h2 {
+.codplus-modal-card h2 {
     font-size: 26px;
     font-weight: 900;
     color: #f8fafc;
     margin-bottom: 8px;
 }
 
-.coddy-modal-card p {
+.codplus-modal-card p {
     font-size: 14px;
     color: #94a3b8;
     margin-bottom: 24px;
     line-height: 1.5;
 }
 
-.coddy-rewards-row {
+.codplus-rewards-row {
     display: flex;
     justify-content: center;
     gap: 10px;
@@ -1411,7 +1411,7 @@ body {
     flex-wrap: wrap;
 }
 
-.coddy-reward-pill {
+.codplus-reward-pill {
     background: rgba(255, 255, 255, 0.06);
     border: 1px solid rgba(255, 255, 255, 0.12);
     padding: 8px 14px;
@@ -1423,16 +1423,16 @@ body {
     align-items: center;
     gap: 6px;
 }
-.coddy-reward-pill .rew-icon {
+.codplus-reward-pill .rew-icon {
     font-size: 15px;
 }
 
-@keyframes coddyPopIn {
+@keyframes codplusPopIn {
     0% { transform: scale(0.7) translateY(40px); opacity: 0; }
     100% { transform: scale(1) translateY(0); opacity: 1; }
 }
 
-@keyframes coddyStarsTwinkle {
+@keyframes codplusStarsTwinkle {
     0% { transform: scale(0.9); opacity: 0.7; }
     100% { transform: scale(1.15); opacity: 1; }
 }
@@ -1683,7 +1683,7 @@ body {
 }
 
 /* ============================================================ */
-/* MENTÖR, PROJELER, EKİP, ARKADAŞLAR, SOHBET & CODDY AI STİLLERİ */
+/* MENTÖR, PROJELER, EKİP, ARKADAŞLAR, SOHBET & Cod+ AI STİLLERİ */
 /* ============================================================ */
 
 /* Sidebar Robot AI Launcher */
@@ -1869,8 +1869,8 @@ body {
     border: 1px solid rgba(255, 255, 255, 0.08);
 }
 
-/* Taşınabilir Coddy AI Asistanı */
-#coddy-ai-widget {
+/* Taşınabilir Cod+ AI Asistanı */
+#codplus-ai-widget {
     position: fixed;
     left: 95px;
     top: 80px;
@@ -1890,12 +1890,12 @@ body {
     display: flex;
     flex-direction: column;
     overflow: hidden;
-    animation: coddyPopIn 0.3s ease;
+    animation: codplusPopIn 0.3s ease;
     box-sizing: border-box;
     transition: box-shadow 0.2s ease, border-color 0.2s ease;
 }
 
-.coddy-ai-handle {
+.codplus-ai-handle {
     cursor: move;
     user-select: none;
     touch-action: none;
@@ -1965,12 +1965,12 @@ body {
     color: #ffffff;
 }
 
-body.coddy-ai-interacting,
-body.coddy-ai-interacting * {
+body.codplus-ai-interacting,
+body.codplus-ai-interacting * {
     user-select: none !important;
 }
 
-body.coddy-ai-interacting iframe {
+body.codplus-ai-interacting iframe {
     pointer-events: none !important;
 }
 
@@ -1980,12 +1980,12 @@ body.coddy-ai-interacting iframe {
     margin-right: -2px;
 }
 
-#coddy-ai-widget.ai-expanded {
+#codplus-ai-widget.ai-expanded {
     box-shadow: 0 30px 80px rgba(0, 0, 0, 0.8), 0 0 45px rgba(0, 242, 254, 0.28);
     border-color: rgba(0, 242, 254, 0.65);
 }
 
-#coddy-ai-widget.ai-minimized .ai-resize-handle {
+#codplus-ai-widget.ai-minimized .ai-resize-handle {
     display: none;
 }
 
@@ -2048,32 +2048,32 @@ body.coddy-ai-interacting iframe {
     cursor: nesw-resize;
 }
 
-#coddy-ai-widget .ai-quick-pills,
-#coddy-ai-chat-stream {
+#codplus-ai-widget .ai-quick-pills,
+#codplus-ai-chat-stream {
     scrollbar-width: thin;
     scrollbar-color: rgba(56, 189, 248, 0.45) rgba(15, 23, 42, 0.35);
 }
 
-#coddy-ai-widget .ai-quick-pills::-webkit-scrollbar,
-#coddy-ai-chat-stream::-webkit-scrollbar {
+#codplus-ai-widget .ai-quick-pills::-webkit-scrollbar,
+#codplus-ai-chat-stream::-webkit-scrollbar {
     width: 6px;
     height: 6px;
 }
 
-#coddy-ai-widget .ai-quick-pills::-webkit-scrollbar-track,
-#coddy-ai-chat-stream::-webkit-scrollbar-track {
+#codplus-ai-widget .ai-quick-pills::-webkit-scrollbar-track,
+#codplus-ai-chat-stream::-webkit-scrollbar-track {
     background: rgba(15, 23, 42, 0.35);
     border-radius: 6px;
 }
 
-#coddy-ai-widget .ai-quick-pills::-webkit-scrollbar-thumb,
-#coddy-ai-chat-stream::-webkit-scrollbar-thumb {
+#codplus-ai-widget .ai-quick-pills::-webkit-scrollbar-thumb,
+#codplus-ai-chat-stream::-webkit-scrollbar-thumb {
     background: rgba(56, 189, 248, 0.45);
     border-radius: 6px;
 }
 
-#coddy-ai-widget .ai-quick-pills::-webkit-scrollbar-thumb:hover,
-#coddy-ai-chat-stream::-webkit-scrollbar-thumb:hover {
+#codplus-ai-widget .ai-quick-pills::-webkit-scrollbar-thumb:hover,
+#codplus-ai-chat-stream::-webkit-scrollbar-thumb:hover {
     background: rgba(56, 189, 248, 0.72);
 }
 
@@ -2848,7 +2848,16 @@ body.mentor-mode #view-book {
     }
 
     .sidebar .logo {
-        display: none !important;
+        display: inline-flex !important;
+        align-items: center !important;
+        font-size: 13.5px !important;
+        font-weight: 900 !important;
+        letter-spacing: -0.3px !important;
+        margin: 0 4px 0 2px !important;
+        padding: 0 !important;
+        flex: 0 0 auto !important;
+        white-space: nowrap !important;
+        line-height: 1 !important;
     }
 
     .sidebar-flag-icon {
@@ -2967,13 +2976,13 @@ body.mentor-mode #view-book {
     .dash-header p {
         font-size: 13px !important;
     }
-    .coddy-stats-bar {
+    .codplus-stats-bar {
         width: 100% !important;
         display: flex !important;
         flex-wrap: wrap !important;
         gap: 6px !important;
     }
-    .coddy-stat-item {
+    .codplus-stat-item {
         padding: 6px 10px !important;
         font-size: 11.5px !important;
         flex: 1 1 calc(50% - 6px) !important;
@@ -3063,24 +3072,72 @@ body.mentor-mode #view-book {
         padding-bottom: 6px !important;
     }
 
-    /* Taşınabilir Coddy AI Asistanı (Mobilde Ekrana Tam Oturur ve Serbestçe Sürüklenebilir) */
-    #coddy-ai-widget {
-        width: calc(100vw - 16px);
+    /* Taşınabilir & Boyutlandırılabilir Cod+ AI Asistanı (Mobilde Kompakt ve Dokunmatik Boyutlandırılabilir) */
+    #codplus-ai-widget {
+        min-width: 220px;
         max-width: calc(100vw - 16px);
-        max-height: calc(100dvh - 16px);
+        max-height: calc(100dvh - 76px);
         border-radius: 16px;
     }
+    #codplus-ai-widget .ai-ctl-btn {
+        width: 28px !important;
+        height: 28px !important;
+        font-size: 13px !important;
+    }
+    #codplus-ai-widget .ai-resize-e,
+    #codplus-ai-widget .ai-resize-w {
+        width: 16px;
+    }
+    #codplus-ai-widget .ai-resize-s {
+        height: 16px;
+    }
+    #codplus-ai-widget .ai-resize-se,
+    #codplus-ai-widget .ai-resize-sw {
+        width: 30px;
+        height: 30px;
+    }
+    #codplus-ai-widget .ai-resize-se::after {
+        right: 6px;
+        bottom: 6px;
+        width: 11px;
+        height: 11px;
+        border-right: 2.5px solid rgba(56, 189, 248, 0.85);
+        border-bottom: 2.5px solid rgba(56, 189, 248, 0.85);
+    }
+    #codplus-ai-widget .ai-resize-sw::after {
+        content: "";
+        position: absolute;
+        left: 6px;
+        bottom: 6px;
+        width: 11px;
+        height: 11px;
+        border-left: 2.5px solid rgba(56, 189, 248, 0.85);
+        border-bottom: 2.5px solid rgba(56, 189, 248, 0.85);
+        border-bottom-left-radius: 2px;
+        pointer-events: none;
+    }
 
-    /* Tüm Modal Pencereler (Menü Panelleri Ekrana Tam Oturur) */
-    .coddy-modal-card {
-        width: calc(100vw - 16px) !important;
-        max-width: calc(100vw - 16px) !important;
-        max-height: calc(100dvh - 24px) !important;
+    /* Tüm Modal Pencereler & Menü Panelleri (Mobilde Ekranı Tam Kaplamadan Responsive Kart Görünümü) */
+    .codplus-modal-overlay {
+        padding: 14px 12px 74px 12px !important;
+        align-items: center !important;
+        justify-content: center !important;
+        box-sizing: border-box !important;
+    }
+    .codplus-modal-card {
+        width: min(90vw, 440px) !important;
+        max-width: min(90vw, 440px) !important;
+        max-height: 78dvh !important;
         overflow-y: auto !important;
         margin: auto !important;
-        padding: 18px 12px !important;
-        border-radius: 18px !important;
+        padding: 16px 14px !important;
+        border-radius: 20px !important;
         box-sizing: border-box !important;
+    }
+    .codplus-ide-dialog-box {
+        width: min(90vw, 420px) !important;
+        max-height: 78dvh !important;
+        overflow-y: auto !important;
     }
 
     /* Arkadaş & Ağım Modalı Mobil Uyum */
@@ -3121,10 +3178,10 @@ body.mentor-mode #view-book {
 
     /* Sohbet / Mesajlaşma Modalı Mobil Uyum */
     .chat-modal-card {
-        width: calc(100vw - 16px) !important;
-        max-width: calc(100vw - 16px) !important;
-        height: min(560px, calc(100dvh - 24px)) !important;
-        max-height: calc(100dvh - 24px) !important;
+        width: min(92vw, 460px) !important;
+        max-width: min(92vw, 460px) !important;
+        height: min(500px, 76dvh) !important;
+        max-height: 76dvh !important;
         padding: 0 !important;
     }
     .chat-messenger-body {
@@ -3199,6 +3256,10 @@ body.mentor-mode #view-book {
 
 /* 4. ÇOK KÜÇÜK TELEFONLAR (max-width: 400px) */
 @media (max-width: 400px) {
+    .sidebar .logo {
+        font-size: 12px !important;
+        margin: 0 2px !important;
+    }
     #sidebar-nav .nav-item {
         flex: 0 0 32px !important;
         width: 32px !important;
@@ -4295,7 +4356,7 @@ body.mentor-mode #view-book {
    ==================================================== */
 h1, h2, h3, h4,
 .showcase-title,
-.coddy-modal-card h2,
+.codplus-modal-card h2,
 .lb-header-text h2 {
     font-weight: 600 !important;
     letter-spacing: -0.02em;
@@ -4313,7 +4374,7 @@ button,
 .lb-tab-btn,
 .lb-row-name,
 .stat-value,
-.coddy-reward-pill {
+.codplus-reward-pill {
     font-family: inherit;
     font-weight: 500 !important;
 }
@@ -4840,7 +4901,7 @@ button,
 /* ============================================================
    COD+ MAVİ IDE BİLDİRİM & HATA DOĞRULAMA PANELİ
    ============================================================ */
-.coddy-ide-dialog-overlay {
+.codplus-ide-dialog-overlay {
     position: fixed;
     inset: 0;
     z-index: 12500;
@@ -4852,11 +4913,11 @@ button,
     backdrop-filter: blur(6px);
 }
 
-.coddy-ide-dialog-overlay.hidden {
+.codplus-ide-dialog-overlay.hidden {
     display: none !important;
 }
 
-.coddy-ide-dialog-box {
+.codplus-ide-dialog-box {
     width: 100%;
     max-width: 470px;
     background: linear-gradient(165deg, #0d1a33 0%, #091326 60%, #071020 100%);
@@ -4875,7 +4936,7 @@ button,
     to { opacity: 1; transform: scale(1) translateY(0); }
 }
 
-.coddy-ide-dialog-topbar {
+.codplus-ide-dialog-topbar {
     display: flex;
     align-items: center;
     justify-content: space-between;
@@ -4884,7 +4945,7 @@ button,
     border-bottom: 1px solid rgba(56, 189, 248, 0.22);
 }
 
-.coddy-ide-dialog-source {
+.codplus-ide-dialog-source {
     display: inline-flex;
     align-items: center;
     gap: 8px;
@@ -4903,7 +4964,7 @@ button,
     box-shadow: 0 0 8px rgba(56, 189, 248, 0.65);
 }
 
-.coddy-ide-dialog-close {
+.codplus-ide-dialog-close {
     width: 28px;
     height: 28px;
     border-radius: 8px;
@@ -4918,24 +4979,24 @@ button,
     transition: all 0.18s ease;
 }
 
-.coddy-ide-dialog-close:hover {
+.codplus-ide-dialog-close:hover {
     background: rgba(56, 189, 248, 0.15);
     border-color: rgba(56, 189, 248, 0.4);
     color: #f8fafc;
 }
 
-.coddy-ide-dialog-content {
+.codplus-ide-dialog-content {
     padding: 18px 20px 14px 20px;
 }
 
-.coddy-ide-dialog-head {
+.codplus-ide-dialog-head {
     display: flex;
     align-items: center;
     gap: 11px;
     margin-bottom: 12px;
 }
 
-.coddy-dialog-icon-badge {
+.codplus-dialog-icon-badge {
     width: 34px;
     height: 34px;
     border-radius: 10px;
@@ -4949,7 +5010,7 @@ button,
     color: #7dd3fc;
 }
 
-.coddy-ide-dialog-head h3 {
+.codplus-ide-dialog-head h3 {
     margin: 0;
     font-size: 15.5px;
     font-weight: 700;
@@ -4958,34 +5019,34 @@ button,
 }
 
 /* Dengeli renk tonları (çok göz alıcı değil, çok soluk da değil) */
-.coddy-ide-dialog-box.kind-error .coddy-dialog-icon-badge {
+.codplus-ide-dialog-box.kind-error .codplus-dialog-icon-badge {
     background: rgba(235, 122, 122, 0.12);
     border-color: rgba(235, 122, 122, 0.35);
     color: #eb7a7a;
 }
-.coddy-ide-dialog-box.kind-error .coddy-ide-dialog-head h3 {
+.codplus-ide-dialog-box.kind-error .codplus-ide-dialog-head h3 {
     color: #eb7a7a;
 }
 
-.coddy-ide-dialog-box.kind-warning .coddy-dialog-icon-badge {
+.codplus-ide-dialog-box.kind-warning .codplus-dialog-icon-badge {
     background: rgba(227, 179, 99, 0.12);
     border-color: rgba(227, 179, 99, 0.35);
     color: #e3b363;
 }
-.coddy-ide-dialog-box.kind-warning .coddy-ide-dialog-head h3 {
+.codplus-ide-dialog-box.kind-warning .codplus-ide-dialog-head h3 {
     color: #e3b363;
 }
 
-.coddy-ide-dialog-box.kind-success .coddy-dialog-icon-badge {
+.codplus-ide-dialog-box.kind-success .codplus-dialog-icon-badge {
     background: rgba(94, 199, 163, 0.12);
     border-color: rgba(94, 199, 163, 0.35);
     color: #5ec7a3;
 }
-.coddy-ide-dialog-box.kind-success .coddy-ide-dialog-head h3 {
+.codplus-ide-dialog-box.kind-success .codplus-ide-dialog-head h3 {
     color: #5ec7a3;
 }
 
-.coddy-dialog-body {
+.codplus-dialog-body {
     display: flex;
     flex-direction: column;
     gap: 8px;
@@ -4994,7 +5055,7 @@ button,
     padding-right: 2px;
 }
 
-.coddy-dialog-text {
+.codplus-dialog-text {
     margin: 0;
     font-size: 13.5px;
     line-height: 1.55;
@@ -5003,7 +5064,7 @@ button,
     word-break: break-word;
 }
 
-.coddy-dialog-detail {
+.codplus-dialog-detail {
     padding: 10px 12px;
     border-radius: 10px;
     font-size: 13.5px;
@@ -5011,21 +5072,21 @@ button,
     word-break: break-word;
 }
 
-.coddy-dialog-detail.error-accent {
+.codplus-dialog-detail.error-accent {
     background: rgba(235, 122, 122, 0.08);
     border: 1px solid rgba(217, 107, 107, 0.24);
     border-left: 3px solid #d96b6b;
     color: #f09a9a;
 }
 
-.coddy-dialog-detail.warning-accent {
+.codplus-dialog-detail.warning-accent {
     background: rgba(227, 179, 99, 0.08);
     border: 1px solid rgba(207, 160, 80, 0.24);
     border-left: 3px solid #cfa050;
     color: #ebd08f;
 }
 
-.coddy-dialog-detail.success-accent {
+.codplus-dialog-detail.success-accent {
     background: rgba(94, 199, 163, 0.08);
     border: 1px solid rgba(94, 199, 163, 0.24);
     border-left: 3px solid #5ec7a3;
@@ -5042,7 +5103,7 @@ code.ide-inline-code {
     color: #7dd3fc;
 }
 
-.coddy-dialog-meta {
+.codplus-dialog-meta {
     margin-top: 12px;
     padding: 8px 11px;
     border-radius: 10px;
@@ -5056,16 +5117,16 @@ code.ide-inline-code {
     gap: 8px;
 }
 
-.coddy-dialog-meta.lost {
+.codplus-dialog-meta.lost {
     color: #eb848e;
     border-color: rgba(235, 132, 142, 0.28);
 }
 
-.coddy-dialog-meta.hidden {
+.codplus-dialog-meta.hidden {
     display: none !important;
 }
 
-.coddy-ide-dialog-actions {
+.codplus-ide-dialog-actions {
     display: flex;
     align-items: center;
     justify-content: flex-end;
@@ -5076,7 +5137,7 @@ code.ide-inline-code {
     flex-wrap: wrap;
 }
 
-.coddy-ide-dialog-ai-btn {
+.codplus-ide-dialog-ai-btn {
     display: inline-flex;
     align-items: center;
     gap: 7px;
@@ -5092,17 +5153,17 @@ code.ide-inline-code {
     margin-right: auto;
 }
 
-.coddy-ide-dialog-ai-btn:hover {
+.codplus-ide-dialog-ai-btn:hover {
     background: rgba(37, 99, 235, 0.35);
     border-color: rgba(125, 211, 252, 0.65);
     color: #ffffff;
 }
 
-.coddy-ide-dialog-ai-btn.hidden {
+.codplus-ide-dialog-ai-btn.hidden {
     display: none !important;
 }
 
-.coddy-ide-dialog-ok-btn {
+.codplus-ide-dialog-ok-btn {
     min-width: 104px;
     padding: 9px 22px;
     border-radius: 10px;
@@ -5116,7 +5177,7 @@ code.ide-inline-code {
     transition: all 0.18s ease;
 }
 
-.coddy-ide-dialog-ok-btn:hover {
+.codplus-ide-dialog-ok-btn:hover {
     filter: brightness(1.08);
     transform: translateY(-1px);
 }
@@ -5157,7 +5218,7 @@ code.ide-inline-code {
     -webkit-user-select: none;
 }
 
-#coddy-ide-clipboard-toast {
+#codplus-ide-clipboard-toast {
     position: fixed;
     top: 22px;
     left: 50%;
@@ -5180,7 +5241,7 @@ code.ide-inline-code {
     max-width: min(92vw, 520px);
 }
 
-#coddy-ide-clipboard-toast.visible {
+#codplus-ide-clipboard-toast.visible {
     opacity: 1;
     transform: translate(-50%, 0);
 }
@@ -5275,3 +5336,30 @@ code.ide-inline-code {
 
 
 
+
+/* iOS / Apple Style Global Emoji Renderer */
+img.ios-emoji {
+    display: inline-block;
+    width: 1.18em;
+    height: 1.18em;
+    vertical-align: -0.2em;
+    margin: 0 0.05em;
+    object-fit: contain;
+    user-select: text;
+    pointer-events: none;
+}
+
+.stat-icon img.ios-emoji {
+    width: 1.24em;
+    height: 1.24em;
+    vertical-align: -0.22em;
+    margin: 0;
+}
+
+.avatar-opt-btn img.ios-emoji,
+#modal-avatar-display img.ios-emoji {
+    width: 1.15em;
+    height: 1.15em;
+    vertical-align: -0.15em;
+    margin: 0;
+}

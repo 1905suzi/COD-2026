@@ -1,7 +1,7 @@
 {
   "name": "codplus-backend",
   "version": "1.0.0",
-  "description": "COD+ 2026 Yapay Zeka (Coddy AI) ve Veritabani Backend Sunucusu",
+  "description": "COD+ 2026 Yapay Zeka (Cod+ AI) ve Veritabani Backend Sunucusu",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",

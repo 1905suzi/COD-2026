@@ -15,10 +15,11 @@
     
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
     
-    <link rel="stylesheet" href="style.css?v=57" />
+    <link rel="stylesheet" href="style.css?v=83" />
 </head>
 <body>
 
@@ -86,35 +87,6 @@
                     <!-- Sunum Yapan COD+ Cyber Robot -->
                     <div class="cute-robot-wrap showcase-robot-wrap">
                         <svg class="cute-robot showcase-robot" width="240" height="280" viewBox="0 0 220 260" xmlns="http://www.w3.org/2000/svg">
-                            <defs>
-                                <linearGradient id="cRoboBody" x1="0%" y1="0%" x2="0%" y2="100%">
-                                    <stop offset="0%" stop-color="#ffffff"/>
-                                    <stop offset="100%" stop-color="#e2e8f0"/>
-                                </linearGradient>
-                                <linearGradient id="cRoboDark" x1="0%" y1="0%" x2="0%" y2="100%">
-                                    <stop offset="0%" stop-color="#1e293b"/>
-                                    <stop offset="100%" stop-color="#0f172a"/>
-                                </linearGradient>
-                                <linearGradient id="cRoboVisor" x1="0%" y1="0%" x2="0%" y2="100%">
-                                    <stop offset="0%" stop-color="#090d16"/>
-                                    <stop offset="100%" stop-color="#0f172a"/>
-                                </linearGradient>
-                                <linearGradient id="cRoboCyan" x1="0%" y1="0%" x2="100%" y2="100%">
-                                    <stop offset="0%" stop-color="#00f2fe"/>
-                                    <stop offset="100%" stop-color="#38bdf8"/>
-                                </linearGradient>
-                                <filter id="cRoboCyanGlow" x="-30%" y="-30%" width="160%" height="160%">
-                                    <feGaussianBlur stdDeviation="4" result="blur"/>
-                                    <feMerge>
-                                        <feMergeNode in="blur"/>
-                                        <feMergeNode in="SourceGraphic"/>
-                                    </feMerge>
-                                </filter>
-                                <filter id="cRoboShadow" x="-20%" y="-20%" width="140%" height="140%">
-                                    <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#000" flood-opacity="0.35"/>
-                                </filter>
-                            </defs>
-                            
                             <!-- Ground Shadow -->
                             <ellipse cx="110" cy="246" rx="55" ry="9" fill="rgba(0,0,0,0.3)" class="robo-floor-shadow"/>
 
@@ -1054,7 +1026,7 @@
 
             <!-- Taşınabilir Yapay Zeka Başlatma Butonu (Sevimli Beyaz Robot Kafası) -->
             <div class="sidebar-ai-launcher" style="margin-top:auto; padding-bottom:8px;">
-                <button type="button" class="sidebar-robot-btn" id="sidebar-ai-trigger" onclick="toggleCoddyAiWidget()" title="COD+ Asistan / Koç / Mentör Panelini Aç">
+                <button type="button" class="sidebar-robot-btn" id="sidebar-ai-trigger" onclick="toggleCodPlusAiWidget()" title="COD+ Asistan / Koç / Mentör Panelini Aç">
                     <svg width="34" height="34" viewBox="0 0 100 85" fill="none">
                         <rect x="47" y="2" width="6" height="14" rx="3" fill="#64748b"/>
                         <circle cx="50" cy="3" r="5" fill="#00f2fe"/>
@@ -1253,26 +1225,26 @@
                         </div>
                     </div>
 
-                    <!-- Coddy Gamification Stats Bar & Milli Bayrak -->
+                    <!-- Cod+ Gamification Stats Bar & Milli Bayrak -->
                     <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
-                        <div class="coddy-stats-bar">
-                            <div class="coddy-stat-item stat-streak" title="Günlük Çalışma Serisi (Mağaza)" onclick="openShopModal()" style="cursor:pointer;">
+                        <div class="codplus-stats-bar">
+                            <div class="codplus-stat-item stat-streak" title="Günlük Çalışma Serisi (Mağaza)" onclick="openShopModal()" style="cursor:pointer;">
                                 <span class="stat-icon">🔥</span>
                                 <span class="stat-value" id="user-streak">3</span>
                                 <span class="stat-label">Gün</span>
                                 <span class="stat-label" id="user-freeze-badge" style="display:none; font-size:10px; color:#7dd3fc; font-weight:700;"></span>
                             </div>
-                            <div class="coddy-stat-item stat-gems" title="Kazanılan Elmaslar (Mağazayı Aç)" onclick="openShopModal()" style="cursor:pointer;">
+                            <div class="codplus-stat-item stat-gems" title="Kazanılan Elmaslar (Mağazayı Aç)" onclick="openShopModal()" style="cursor:pointer;">
                                 <span class="stat-icon">💎</span>
                                 <span class="stat-value" id="user-gems">120</span>
                             </div>
-                            <div class="coddy-stat-item stat-xp" title="Toplam XP (2x XP Güçlendiricisi için Mağaza)" onclick="openShopModal()" style="cursor:pointer;">
+                            <div class="codplus-stat-item stat-xp" title="Toplam XP (2x XP Güçlendiricisi için Mağaza)" onclick="openShopModal()" style="cursor:pointer;">
                                 <span class="stat-icon">⭐</span>
                                 <span class="stat-value" id="user-xp">350</span>
                                 <span class="stat-label">XP</span>
                                 <span class="stat-label" id="user-xp-boost-timer" style="display:none; font-size:10px; color:#facc15; font-weight:800;"></span>
                             </div>
-                            <div class="coddy-stat-item stat-hearts" title="Can Merkezi (30 dk +1 Can / 3 Soruluk Pratik)" onclick="openHeartsModal()" style="cursor:pointer;">
+                            <div class="codplus-stat-item stat-hearts" title="Can Merkezi (30 dk +1 Can / 3 Soruluk Pratik)" onclick="openHeartsModal()" style="cursor:pointer;">
                                 <span class="stat-icon">❤️</span>
                                 <span class="stat-value" id="user-hearts">5/5</span>
                                 <span class="stat-label" id="user-hearts-timer" style="display:none; font-size:10px; color:#fda4af; font-weight:700;"></span>
@@ -1281,9 +1253,9 @@
                     </div>
                 </header>
 
-                <!-- Coddy Interactive Mascot Banner -->
-                <div class="coddy-mascot-banner" onclick="interactWithCoddy()">
-                    <div class="coddy-mini-robot-wrap">
+                <!-- Cod+ Interactive Mascot Banner -->
+                <div class="codplus-mascot-banner" onclick="interactWithCodPlus()">
+                    <div class="codplus-mini-robot-wrap">
                         <svg class="cute-robot mini" width="72" height="85" viewBox="0 0 220 260">
                             <ellipse cx="110" cy="246" rx="50" ry="8" fill="rgba(0,0,0,0.3)"/>
                             <g class="robo-float-group">
@@ -1322,14 +1294,14 @@
                             </g>
                         </svg>
                     </div>
-                    <div class="coddy-bubble-content">
-                        <div class="coddy-bubble-name">COD+ <span>Rehber Asistan</span></div>
-                        <div class="coddy-bubble-text" id="coddy-speech">
+                    <div class="codplus-bubble-content">
+                        <div class="codplus-bubble-name">COD+ <span>Rehber Asistan</span></div>
+                        <div class="codplus-bubble-text" id="codplus-speech">
                             "Selam dostum! Harika gidiyorsun. Bugün seriyi devam ettirmek için sıradaki dersi tamamla! 🚀"
                         </div>
                     </div>
-                    <div class="coddy-bubble-action">
-                        <button class="btn-coddy-poke" title="COD+ ile konuş"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
+                    <div class="codplus-bubble-action">
+                        <button class="btn-codplus-poke" title="COD+ ile konuş"><i class="fa-solid fa-wand-magic-sparkles"></i></button>
                     </div>
                 </div>
 
@@ -1676,6 +1648,10 @@
                                     <i class="fa-solid fa-graduation-cap"></i>
                                     <span>Öğrenci Görünümüne Geç</span>
                                 </button>
+                                <button type="button" id="projects-student-preview-btn" onclick="openAdvisorStudentPreviewModal()" style="display:none; background:rgba(168,85,247,0.16); border:1px solid rgba(192,132,252,0.6); color:#d8b4fe; padding:10px 16px; border-radius:16px; font-size:13.5px; cursor:pointer; font-weight:600; align-items:center; gap:8px;" title="Ekibinizdeki öğrencilerin ders ve proje analizlerini gizlilik korumalı ön izleyin">
+                                    <i class="fa-solid fa-chart-line"></i>
+                                    <span>Öğrenci Ön İzlemesi</span>
+                                </button>
                                 <button type="button" class="btn-primary" onclick="openCreateProjectModal()" style="width:auto; padding:10px 20px; font-size:13.5px; border-radius:16px;">
                                     <i class="fa-solid fa-plus-circle"></i>
                                     <span>Yeni Proje & Ekip Oluştur</span>
@@ -1781,11 +1757,11 @@
         </div>
     </section>
 
-    <!-- Coddy Level-Up Celebration Modal -->
-    <div id="coddy-modal" class="coddy-modal-overlay hidden">
-        <div class="coddy-modal-card">
-            <div class="coddy-modal-stars">✨ 🌟 ✨</div>
-            <div class="coddy-modal-robot-wrap">
+    <!-- Cod+ Level-Up Celebration Modal -->
+    <div id="codplus-modal" class="codplus-modal-overlay hidden">
+        <div class="codplus-modal-card">
+            <div class="codplus-modal-stars">✨ 🌟 ✨</div>
+            <div class="codplus-modal-robot-wrap">
                 <svg class="cute-robot" width="130" height="150" viewBox="0 0 220 260">
                     <ellipse cx="110" cy="246" rx="50" ry="8" fill="rgba(0,0,0,0.3)"/>
                     <g class="robo-float-group">
@@ -1824,19 +1800,19 @@
                     </g>
                 </svg>
             </div>
-            <h2 id="coddy-modal-title">Bölüm Tamamlandı! 🎉</h2>
-            <p id="coddy-modal-desc">Kodu başarıyla yazdın ve testleri geçtin.</p>
-            <div class="coddy-rewards-row">
-                <div class="coddy-reward-pill" id="coddy-rew-xp"><span class="rew-icon">⭐</span> +50 XP</div>
-                <div class="coddy-reward-pill" id="coddy-rew-gems"><span class="rew-icon">💎</span> +10 Elmas</div>
-                <div class="coddy-reward-pill"><span class="rew-icon">🔥</span> Seri +1</div>
+            <h2 id="codplus-modal-title">Bölüm Tamamlandı! 🎉</h2>
+            <p id="codplus-modal-desc">Kodu başarıyla yazdın ve testleri geçtin.</p>
+            <div class="codplus-rewards-row">
+                <div class="codplus-reward-pill" id="codplus-rew-xp"><span class="rew-icon">⭐</span> +50 XP</div>
+                <div class="codplus-reward-pill" id="codplus-rew-gems"><span class="rew-icon">💎</span> +10 Elmas</div>
+                <div class="codplus-reward-pill"><span class="rew-icon">🔥</span> Seri +1</div>
             </div>
             <div style="display:flex; flex-direction:column; gap:10px; width:100%; margin-top:16px;">
-                <button id="coddy-btn-next-lesson" class="btn-primary" onclick="goToNextLessonDirectly(true)" style="width:100%; border-radius:18px; padding:14px; font-size:16px; background:linear-gradient(135deg, #10b981 0%, #059669 100%); display:flex; align-items:center; justify-content:center; gap:8px; box-shadow:0 6px 20px rgba(16,185,129,0.35); cursor:pointer;">
-                    <span id="coddy-next-text">Sonraki Derse Geç 🚀</span>
+                <button id="codplus-btn-next-lesson" class="btn-primary" onclick="goToNextLessonDirectly(true)" style="width:100%; border-radius:18px; padding:14px; font-size:16px; background:linear-gradient(135deg, #10b981 0%, #059669 100%); display:flex; align-items:center; justify-content:center; gap:8px; box-shadow:0 6px 20px rgba(16,185,129,0.35); cursor:pointer;">
+                    <span id="codplus-next-text">Sonraki Derse Geç 🚀</span>
                     <i class="fa-solid fa-forward-step"></i>
                 </button>
-                <button class="btn-secondary" onclick="closeCoddyModal()" style="width:100%; border-radius:16px; padding:12px; font-size:14px; background:rgba(255,255,255,0.08); border:1px solid var(--glass-border); color:#cbd5e1; display:flex; align-items:center; justify-content:center; gap:8px; cursor:pointer;">
+                <button class="btn-secondary" onclick="closeCodPlusModal()" style="width:100%; border-radius:16px; padding:12px; font-size:14px; background:rgba(255,255,255,0.08); border:1px solid var(--glass-border); color:#cbd5e1; display:flex; align-items:center; justify-content:center; gap:8px; cursor:pointer;">
                     <i class="fa-solid fa-map"></i>
                     <span>Haritaya Dön</span>
                 </button>
@@ -1845,8 +1821,8 @@
     </div>
 
     <!-- Gelişmiş Kullanıcı Profili & Akran Ağı Modalı -->
-    <div id="profile-modal" class="coddy-modal-overlay hidden">
-        <div class="coddy-modal-card" style="max-width: 580px; text-align: left; max-height: 85vh; overflow-y: auto;">
+    <div id="profile-modal" class="codplus-modal-overlay hidden">
+        <div class="codplus-modal-card" style="max-width: 580px; text-align: left; max-height: 85vh; overflow-y: auto;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; gap:10px;">
                 <h2 style="margin:0; font-size:21px; display:flex; align-items:center; gap:8px;">
                     <i class="fa-solid fa-id-card" style="color:#38bdf8;"></i> Kullanıcı Profili &amp; Akran Ağı
@@ -1983,7 +1959,7 @@
                     </button>
                 </div>
 
-                <div id="friends-list-container" style="display:flex; flex-direction:column; gap:10px;">
+                <div id="profile-friends-list-container" style="display:flex; flex-direction:column; gap:10px;">
                     <!-- Friend Card 1 -->
                     <div style="display:flex; justify-content:space-between; align-items:center; background:#090d16; border:1px solid rgba(255,255,255,0.08); padding:12px 14px; border-radius:14px;">
                         <div style="display:flex; align-items:center; gap:12px;">
@@ -2076,8 +2052,8 @@
     </div>
 
     <!-- Şifremi Unuttum Modalı -->
-    <div id="forgot-password-modal" class="coddy-modal-overlay hidden">
-        <div class="coddy-modal-card" style="max-width: 440px; text-align: left;">
+    <div id="forgot-password-modal" class="codplus-modal-overlay hidden">
+        <div class="codplus-modal-card" style="max-width: 440px; text-align: left;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
                 <h2 style="margin:0; font-size:20px; display:flex; align-items:center; gap:8px;">
                     <i class="fa-solid fa-key" style="color:#38bdf8;"></i> Şifremi Unuttum
@@ -2101,8 +2077,8 @@
     </div>
 
     <!-- Zorunlu İlk Şifre Yenileme Modalı (Geçici Şifre ile Girişte Çıkar) -->
-    <div id="force-password-change-modal" class="coddy-modal-overlay hidden" style="z-index: 2000;">
-        <div class="coddy-modal-card" style="max-width: 440px; text-align: left;">
+    <div id="force-password-change-modal" class="codplus-modal-overlay hidden" style="z-index: 2000;">
+        <div class="codplus-modal-card" style="max-width: 440px; text-align: left;">
             <div style="margin-bottom:14px;">
                 <h2 style="margin:0 0 6px 0; font-size:20px; color:#f8fafc; display:flex; align-items:center; gap:8px;">
                     <i class="fa-solid fa-shield-halved" style="color:#f59e0b;"></i> Şifrenizi Yenileyin
@@ -2128,8 +2104,8 @@
     </div>
 
     <!-- "Sıfırdan Başlıyorum" Dil Keşif ve Yönlendirme Rehberi Modalı -->
-    <div id="orientation-guide-modal" class="coddy-modal-overlay hidden">
-        <div class="coddy-modal-card" style="max-width: 640px; text-align: left; max-height: 85vh; overflow-y: auto;">
+    <div id="orientation-guide-modal" class="codplus-modal-overlay hidden">
+        <div class="codplus-modal-card" style="max-width: 640px; text-align: left; max-height: 85vh; overflow-y: auto;">
             <!-- Aşama 1: Dillerin Tanıtımı ve İnceleme -->
             <div id="guide-overview-view">
                 <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
@@ -2312,8 +2288,8 @@
     </div>
 
     <!-- Google / Apple Kimlik Onay ve Profil Belirleme Modalı (Sıfır Browser Alert/Prompt) -->
-    <div id="social-auth-modal" class="coddy-modal-overlay hidden">
-        <div class="coddy-modal-card" style="max-width: 480px; text-align: left;">
+    <div id="social-auth-modal" class="codplus-modal-overlay hidden">
+        <div class="codplus-modal-card" style="max-width: 480px; text-align: left;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
                 <h2 id="social-modal-title" style="margin:0; font-size:18px; display:flex; align-items:center; gap:10px;">
                     <i id="social-modal-icon" class="fa-brands fa-google" style="color:#ef4444;"></i> Google ile Hızlı Kayıt
@@ -2365,8 +2341,8 @@
     </div>
 
     <!-- Yeni Dil Değiştirme ve Pedagojik Uyarı Modalı -->
-    <div id="lang-switch-warning-modal" class="coddy-modal-overlay hidden">
-        <div class="coddy-modal-card" style="max-width: 520px; text-align: left;">
+    <div id="lang-switch-warning-modal" class="codplus-modal-overlay hidden">
+        <div class="codplus-modal-card" style="max-width: 520px; text-align: left;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
                 <h2 style="margin:0; font-size:20px; display:flex; align-items:center; gap:8px;">
                     <i class="fa-solid fa-triangle-exclamation" style="color:#f59e0b;"></i> Yeni Bir Dil Öğrenmeye Başla
@@ -2404,11 +2380,11 @@
     </div>
 
     <!-- 1v1 Akran Düellosu (Peer Duel) Modalı -->
-    <div id="duel-modal" class="coddy-modal-overlay hidden">
-        <div class="coddy-modal-card" style="max-width: 540px; text-align: left;">
+    <div id="duel-modal" class="codplus-modal-overlay hidden">
+        <div class="codplus-modal-card" style="max-width: 540px; text-align: left;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
                 <h2 style="margin:0; font-size:22px; display:flex; align-items:center; gap:8px;">
-                    <i class="fa-solid fa-bolt" style="color:#f59e0b;"></i> 1v1 Akran Düellosu
+                    <i class="fa-solid fa-bolt" style="color:#f59e0b;"></i> <span id="duel-match-title">1v1 Akran Düellosu</span>
                 </h2>
                 <button onclick="closeDuelModal()" style="background:none; border:none; color:#94a3b8; font-size:24px; cursor:pointer;">&times;</button>
             </div>
@@ -2472,9 +2448,9 @@
                 <div id="duel-result-icon" style="font-size:50px; margin-bottom:12px;">🏆</div>
                 <h3 id="duel-result-title" style="font-size:22px; color:#f8fafc; margin:0 0 8px 0;">Tebrikler! Kazandın!</h3>
                 <p id="duel-result-desc" style="color:#94a3b8; font-size:14px; margin-bottom:20px; line-height:1.5;"></p>
-                <div class="coddy-rewards-row" id="duel-rewards-row">
-                    <div class="coddy-reward-pill"><span class="rew-icon">⭐</span> +50 XP</div>
-                    <div class="coddy-reward-pill"><span class="rew-icon">💎</span> +15 Elmas</div>
+                <div class="codplus-rewards-row" id="duel-rewards-row">
+                    <div class="codplus-reward-pill"><span class="rew-icon">⭐</span> +50 XP</div>
+                    <div class="codplus-reward-pill"><span class="rew-icon">💎</span> +15 Elmas</div>
                 </div>
                 <button type="button" class="btn-primary" onclick="closeDuelModal()" style="width:100%; border-radius:14px; padding:12px; font-size:15px;">
                     Tamamla & Haritaya Dön
@@ -2486,8 +2462,8 @@
     <!-- ============================================================ -->
     <!-- YENİ PROJE & EKİP OLUŞTURMA MODALI                           -->
     <!-- ============================================================ -->
-    <div id="create-project-modal" class="coddy-modal-overlay hidden">
-        <div class="coddy-modal-card" style="max-width: 580px; text-align: left; padding: 26px;">
+    <div id="create-project-modal" class="codplus-modal-overlay hidden">
+        <div class="codplus-modal-card" style="max-width: 580px; text-align: left; padding: 26px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
                 <h2 style="font-size:20px; margin:0; display:flex; align-items:center; gap:10px;">
                     <i class="fa-solid fa-diagram-project" style="color:#38bdf8;"></i> Yeni Proje & Ekip Başlat
@@ -2623,8 +2599,8 @@
     <!-- ============================================================ -->
     <!-- GRUP KODU VEYA DANIŞMAN TAKİP KODUYLA KATILMA MODALI         -->
     <!-- ============================================================ -->
-    <div id="join-code-modal" class="coddy-modal-overlay hidden">
-        <div class="coddy-modal-card" style="max-width: 480px; text-align: left; padding: 24px;">
+    <div id="join-code-modal" class="codplus-modal-overlay hidden">
+        <div class="codplus-modal-card" style="max-width: 480px; text-align: left; padding: 24px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
                 <h2 style="font-size:18.5px; margin:0; display:flex; align-items:center; gap:9px;">
                     <i class="fa-solid fa-key" style="color:#38bdf8;"></i> Kod ile Projeye Katıl
@@ -2670,8 +2646,8 @@
     <!-- ============================================================ -->
     <!-- EKİBE ARKADAŞ DAVET ETME MODALI                              -->
     <!-- ============================================================ -->
-    <div id="invite-member-modal" class="coddy-modal-overlay hidden">
-        <div class="coddy-modal-card" style="max-width: 500px; text-align: left; padding: 24px;">
+    <div id="invite-member-modal" class="codplus-modal-overlay hidden">
+        <div class="codplus-modal-card" style="max-width: 500px; text-align: left; padding: 24px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
                 <h2 style="font-size:19px; margin:0; display:flex; align-items:center; gap:8px;">
                     <i class="fa-solid fa-user-plus" style="color:#10b981;"></i> Projeye Arkadaş Davet Et
@@ -2714,8 +2690,8 @@
     <!-- ============================================================ -->
     <!-- GÖREV ATAMA MODALI (MENTÖR / PROJE LİDERİ İÇİN)               -->
     <!-- ============================================================ -->
-    <div id="assign-task-modal" class="coddy-modal-overlay hidden">
-        <div class="coddy-modal-card" style="max-width: 560px; text-align: left; padding: 24px;">
+    <div id="assign-task-modal" class="codplus-modal-overlay hidden">
+        <div class="codplus-modal-card" style="max-width: 560px; text-align: left; padding: 24px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
                 <h2 style="font-size:19px; margin:0; display:flex; align-items:center; gap:8px;">
                     <i class="fa-solid fa-plus-circle" style="color:#f59e0b;"></i> Ekip Üyesine Yeni Görev Ata
@@ -2772,8 +2748,8 @@
     <!-- ============================================================ -->
     <!-- GÖREVİ TAMAMLAYIP MENTÖR ONAYINA GÖNDERME MODALI             -->
     <!-- ============================================================ -->
-    <div id="submit-task-modal" class="coddy-modal-overlay hidden">
-        <div class="coddy-modal-card" style="max-width: 620px; text-align: left; padding: 24px; max-height:88vh; overflow-y:auto;">
+    <div id="submit-task-modal" class="codplus-modal-overlay hidden">
+        <div class="codplus-modal-card" style="max-width: 620px; text-align: left; padding: 24px; max-height:88vh; overflow-y:auto;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
                 <h2 style="font-size:19px; margin:0; display:flex; align-items:center; gap:8px;">
                     <i class="fa-solid fa-paper-plane" style="color:#10b981;"></i> Görevi Mentör Onayına Gönder
@@ -2824,8 +2800,8 @@
     <!-- ============================================================ -->
     <!-- MENTÖR GÖREV & KOD İNCELEME MODALI (CODE REVIEW)             -->
     <!-- ============================================================ -->
-    <div id="review-task-modal" class="coddy-modal-overlay hidden">
-        <div class="coddy-modal-card" style="max-width: 640px; text-align: left; padding: 24px; max-height:88vh; overflow-y:auto;">
+    <div id="review-task-modal" class="codplus-modal-overlay hidden">
+        <div class="codplus-modal-card" style="max-width: 640px; text-align: left; padding: 24px; max-height:88vh; overflow-y:auto;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
                 <h2 style="font-size:19px; margin:0; display:flex; align-items:center; gap:8px;">
                     <i class="fa-solid fa-code-compare" style="color:#f59e0b;"></i> <span id="review-modal-title">Görev & Kod İncelemesi</span>
@@ -2884,8 +2860,8 @@
         </div>
     </div>
     <!-- ============================================================ -->
-    <div id="friends-modal" class="coddy-modal-overlay hidden">
-        <div class="coddy-modal-card" style="max-width: 600px; text-align: left; padding: 24px;">
+    <div id="friends-modal" class="codplus-modal-overlay hidden">
+        <div class="codplus-modal-card" style="max-width: 600px; text-align: left; padding: 24px;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
                 <h2 style="font-size:19px; font-weight:600; margin:0; display:flex; align-items:center; gap:10px; color:#f1f5f9;">
                     <i class="fa-solid fa-user-group" style="color:#94a3b8; font-size:17px;"></i> Arkadaşlar &amp; Ağım
@@ -2937,8 +2913,8 @@
     <!-- ============================================================ -->
     <!-- SOHBET / MESAJLAŞMA MODALI                                   -->
     <!-- ============================================================ -->
-    <div id="chat-messenger-modal" class="coddy-modal-overlay hidden">
-        <div class="coddy-modal-card chat-modal-card" style="max-width: 760px; width:95%; height: 560px; text-align: left; padding: 0; display:flex; flex-direction:column; overflow:hidden;">
+    <div id="chat-messenger-modal" class="codplus-modal-overlay hidden">
+        <div class="codplus-modal-card chat-modal-card" style="max-width: 760px; width:95%; height: 560px; text-align: left; padding: 0; display:flex; flex-direction:column; overflow:hidden;">
             <!-- Messenger Header -->
             <div style="padding:14px 20px; background:rgba(15,23,42,0.95); border-bottom:1px solid var(--glass-border); display:flex; justify-content:space-between; align-items:center;">
                 <div style="display:flex; align-items:center; gap:10px;">
@@ -2994,11 +2970,45 @@
     </div>
 
     <!-- ============================================================ -->
-    <!-- TAŞINABİLİR YAPAY ZEKA ASİSTANI (CODDY AI)                    -->
+    <!-- DANIŞMAN: ÖĞRENCİ ÖN İZLEMESİ & EKİP ANALİZ MODALI           -->
     <!-- ============================================================ -->
-    <div id="coddy-ai-widget" class="hidden">
+    <div id="advisor-student-preview-modal" class="codplus-modal-overlay hidden">
+        <div class="codplus-modal-card" style="max-width:760px; width:92%; text-align:left; padding:22px 24px; max-height:86vh; overflow-y:auto;">
+            <div style="display:flex; justify-content:space-between; align-items:center; gap:10px; margin-bottom:14px;">
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <div style="width:38px; height:38px; border-radius:12px; background:rgba(168,85,247,0.16); border:1px solid rgba(192,132,252,0.45); display:flex; align-items:center; justify-content:center; color:#d8b4fe; font-size:17px;">
+                        <i class="fa-solid fa-chart-line"></i>
+                    </div>
+                    <div>
+                        <h3 style="margin:0; font-size:18px; color:#f8fafc;">Öğrenci Ön İzlemesi · Ekip Analizleri</h3>
+                        <p style="margin:2px 0 0; font-size:12px; color:#94a3b8;">Kendi ekibinizdeki üyelerin ders ilerlemesi ve proje görev performansı</p>
+                    </div>
+                </div>
+                <button type="button" onclick="closeAdvisorStudentPreviewModal()" style="background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.16); color:#cbd5e1; width:34px; height:34px; border-radius:10px; cursor:pointer; font-size:15px;" title="Kapat">✕</button>
+            </div>
+
+            <!-- Gizlilik Koruması Bilgilendirme Bandı -->
+            <div style="display:flex; align-items:flex-start; gap:10px; background:rgba(16,185,129,0.1); border:1px solid rgba(52,211,153,0.35); border-radius:12px; padding:10px 14px; margin-bottom:16px; font-size:12.5px; color:#a7f3d0; line-height:1.5;">
+                <i class="fa-solid fa-shield-halved" style="margin-top:2px; color:#34d399; font-size:14px;"></i>
+                <div>
+                    <strong>Gizlilik Koruması Aktif:</strong> Öğrencilerin özel mesajları ve <strong>COD+ Asistan</strong> (yapay zeka) sohbet içerikleri kesinlikle gizlidir ve burada gösterilmez. Yalnızca ders tamamlama, müfredat ilerlemesi ve proje görev analizleri ön izlenir.
+                </div>
+            </div>
+
+            <!-- Ekip Üyesi Seçim Sekmeleri -->
+            <div id="advisor-preview-member-tabs" style="display:flex; gap:8px; flex-wrap:wrap; margin-bottom:16px;"></div>
+
+            <!-- Seçili Öğrenci Analiz Gövdesi -->
+            <div id="advisor-preview-detail-body"></div>
+        </div>
+    </div>
+
+    <!-- ============================================================ -->
+    <!-- TAŞINABİLİR YAPAY ZEKA ASİSTANI (Cod+ AI)                    -->
+    <!-- ============================================================ -->
+    <div id="codplus-ai-widget" class="hidden">
         <!-- Draggable Header -->
-        <div id="coddy-ai-header" class="coddy-ai-handle" title="Başlıktan tutup sürükleyebilir, çift tıklayarak büyütebilirsiniz">
+        <div id="codplus-ai-header" class="codplus-ai-handle" title="Başlıktan tutup sürükleyebilir, çift tıklayarak büyütebilirsiniz">
             <div style="display:flex; align-items:center; gap:8px;">
                 <i class="fa-solid fa-grip-vertical ai-drag-grip" aria-hidden="true"></i>
                 <!-- Sol: Robot Kafası SVG + İsim -->
@@ -3011,7 +3021,7 @@
                     <rect x="32" y="32" width="12" height="16" rx="6" fill="#00f2fe"/>
                     <rect x="56" y="32" width="12" height="16" rx="6" fill="#00f2fe"/>
                 </svg>
-                <span id="coddy-ai-title-text" style="font-size:13px; font-weight:700; color:#f8fafc;">COD+ Asistan</span>
+                <span id="codplus-ai-title-text" style="font-size:13px; font-weight:700; color:#f8fafc;">COD+ Asistan</span>
             </div>
 
             <!-- Sağ: Robot Kafası + Rol Rozeti + Kontroller -->
@@ -3024,18 +3034,20 @@
                         <rect x="32" y="32" width="12" height="16" rx="6" fill="#00f2fe"/>
                         <rect x="56" y="32" width="12" height="16" rx="6" fill="#00f2fe"/>
                     </svg>
-                    <span id="coddy-ai-brand-badge" style="font-size:11px; font-weight:700; color:#00f2fe; letter-spacing:0.3px;">Asistan</span>
+                    <span id="codplus-ai-brand-badge" style="font-size:11px; font-weight:700; color:#00f2fe; letter-spacing:0.3px;">Asistan</span>
                 </div>
-                <button type="button" class="ai-ctl-btn" onclick="minimizeCoddyAiWidget()" title="Sadece Başlık Yap / Aç">−</button>
-                <button type="button" id="coddy-ai-expand-btn" class="ai-ctl-btn" onclick="toggleExpandCoddyAiWidget()" title="Pencereyi Büyüt / Eski Boyuta Al"><i class="fa-solid fa-expand"></i></button>
-                <button type="button" class="ai-ctl-btn" onclick="toggleCoddyAiWidget()" title="Kapat">✕</button>
+                <button type="button" class="ai-ctl-btn" onclick="minimizeCodPlusAiWidget()" title="Sadece Başlık Yap / Aç">−</button>
+                <button type="button" id="codplus-ai-expand-btn" class="ai-ctl-btn" onclick="toggleExpandCodPlusAiWidget()" title="Pencereyi Büyüt / Eski Boyuta Al"><i class="fa-solid fa-expand"></i></button>
+                <button type="button" class="ai-ctl-btn" onclick="toggleCodPlusAiWidget()" title="Kapat">✕</button>
             </div>
         </div>
 
         <!-- Widget Body -->
-        <div id="coddy-ai-body" style="display:flex; flex-direction:column; flex:1; min-height:0;">
+        <div id="codplus-ai-body" style="display:flex; flex-direction:column; flex:1; min-height:0;">
             <!-- Hızlı Öneri Hapları -->
             <div class="ai-quick-pills" style="padding:8px 10px; display:flex; gap:6px; overflow-x:auto; background:rgba(15,23,42,0.6); border-bottom:1px solid rgba(255,255,255,0.06);">
+                <button type="button" class="ai-pill" onclick="runCodPlusMentorWorkflow('study_plan')" style="border-color:rgba(56,189,248,0.55); color:#7dd3fc;">Kişiselleştirilmiş Çalışma Planı Oluştur</button>
+                <button type="button" class="ai-pill" onclick="runCodPlusMentorWorkflow('code_review')" style="border-color:rgba(192,132,252,0.55); color:#d8b4fe;">Detaylı Kod İncelemesi</button>
                 <button type="button" class="ai-pill" onclick="quickAiPrompt('mentor_klon')">COD+ Mentör</button>
                 <button type="button" class="ai-pill" onclick="quickAiPrompt('kod_ipucu')">COD+ Koç (İpucu)</button>
                 <button type="button" class="ai-pill" onclick="quickAiPrompt('proje_fikri')">COD+ Asistan (Proje)</button>
@@ -3044,7 +3056,7 @@
             </div>
 
             <!-- Mesaj Akışı -->
-            <div id="coddy-ai-chat-stream" style="flex:1; padding:12px; overflow-y:auto; display:flex; flex-direction:column; gap:10px;">
+            <div id="codplus-ai-chat-stream" style="flex:1; padding:12px; overflow-y:auto; display:flex; flex-direction:column; gap:10px;">
                 <div class="ai-msg ai-msg-bot">
                     <div style="font-size:11px; font-weight:700; color:#00f2fe; margin-bottom:4px; display:flex; align-items:center; gap:5px;">
                         <span>COD+ Asistan</span>
@@ -3056,8 +3068,8 @@
             </div>
 
             <!-- Mesaj Gönderme Kutusu -->
-            <form id="coddy-ai-form" onsubmit="event.preventDefault(); submitCoddyAiMessage();" style="padding:10px 12px; background:rgba(15,23,42,0.9); border-top:1px solid var(--glass-border); display:flex; gap:6px;">
-                <input type="text" id="coddy-ai-input" placeholder="COD+ Asistan'a bir soru sor..." style="flex:1; border-radius:12px; padding:8px 12px; background:rgba(30,41,59,0.7); border:1px solid var(--glass-border); color:white; font-size:12.5px;" />
+            <form id="codplus-ai-form" onsubmit="event.preventDefault(); submitCodPlusAiMessage();" style="padding:10px 12px; background:rgba(15,23,42,0.9); border-top:1px solid var(--glass-border); display:flex; gap:6px;">
+                <input type="text" id="codplus-ai-input" placeholder="COD+ Asistan'a bir soru sor..." style="flex:1; border-radius:12px; padding:8px 12px; background:rgba(30,41,59,0.7); border:1px solid var(--glass-border); color:white; font-size:12.5px;" />
                 <button type="submit" class="btn-primary" style="width:auto; padding:0 14px; border-radius:12px; font-size:13px;">
                     <i class="fa-solid fa-arrow-up"></i>
                 </button>
@@ -3072,13 +3084,13 @@
         <div class="ai-resize-handle ai-resize-sw" data-resize="sw" title="Köşeden sürükleyerek boyutlandır"></div>
     </div>
 
-    <script src="courseData.js?v=57"></script>
-    <script src="bookData.js?v=57"></script>
-    <script src="quizBankData.js?v=57"></script>
-    <script src="script.js?v=57"></script>
+    <script src="courseData.js?v=83"></script>
+    <script src="bookData.js?v=83"></script>
+    <script src="quizBankData.js?v=83"></script>
+    <script src="script.js?v=83"></script>
 
     <!-- ===== LIDERLIK TABLOSU & LIG MODAL ===== -->
-    <div id="leaderboard-modal" class="coddy-modal-overlay" style="display:none; z-index:9800;" onclick="if(event.target===this) closeLeaderboardModal()">
+    <div id="leaderboard-modal" class="codplus-modal-overlay" style="display:none; z-index:9800;" onclick="if(event.target===this) closeLeaderboardModal()">
         <div class="leaderboard-modal-box" onclick="event.stopPropagation()">
             <!-- Header -->
             <div class="lb-header">
@@ -3164,8 +3176,8 @@
     <!-- ===== / LIDERLIK TABLOSU MODAL ===== -->
 
     <!-- ===== CAN MERKEZİ & 3 SORULUK PRATİK MODALI ===== -->
-    <div id="hearts-modal" class="coddy-modal-overlay hidden">
-        <div class="coddy-modal-card hearts-modal-card" onclick="event.stopPropagation()">
+    <div id="hearts-modal" class="codplus-modal-overlay hidden">
+        <div class="codplus-modal-card hearts-modal-card" onclick="event.stopPropagation()">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
                 <h2 style="margin:0; font-size:19px; font-weight:600; display:flex; align-items:center; gap:9px; color:#f1f5f9;">
                     <i class="fa-solid fa-heart" style="color:#fb7185; font-size:17px;"></i> Can Merkezi
@@ -3215,8 +3227,8 @@
     </div>
 
     <!-- ===== COD+ MAĞAZA MODALI (ELMASLAR, SERİ KORUMA & ÖDÜLLER) ===== -->
-    <div id="shop-modal" class="coddy-modal-overlay hidden">
-        <div class="coddy-modal-card shop-modal-card" onclick="event.stopPropagation()">
+    <div id="shop-modal" class="codplus-modal-overlay hidden">
+        <div class="codplus-modal-card shop-modal-card" onclick="event.stopPropagation()">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
                 <h2 style="margin:0; font-size:19px; font-weight:600; display:flex; align-items:center; gap:9px; color:#f1f5f9;">
                     <i class="fa-solid fa-store" style="color:#94a3b8; font-size:17px;"></i> COD+ Mağaza &amp; Ödül Merkezi
@@ -3236,7 +3248,7 @@
             <div class="shop-tabs">
                 <button type="button" class="shop-tab-btn active" id="shop-tab-btn-boosts" onclick="switchShopTab('boosts')"><i class="fa-solid fa-fire"></i> Seri &amp; Güç</button>
                 <button type="button" class="shop-tab-btn" id="shop-tab-btn-frames" onclick="switchShopTab('frames')"><i class="fa-solid fa-crown"></i> Profil</button>
-                <button type="button" class="shop-tab-btn" id="shop-tab-btn-coddy" onclick="switchShopTab('coddy')"><i class="fa-solid fa-robot"></i> Asistan</button>
+                <button type="button" class="shop-tab-btn" id="shop-tab-btn-codplus" onclick="switchShopTab('codplus')"><i class="fa-solid fa-robot"></i> Asistan</button>
                 <button type="button" class="shop-tab-btn" id="shop-tab-btn-buygems" onclick="switchShopTab('buygems')"><i class="fa-solid fa-credit-card"></i> Elmas Al (TL)</button>
             </div>
 
@@ -3252,38 +3264,38 @@
     <!-- ============================================================ -->
     <!-- COD+ MAVİ IDE BİLDİRİM & HATA DOĞRULAMA PANELİ               -->
     <!-- ============================================================ -->
-    <div id="coddy-ide-dialog" class="coddy-ide-dialog-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="coddy-dialog-title" onclick="if(event.target===this) closeCoddyDialog()">
-        <div class="coddy-ide-dialog-box kind-error" id="coddy-ide-dialog-box" onclick="event.stopPropagation()">
-            <div class="coddy-ide-dialog-topbar">
-                <div class="coddy-ide-dialog-source">
+    <div id="codplus-ide-dialog" class="codplus-ide-dialog-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="codplus-dialog-title" onclick="if(event.target===this) closeCodPlusDialog()">
+        <div class="codplus-ide-dialog-box kind-error" id="codplus-ide-dialog-box" onclick="event.stopPropagation()">
+            <div class="codplus-ide-dialog-topbar">
+                <div class="codplus-ide-dialog-source">
                     <span class="ide-dialog-dot"></span>
                     <i class="fa-solid fa-terminal"></i>
-                    <span id="coddy-dialog-source">COD+ IDE · Sistem Doğrulama</span>
+                    <span id="codplus-dialog-source">COD+ IDE · Sistem Doğrulama</span>
                 </div>
-                <button type="button" class="coddy-ide-dialog-close" onclick="closeCoddyDialog()" aria-label="Kapat">
+                <button type="button" class="codplus-ide-dialog-close" onclick="closeCodPlusDialog()" aria-label="Kapat">
                     <i class="fa-solid fa-xmark"></i>
                 </button>
             </div>
 
-            <div class="coddy-ide-dialog-content">
-                <div class="coddy-ide-dialog-head">
-                    <div class="coddy-dialog-icon-badge" id="coddy-dialog-icon">
+            <div class="codplus-ide-dialog-content">
+                <div class="codplus-ide-dialog-head">
+                    <div class="codplus-dialog-icon-badge" id="codplus-dialog-icon">
                         <i class="fa-solid fa-circle-exclamation"></i>
                     </div>
-                    <h3 id="coddy-dialog-title">Kodunuz Eksik veya Yanlış</h3>
+                    <h3 id="codplus-dialog-title">Kodunuz Eksik veya Yanlış</h3>
                 </div>
 
-                <div id="coddy-dialog-body" class="coddy-dialog-body"></div>
+                <div id="codplus-dialog-body" class="codplus-dialog-body"></div>
 
-                <div id="coddy-dialog-meta" class="coddy-dialog-meta hidden"></div>
+                <div id="codplus-dialog-meta" class="codplus-dialog-meta hidden"></div>
             </div>
 
-            <div class="coddy-ide-dialog-actions">
-                <button type="button" id="coddy-dialog-ai-btn" class="coddy-ide-dialog-ai-btn hidden" onclick="triggerCoddyDialogAiHint()">
+            <div class="codplus-ide-dialog-actions">
+                <button type="button" id="codplus-dialog-ai-btn" class="codplus-ide-dialog-ai-btn hidden" onclick="triggerCodPlusDialogAiHint()">
                     <i class="fa-solid fa-robot"></i>
                     <span>COD+ Koç'tan İpucu Al</span>
                 </button>
-                <button type="button" id="coddy-dialog-ok-btn" class="coddy-ide-dialog-ok-btn" onclick="closeCoddyDialog()">Tamam</button>
+                <button type="button" id="codplus-dialog-ok-btn" class="codplus-ide-dialog-ok-btn" onclick="closeCodPlusDialog()">Tamam</button>
             </div>
         </div>
     </div>

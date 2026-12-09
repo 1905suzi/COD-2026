@@ -1,0 +1,201 @@
+{
+  "name": "COD+ 04 - Çok Adımlı COD+ AI Mentör Ajanı (Backend Köprü)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "codplus-ai-mentor",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "w4-webhook",
+      "name": "Backend AI Mentor Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [180, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "conditions": [
+            {
+              "id": "w4-sec",
+              "leftValue": "={{ $json.headers['x-codplus-secret'] || $json.headers['X-Codplus-Secret'] || '' }}",
+              "rightValue": "={{ $env.CODPLUS_N8N_SECRET }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        }
+      },
+      "id": "w4-verify-secret",
+      "name": "Verify x-codplus-secret",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [420, 300]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={\"ok\":false,\"error\":\"Unauthorized: invalid x-codplus-secret\"}",
+        "options": {
+          "responseCode": 401
+        }
+      },
+      "id": "w4-respond-401",
+      "name": "Respond 401 Unauthorized",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [660, 480]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/student_weaknesses?lang_key=eq.{{ ($json.body.language || 'html').toLowerCase() }}&order=updated_at.desc&limit=8",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "id": "w4-fetch-weaknesses",
+      "name": "Fetch Student Weaknesses (Supabase)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "continueOnFail": true,
+      "position": [660, 220]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $env.SUPABASE_URL }}/rest/v1/activities?subcategory=eq.{{ ($('Backend AI Mentor Webhook').first().json.body.language || 'html').toLowerCase() }}&select=id,title,difficulty,tags&order=id.asc&limit=15",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "apikey",
+              "value": "={{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            },
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.SUPABASE_SERVICE_ROLE_KEY }}"
+            }
+          ]
+        },
+        "options": {
+          "timeout": 8000
+        }
+      },
+      "id": "w4-fetch-curriculum",
+      "name": "Fetch Curriculum Topics (Supabase)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "continueOnFail": true,
+      "position": [900, 220]
+    },
+    {
+      "parameters": {
+        "jsCode": "const reqBody = $('Backend AI Mentor Webhook').first().json.body || {};\nconst mode = reqBody.mode === 'code_review' ? 'code_review' : 'study_plan';\nconst userName = reqBody.name || 'Geliştirici';\nconst language = String(reqBody.language || 'javascript').toUpperCase();\nconst level = Number(reqBody.level || 1);\nconst clientWeaknesses = Array.isArray(reqBody.weaknesses) ? reqBody.weaknesses : [];\nconst dbWeaknesses = $('Fetch Student Weaknesses (Supabase)').all().map(i => i.json).filter(x => x && !x.error && x.lesson_title);\nconst curriculum = $input.all().map(i => i.json).filter(x => x && !x.error && x.title);\nconst submittedCode = String(reqBody.code || '').slice(0, 6000);\n\nconst systemPrompt = `Sen \"COD+ AI Mentör\" (COD+ Asistan) ajanısın. Yalnızca Türkçe yanıt ver. Asla hazır kopyala-yapıştır çözüm kodu verme; öğretici, yapılandırılmış ve net rehberlik sun. SADECE geçerli JSON döndür (markdown bloksuz).`;\n\nlet userPrompt = '';\nif (mode === 'study_plan') {\n  userPrompt = `Öğrenci: ${userName} | Aktif Dil: ${language} | Seviye: Ders ${level}\nGeçmiş Zorlandığı Konular: ${JSON.stringify([...clientWeaknesses, ...dbWeaknesses].slice(0, 8))}\nMüfredat Başlıkları: ${JSON.stringify(curriculum.slice(0, 12))}\n\nŞu JSON şemasıyla kişiselleştirilmiş çalışma planı üret:\n{\n  \"title\": \"Kişiselleştirilmiş ${language} Çalışma Planı\",\n  \"summary\": \"Kısa değerlendirme\",\n  \"focus_areas\": [\"Odak konu 1\", \"Odak konu 2\"],\n  \"steps\": [\n    { \"day\": \"1-2. Gün\", \"topic\": \"Konu\", \"action\": \"Somut pratik adımı\" }\n  ],\n  \"weekly_goal\": \"Haftalık ölçülebilir hedef\"\n}`;\n} else {\n  userPrompt = `Öğrenci: ${userName} | Aktif Dil: ${language} | Seviye: Ders ${level}\nDers Başlığı: ${reqBody.lesson_title || 'Serbest Çalışma'}\nİncelenecek Kod:\n${submittedCode}\n\nŞu JSON şemasıyla detaylı kod incelemesi üret:\n{\n  \"title\": \"COD+ AI Mentör · Detaylı Kod İncelemesi\",\n  \"summary\": \"Genel kalite değerlendirmesi\",\n  \"issues\": [\"Tespit edilen hata veya mantık riski\"],\n  \"performance_tips\": [\"Performans ve temiz kod önerisi\"],\n  \"security_tips\": [\"Güvenlik veya sağlamlık önerisi\"],\n  \"socratic_hints\": [\"Öğrenciyi çözüme götüren yönlendirici soru/ipucu\"]\n}`;\n}\n\nreturn [{ json: { mode, systemPrompt, userPrompt } }];"
+      },
+      "id": "w4-build-prompt",
+      "name": "Build Structured Gemini Prompt",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1140, 220]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={{ $env.GEMINI_API_KEY }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
+          ]
+        },
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"system_instruction\": {\n    \"parts\": [{ \"text\": {{ JSON.stringify($json.systemPrompt) }} }]\n  },\n  \"contents\": [\n    {\n      \"role\": \"user\",\n      \"parts\": [{ \"text\": {{ JSON.stringify($json.userPrompt) }} }]\n    }\n  ],\n  \"generationConfig\": {\n    \"temperature\": 0.4,\n    \"responseMimeType\": \"application/json\"\n  }\n}",
+        "options": {
+          "timeout": 15000
+        }
+      },
+      "id": "w4-gemini",
+      "name": "Call Gemini 1.5 Flash",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1380, 220]
+    },
+    {
+      "parameters": {
+        "jsCode": "const mode = $('Build Structured Gemini Prompt').first().json.mode;\nconst raw = $input.first().json;\nlet text = raw?.candidates?.[0]?.content?.parts?.[0]?.text || '';\ntext = text.replace(/^```json\\s*/i, '').replace(/^```\\s*/i, '').replace(/```$/i, '').trim();\nlet parsed;\ntry {\n  parsed = JSON.parse(text);\n} catch (e) {\n  parsed = { title: 'COD+ AI Mentör Yanıtı', summary: text || 'Analiz tamamlandı.' };\n}\nreturn [{ json: { ok: true, mode, source: 'n8n-codplus-ai-mentor', data: parsed } }];"
+      },
+      "id": "w4-parse-response",
+      "name": "Parse Structured JSON",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1620, 220]
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "responseCode": 200
+        }
+      },
+      "id": "w4-respond-200",
+      "name": "Respond 200 JSON",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.1,
+      "position": [1860, 220]
+    }
+  ],
+  "connections": {
+    "Backend AI Mentor Webhook": {
+      "main": [[{ "node": "Verify x-codplus-secret", "type": "main", "index": 0 }]]
+    },
+    "Verify x-codplus-secret": {
+      "main": [
+        [{ "node": "Fetch Student Weaknesses (Supabase)", "type": "main", "index": 0 }],
+        [{ "node": "Respond 401 Unauthorized", "type": "main", "index": 0 }]
+      ]
+    },
+    "Fetch Student Weaknesses (Supabase)": {
+      "main": [[{ "node": "Fetch Curriculum Topics (Supabase)", "type": "main", "index": 0 }]]
+    },
+    "Fetch Curriculum Topics (Supabase)": {
+      "main": [[{ "node": "Build Structured Gemini Prompt", "type": "main", "index": 0 }]]
+    },
+    "Build Structured Gemini Prompt": {
+      "main": [[{ "node": "Call Gemini 1.5 Flash", "type": "main", "index": 0 }]]
+    },
+    "Call Gemini 1.5 Flash": {
+      "main": [[{ "node": "Parse Structured JSON", "type": "main", "index": 0 }]]
+    },
+    "Parse Structured JSON": {
+      "main": [[{ "node": "Respond 200 JSON", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "pinData": {},
+  "tags": [{ "name": "COD+" }, { "name": "AI Mentor" }]
+}
