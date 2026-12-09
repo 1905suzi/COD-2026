@@ -1,3 +1,355 @@
+// ============================================================
+// COD+ 2026 MERKEZİ BACKEND API İSTEMCİSİ (RENDER + SUPABASE)
+// ============================================================
+const CODPLUS_API_BASE = (() => {
+    try {
+        const host = window.location && window.location.hostname ? window.location.hostname : "";
+        if (host === "localhost" || host === "127.0.0.1") {
+            return "http://localhost:5000";
+        }
+    } catch (e) {}
+    return "https://cod2026-backend.onrender.com";
+})();
+window.CODPLUS_API_BASE = CODPLUS_API_BASE;
+const CODPLUS_JWT_STORAGE_KEY = "codplus_jwt_token";
+
+function getCodPlusJwtToken() {
+    try {
+        return localStorage.getItem(CODPLUS_JWT_STORAGE_KEY) || "";
+    } catch (e) {
+        return "";
+    }
+}
+
+function setCodPlusJwtToken(token) {
+    try {
+        if (token) localStorage.setItem(CODPLUS_JWT_STORAGE_KEY, token);
+        else localStorage.removeItem(CODPLUS_JWT_STORAGE_KEY);
+    } catch (e) {}
+}
+
+async function codplusApiFetch(path, options = {}) {
+    const url = path.startsWith("http")
+        ? path
+        : `${CODPLUS_API_BASE}${path.startsWith("/") ? path : "/" + path}`;
+    const headers = Object.assign({}, options.headers || {});
+    if (!(options.body instanceof FormData) && !headers["Content-Type"]) {
+        headers["Content-Type"] = "application/json";
+    }
+    const token = getCodPlusJwtToken();
+    if (token && !headers["Authorization"]) {
+        headers["Authorization"] = `Bearer ${token}`;
+    }
+
+    const timeoutMs = options.timeoutMs || 28000;
+    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+
+    try {
+        const response = await fetch(url, {
+            method: options.method || "GET",
+            headers,
+            body: options.body && typeof options.body !== "string" && !(options.body instanceof FormData)
+                ? JSON.stringify(options.body)
+                : options.body,
+            signal: controller ? controller.signal : undefined
+        });
+
+        let data = null;
+        const ct = response.headers.get("content-type") || "";
+        if (ct.includes("application/json")) {
+            data = await response.json().catch(() => null);
+        } else {
+            const text = await response.text().catch(() => "");
+            try { data = text ? JSON.parse(text) : null; } catch (e) { data = { message: text }; }
+        }
+
+        if (!response.ok) {
+            const err = new Error((data && (data.error || data.message)) || `HTTP ${response.status}`);
+            err.status = response.status;
+            err.data = data;
+            throw err;
+        }
+        return data;
+    } finally {
+        if (timer) clearTimeout(timer);
+    }
+}
+
+function mapFrontendLangToBackendKey(lang) {
+    const raw = String(lang || "HTML").toLowerCase().trim();
+    if (raw === "c#" || raw === "csharp") return "csharp";
+    if (raw === "c++" || raw === "cpp") return "cpp";
+    if (raw === "js" || raw === "javascript") return "javascript";
+    return raw;
+}
+
+function mapBackendLangToFrontendLabel(langKey) {
+    const map = { html: "HTML", css: "CSS", javascript: "JavaScript", python: "Python", csharp: "C#", sql: "SQL", cpp: "C++" };
+    return map[String(langKey || "").toLowerCase()] || "HTML";
+}
+
+function applyBackendUserToLocalProfile(serverUser) {
+    if (!serverUser || typeof userProfile === "undefined") return;
+    const uname = serverUser.username || serverUser.name || userProfile.username || "";
+    const role = serverUser.role || userProfile.role || "ogrenci";
+
+    userProfile.id = serverUser.id || userProfile.id;
+    userProfile.username = uname;
+    userProfile.name = uname;
+    if (serverUser.email) userProfile.email = serverUser.email;
+    userProfile.role = role;
+    userProfile.originalRole = role;
+    userProfile.isMentorAccount = role === "danisman";
+    userProfile.isLoggedIn = true;
+    userProfile.authProvider = "backend";
+    if ("password" in userProfile) delete userProfile.password;
+
+    if (serverUser.level) userProfile.level = serverUser.level;
+    if (serverUser.total_points !== undefined) {
+        userProfile.xp = Number(serverUser.total_points) || 0;
+        userXp = userProfile.xp;
+    }
+    if (serverUser.gems !== undefined) {
+        userProfile.gems = Number(serverUser.gems) || 0;
+        userGems = userProfile.gems;
+    }
+    if (serverUser.streak_days !== undefined) {
+        userProfile.streak = Number(serverUser.streak_days) || 0;
+        userStreak = userProfile.streak;
+    }
+    if (serverUser.education_level !== undefined && serverUser.education_level !== null) {
+        userProfile.educationLevel = serverUser.education_level;
+    }
+    if (serverUser.mentor_level !== undefined && serverUser.mentor_level !== null) {
+        userProfile.mentorLevel = serverUser.mentor_level;
+    }
+    if (serverUser.department !== undefined && serverUser.department !== null) userProfile.department = serverUser.department;
+    if (serverUser.known_languages !== undefined && serverUser.known_languages !== null) userProfile.languages = serverUser.known_languages;
+    if (serverUser.domain_area !== undefined && serverUser.domain_area !== null) userProfile.domain = serverUser.domain_area;
+    if (serverUser.projects !== undefined && serverUser.projects !== null) userProfile.projects = serverUser.projects;
+    if (serverUser.bio !== undefined && serverUser.bio !== null) userProfile.bio = serverUser.bio;
+    if (serverUser.avatar_url) userProfile.avatar = serverUser.avatar_url;
+    if (serverUser.registered_with_project !== undefined) userProfile.registeredWithProject = !!serverUser.registered_with_project;
+    if (serverUser.selected_language) {
+        userProfile.selectedLanguage = serverUser.selected_language;
+        selectedLang = mapBackendLangToFrontendLabel(serverUser.selected_language);
+    }
+    if (serverUser.lang_progress && typeof serverUser.lang_progress === "object") {
+        userProfile.langProgress = Object.assign({}, userProfile.langProgress || {}, serverUser.lang_progress);
+        const curKey = mapFrontendLangToBackendKey(selectedLang);
+        if (userProfile.langProgress[curKey]) {
+            unlockedLevel = Math.max(1, Number(userProfile.langProgress[curKey]) || 1);
+            userProfile.unlockedLevel = unlockedLevel;
+        }
+    }
+    if (serverUser.hearts !== undefined) {
+        userProfile.hearts = Number(serverUser.hearts);
+        if (typeof userHearts !== "undefined") userHearts = userProfile.hearts;
+    }
+    if (serverUser.heart_mistake_count !== undefined) {
+        userProfile.heartMistakeCount = Number(serverUser.heart_mistake_count);
+        if (typeof heartMistakeCount !== "undefined") heartMistakeCount = userProfile.heartMistakeCount;
+    }
+    if (serverUser.next_heart_at !== undefined) {
+        userProfile.nextHeartAt = serverUser.next_heart_at ? new Date(serverUser.next_heart_at).getTime() : null;
+        if (typeof nextHeartAt !== "undefined") nextHeartAt = userProfile.nextHeartAt;
+    }
+    if (typeof shopState !== "undefined") {
+        if (serverUser.streak_goal_days !== undefined && serverUser.streak_goal_days !== null) {
+            shopState.streakGoalDays = Number(serverUser.streak_goal_days);
+        }
+        if (serverUser.streak_goal_mode) shopState.streakGoalMode = serverUser.streak_goal_mode;
+        if (serverUser.streak_freeze_count !== undefined) shopState.streakFreezeCount = Number(serverUser.streak_freeze_count) || 0;
+        if (serverUser.xp_boost_until !== undefined) {
+            shopState.xpBoostUntil = serverUser.xp_boost_until ? new Date(serverUser.xp_boost_until).getTime() : 0;
+        }
+        if (Array.isArray(serverUser.owned_frames)) shopState.ownedFrames = serverUser.owned_frames;
+        if (serverUser.equipped_frame !== undefined) shopState.equippedFrame = serverUser.equipped_frame;
+        if (Array.isArray(serverUser.owned_themes)) shopState.ownedThemes = serverUser.owned_themes;
+        if (serverUser.equipped_theme !== undefined) shopState.equippedTheme = serverUser.equipped_theme;
+        userProfile.shopState = Object.assign({}, shopState);
+        if (typeof saveShopState === "function") saveShopState();
+    }
+    userName = uname || userName;
+    if (typeof saveUserProfileToStorage === "function") saveUserProfileToStorage();
+    if (userProfile.email && typeof saveUserToDb === "function") saveUserToDb(userProfile.email, userProfile);
+}
+
+function mapBackendProjectToFrontend(p) {
+    if (!p) return null;
+    const rawMembers = Array.isArray(p.members) ? p.members : [];
+    const formattedMembers = rawMembers.map(m => {
+        if (typeof m === "string") return m;
+        const name = m.username || m.name || "Üye";
+        const role = m.role_in_project || m.role || "Geliştirici";
+        return `${name} (${role})`;
+    });
+    const base = {
+        id: String(p.id),
+        backendId: p.id,
+        title: p.title || "Proje",
+        creator: p.creator_name || p.creator || "Proje Yöneticisi",
+        creatorRole: p.creator_role || (p.is_corporate ? "Proje Yöneticisi (Kurumsal)" : "Proje Lideri (Akran)"),
+        desc: p.description || p.desc || "",
+        tech: Array.isArray(p.technologies) ? p.technologies : (Array.isArray(p.tech) ? p.tech : ["HTML", "JavaScript"]),
+        lookingFor: Array.isArray(p.looking_for) ? p.looking_for : (Array.isArray(p.lookingFor) ? p.lookingFor : []),
+        manager: p.manager_name || p.manager || p.creator_name || "Proje Yöneticisi",
+        advisor: p.advisor_name || p.advisor || null,
+        advisorEmail: p.advisor_email || p.advisorEmail || null,
+        advisorStatus: p.advisor_status || p.advisorStatus || "unassigned",
+        university: p.university || null,
+        category: p.category || null,
+        referenceCode: p.reference_code || p.referenceCode || null,
+        isCorporate: p.is_corporate !== undefined ? !!p.is_corporate : !!p.isCorporate,
+        inviteCode: p.invite_code || p.inviteCode || "",
+        mentorInviteCode: p.mentor_invite_code || p.mentorInviteCode || "",
+        repoUrl: p.repo_url || p.repoUrl || "",
+        liveUrl: p.live_url || p.liveUrl || "",
+        members: formattedMembers
+    };
+    return typeof normalizeProject === "function" ? normalizeProject(base) : base;
+}
+
+function mapBackendTaskToFrontend(t) {
+    if (!t) return null;
+    return {
+        id: String(t.id),
+        backendId: t.id,
+        projectId: String(t.project_id || t.projectId || ""),
+        projectTitle: t.project_title || t.projectTitle || "Proje",
+        title: t.title || "",
+        desc: t.description || t.desc || "",
+        assignee: t.assignee || "",
+        tech: t.tech || "JavaScript",
+        status: t.status || "in_progress",
+        submissionNote: t.submission_note || t.submissionNote || "",
+        codeSnippet: t.code_snippet || t.codeSnippet || "",
+        commitUrl: t.commit_url || t.commitUrl || "",
+        previewUrl: t.preview_url || t.previewUrl || "",
+        mentorFeedback: t.mentor_feedback || t.mentorFeedback || "",
+        managerFeedback: t.manager_feedback || t.managerFeedback || "",
+        managerApprovedBy: t.manager_approved_by || t.managerApprovedBy || "",
+        advisorApprovedBy: t.advisor_approved_by || t.advisorApprovedBy || ""
+    };
+}
+
+function mapBackendFriendToFrontend(f, statusOverride) {
+    if (!f) return null;
+    const status = statusOverride || f.status || "accepted";
+    return {
+        id: String(f.id),
+        backendFriendshipId: f.id,
+        peerId: f.peer_id || f.friend_id || f.user_id || null,
+        name: f.username || f.name || "Kullanıcı",
+        field: f.domain_area || f.field || "Geliştirici",
+        avatar: f.avatar_url || f.avatar || "🧑‍💻",
+        level: f.level || "Çırak",
+        xp: Number(f.total_points || f.xp || 0),
+        status: status === "incoming" ? "pending_incoming" : (status === "outgoing" ? "pending_outgoing" : status),
+        online: !!f.online
+    };
+}
+
+let _codplusSyncInFlight = false;
+async function syncBackendSessionData() {
+    const token = getCodPlusJwtToken();
+    if (!token || _codplusSyncInFlight) return;
+    _codplusSyncInFlight = true;
+    try {
+        const meRes = await codplusApiFetch("/api/users/me", { method: "GET" });
+        if (meRes && meRes.user) {
+            applyBackendUserToLocalProfile(meRes.user);
+        }
+
+        const [progRes, ecoRes, projRes, taskRes, frRes] = await Promise.allSettled([
+            codplusApiFetch("/api/progress", { method: "GET" }),
+            codplusApiFetch("/api/economy", { method: "GET" }),
+            codplusApiFetch("/api/projects", { method: "GET" }),
+            codplusApiFetch("/api/tasks", { method: "GET" }),
+            codplusApiFetch("/api/friends", { method: "GET" })
+        ]);
+
+        if (progRes.status === "fulfilled" && progRes.value && progRes.value.languages) {
+            const lp = {};
+            Object.entries(progRes.value.languages).forEach(([k, v]) => {
+                lp[k] = Number(v.unlockedLevel || 1);
+            });
+            userProfile.langProgress = Object.assign({}, userProfile.langProgress || {}, lp);
+            const curKey = mapFrontendLangToBackendKey(selectedLang);
+            if (lp[curKey]) {
+                unlockedLevel = lp[curKey];
+                userProfile.unlockedLevel = unlockedLevel;
+            }
+            saveUserProfileToStorage();
+        }
+
+        if (ecoRes.status === "fulfilled" && ecoRes.value && ecoRes.value.economy) {
+            const ec = ecoRes.value.economy;
+            if (ec.hearts !== undefined) { userHearts = Number(ec.hearts); userProfile.hearts = userHearts; }
+            if (ec.heartMistakeCount !== undefined) { heartMistakeCount = Number(ec.heartMistakeCount); userProfile.heartMistakeCount = heartMistakeCount; }
+            if (ec.nextHeartAt !== undefined) {
+                nextHeartAt = ec.nextHeartAt ? new Date(ec.nextHeartAt).getTime() : null;
+                userProfile.nextHeartAt = nextHeartAt;
+            }
+            if (ec.gems !== undefined) { userGems = Number(ec.gems); userProfile.gems = userGems; }
+            if (ec.streakDays !== undefined) { userStreak = Number(ec.streakDays); userProfile.streak = userStreak; }
+            if (typeof shopState !== "undefined") {
+                if (ec.streakFreezeCount !== undefined) shopState.streakFreezeCount = Number(ec.streakFreezeCount);
+                if (ec.streakGoalDays !== undefined && ec.streakGoalDays !== null) shopState.streakGoalDays = Number(ec.streakGoalDays);
+                if (ec.streakGoalMode) shopState.streakGoalMode = ec.streakGoalMode;
+                if (ec.xpBoostUntil !== undefined) shopState.xpBoostUntil = ec.xpBoostUntil ? new Date(ec.xpBoostUntil).getTime() : 0;
+                if (Array.isArray(ec.ownedFrames)) shopState.ownedFrames = ec.ownedFrames;
+                if (ec.equippedFrame !== undefined) shopState.equippedFrame = ec.equippedFrame;
+                if (Array.isArray(ec.ownedThemes)) shopState.ownedThemes = ec.ownedThemes;
+                if (ec.equippedTheme !== undefined) shopState.equippedTheme = ec.equippedTheme;
+                userProfile.shopState = Object.assign({}, shopState);
+                if (typeof saveShopState === "function") saveShopState();
+            }
+            saveUserProfileToStorage();
+        }
+
+        if (projRes.status === "fulfilled" && projRes.value && Array.isArray(projRes.value.projects)) {
+            const mappedProjects = projRes.value.projects.map(mapBackendProjectToFrontend).filter(Boolean);
+            if (mappedProjects.length > 0 && typeof saveProjects === "function") {
+                saveProjects(mappedProjects);
+            }
+        }
+
+        if (taskRes.status === "fulfilled" && taskRes.value && Array.isArray(taskRes.value.tasks)) {
+            const mappedTasks = taskRes.value.tasks.map(mapBackendTaskToFrontend).filter(Boolean);
+            if (typeof saveTasks === "function") {
+                saveTasks(mappedTasks);
+            }
+        }
+
+        if (frRes.status === "fulfilled" && frRes.value) {
+            const accepted = Array.isArray(frRes.value.friends) ? frRes.value.friends.map(f => mapBackendFriendToFrontend(f, "accepted")) : [];
+            const incoming = Array.isArray(frRes.value.pendingIncoming) ? frRes.value.pendingIncoming.map(f => mapBackendFriendToFrontend(f, "pending_incoming")) : [];
+            const outgoing = Array.isArray(frRes.value.pendingOutgoing) ? frRes.value.pendingOutgoing.map(f => mapBackendFriendToFrontend(f, "pending_outgoing")) : [];
+            const combined = [...accepted, ...incoming, ...outgoing].filter(Boolean);
+            if (typeof saveFriends === "function") saveFriends(combined);
+            userProfile.friends = accepted.map(a => ({ name: a.name, avatar: a.avatar, domain: a.field, xp: a.xp, league: a.level }));
+            saveUserProfileToStorage();
+        }
+
+        if (typeof updateCodPlusStats === "function") updateCodPlusStats();
+        if (typeof updateFriendsBadge === "function") updateFriendsBadge();
+        if (typeof applyCodPlusTheme === "function") applyCodPlusTheme();
+        if (typeof renderProjects === "function" && localStorage.getItem("codplus_active_view") === "projects") {
+            renderProjects();
+        }
+        if (typeof renderTasks === "function" && localStorage.getItem("codplus_active_view") === "tasks") {
+            renderTasks();
+        }
+    } catch (err) {
+        if (err && err.status === 401) {
+            setCodPlusJwtToken("");
+        }
+    } finally {
+        _codplusSyncInFlight = false;
+    }
+}
 
 // Son Çalıştırılan Kodun Durumu ve Doğrulama Belleği
 window.lastRunCodeState = { lang: '', hasError: false, error: null, output: '' };
@@ -140,7 +492,7 @@ function previewJoinCode(kind) {
     }
 }
 
-function validateProjectRegister() {
+async function validateProjectRegister() {
     const mode = document.getElementById("preg-mode") ? document.getElementById("preg-mode").value : "create";
     const name = document.getElementById("preg-name").value.trim();
     const email = document.getElementById("preg-email").value.trim().toLowerCase();
@@ -182,6 +534,35 @@ function validateProjectRegister() {
             showErr("Grup kodunu burada kullanamazsınız. Takıma katılmak için 'Grup Koduyla Katıl' sekmesini seçin.");
             return;
         }
+
+        try {
+            const apiRes = await codplusApiFetch("/api/auth/register-project", {
+                method: "POST",
+                body: { mode: "join-mentor", name, email, password: pass, education_level: edu, institution, code: mentorCode }
+            });
+            if (apiRes && apiRes.token && apiRes.user) {
+                if (errorEl) errorEl.style.display = "none";
+                setCodPlusJwtToken(apiRes.token);
+                const mappedProj = mapBackendProjectToFrontend(apiRes.project);
+                if (mappedProj) {
+                    const nextProjs = [mappedProj, ...projects.filter(p => String(p.id) !== String(mappedProj.id))];
+                    saveProjects(nextProjs);
+                }
+                userProfile = createDefaultUserProfile();
+                applyBackendUserToLocalProfile(apiRes.user);
+                startMentorApp();
+                renderProjects("my");
+                syncBackendSessionData();
+                alert(`🎓 Danışman hesabınız oluşturuldu!\n\n"${mappedProj ? mappedProj.title : 'Proje'}" projesine Danışman Takip Kodu (${mentorCode}) ile bağlandınız.\nEkip üyesi olarak değil, Danışman Paneliniz üzerinden görev ve ilerlemeyi takip edebilirsiniz.`);
+                return;
+            }
+        } catch (err) {
+            if (err && err.status && err.status >= 400 && err.status < 500) {
+                showErr(err.message);
+                return;
+            }
+        }
+
         const targetProj = findProjectByMentorCode(mentorCode);
         if (!targetProj) {
             showErr("Girilen Danışman Takip Koduna ait proje bulunamadı.");
@@ -193,7 +574,6 @@ function validateProjectRegister() {
         targetProj.advisorEmail = email;
         targetProj.advisorStatus = "active";
         targetProj.isCorporate = true;
-        // Danışman ekip üyesi değildir; varsa eski kalıntıyı temizle
         targetProj.members = (targetProj.members || []).filter(m => !m.startsWith(name + " (") && !/\(Danışman\)/i.test(m));
         const updatedProjects = projects.map(p => p.id === targetProj.id ? normalizeProject(targetProj) : p);
         saveProjects(updatedProjects);
@@ -243,6 +623,36 @@ function validateProjectRegister() {
             showErr("Bu bir Danışman Takip Kodudur (MNT-). Danışman girişi için 'Danışman Koduyla' sekmesini seçin.");
             return;
         }
+
+        try {
+            const apiRes = await codplusApiFetch("/api/auth/register-project", {
+                method: "POST",
+                body: { mode: "join-team", name, email, password: pass, education_level: edu, institution, code: groupCode, memberRole }
+            });
+            if (apiRes && apiRes.token && apiRes.user) {
+                if (errorEl) errorEl.style.display = "none";
+                setCodPlusJwtToken(apiRes.token);
+                const mappedProj = mapBackendProjectToFrontend(apiRes.project);
+                if (mappedProj) {
+                    const nextProjs = [mappedProj, ...projects.filter(p => String(p.id) !== String(mappedProj.id))];
+                    saveProjects(nextProjs);
+                }
+                userProfile = createDefaultUserProfile();
+                applyBackendUserToLocalProfile(apiRes.user);
+                startApp();
+                switchView("projects");
+                renderProjects("my");
+                syncBackendSessionData();
+                alert(`🚀 Ekibe hoş geldin, ${name}!\n\nGrup Kodu (${groupCode}) ile "${mappedProj ? mappedProj.title : 'Proje'}" projesine ${memberRole} olarak katıldın.\n0 XP engeline takılmadan doğrudan proje ve görev takibine başlayabilirsin.`);
+                return;
+            }
+        } catch (err) {
+            if (err && err.status && err.status >= 400 && err.status < 500) {
+                showErr(err.message);
+                return;
+            }
+        }
+
         const targetProj = findProjectByGroupCode(groupCode);
         if (!targetProj) {
             showErr("Girilen Grup Koduna ait proje bulunamadı.");
@@ -315,6 +725,55 @@ function validateProjectRegister() {
     if (errorEl) errorEl.style.display = "none";
 
     const techList = projTechRaw ? projTechRaw.split(",").map(t => t.trim()).filter(Boolean) : ["HTML5", "JavaScript", "Python"];
+
+    try {
+        const apiRes = await codplusApiFetch("/api/auth/register-project", {
+            method: "POST",
+            body: {
+                mode: "create",
+                name,
+                email,
+                password: pass,
+                education_level: edu,
+                institution,
+                projectTitle: projTitle,
+                projectDesc: projDesc,
+                technologies: techList,
+                category,
+                referenceCode: projRef || null,
+                advisorName: mentorName || null,
+                advisorEmail: mentorEmail || null
+            }
+        });
+        if (apiRes && apiRes.token && apiRes.user && apiRes.project) {
+            setCodPlusJwtToken(apiRes.token);
+            const mappedProj = mapBackendProjectToFrontend(apiRes.project);
+            if (mappedProj) {
+                projects.unshift(mappedProj);
+                saveProjects(projects);
+            }
+            userProfile = createDefaultUserProfile();
+            applyBackendUserToLocalProfile(apiRes.user);
+            startApp();
+            switchView("projects");
+            renderProjects("my");
+            syncBackendSessionData();
+            const gCode = (mappedProj && mappedProj.inviteCode) || apiRes.project.invite_code || "";
+            const mCode = (mappedProj && mappedProj.mentorInviteCode) || apiRes.project.mentor_invite_code || "";
+            const mUrl = buildMentorInviteUrl(mCode);
+            const advNote = (mappedProj && mappedProj.advisor)
+                ? `Danışman (${mappedProj.advisor}) ekip üyesi yapılmadan ayrı davet edildi.`
+                : `Danışman ekleme isteğe bağlı olduğu için şu an boş bırakıldı; aşağıdaki kod veya linkle istediğiniz zaman davet edebilirsiniz.`;
+            alert(`🚀 Proje ile Kayıt Tamamlandı!\n\nProje: ${projTitle} (${category})\n\n👥 Ekip İçin Grup Kodu: ${gCode}\n(Takım arkadaşların bu kodla ekibe katılır)\n\n🎓 Danışman Takip Kodu: ${mCode}\n🔗 Danışman Linki: ${mUrl}\n(${advNote})`);
+            return;
+        }
+    } catch (err) {
+        if (err && err.status && err.status >= 400 && err.status < 500) {
+            showErr(err.message);
+            return;
+        }
+    }
+
     const groupCode = generateGroupCode();
     const mentorCode = generateMentorCode();
     const mentorUrl = buildMentorInviteUrl(mentorCode);
@@ -408,13 +867,12 @@ function submitOnboardingName() {
     nextStep(2);
 }
 
-function validateRegister() {
+async function validateRegister() {
     const name = document.getElementById("reg-name").value.trim();
     const email = document.getElementById("reg-email").value.trim().toLowerCase();
     const pass = document.getElementById("reg-pass").value;
     const confirmPass = document.getElementById("reg-pass-confirm").value;
     const edu = document.getElementById("reg-education") ? document.getElementById("reg-education").value : "Üniversite";
-    const role = "ogrenci"; // Tüm kullanıcılar eşit standart hesapla kaydolur; roller proje bazlı kazanılır
     const errorMsg = document.getElementById("reg-error");
     
     if(!name || !email || !pass || !confirmPass) {
@@ -432,7 +890,30 @@ function validateRegister() {
     errorMsg.style.display = "none";
     userName = name;
 
-    // Yeni kullanıcı için tertemiz, önceki oturumdan bağımsız standart profil oluştur
+    try {
+        const apiRes = await codplusApiFetch("/api/auth/register", {
+            method: "POST",
+            body: { name, email, password: pass, education_level: edu }
+        });
+        if (apiRes && apiRes.token && apiRes.user) {
+            setCodPlusJwtToken(apiRes.token);
+            userProfile = createDefaultUserProfile();
+            applyBackendUserToLocalProfile(apiRes.user);
+            syncBackendSessionData();
+            const greet = document.getElementById("greeting-title");
+            if (greet) greet.innerText = `Hoş geldin, ${userName}! Öğrenme yolculuğunu özelleştirelim.`;
+            startOnboarding();
+            return;
+        }
+    } catch (err) {
+        if (err && err.status && err.status >= 400 && err.status < 500) {
+            errorMsg.innerText = err.message;
+            errorMsg.style.display = "block";
+            return;
+        }
+    }
+
+    // Çevrimdışı / yerel yedek kayıt
     userProfile = {
         username: name,
         name: name,
@@ -461,20 +942,6 @@ function validateRegister() {
 
     saveUserProfileToStorage();
     saveUserToDb(email, userProfile);
-
-    // Backend SQLite sunucusuna da otomatik kaydet
-    try {
-        fetch('http://localhost:5000/api/auth/login', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                email: email,
-                password: pass,
-                name: name,
-                role: "ogrenci"
-            })
-        }).catch(() => {});
-    } catch(e) {}
 
     const greet = document.getElementById("greeting-title");
     if (greet) greet.innerText = `Harika, ${userName}!`;
@@ -1337,7 +1804,7 @@ function startApp() {
 
 
 
-function handleLogin(e) {
+async function handleLogin(e) {
     if (e) e.preventDefault();
     const emailInput = document.querySelector("#login-form input[type='email']");
     const passInput = document.getElementById("login-pass");
@@ -1349,75 +1816,86 @@ function handleLogin(e) {
         return;
     }
 
-    const existing = getUserByEmail(enteredEmail);
-    if (existing) {
-        if (existing.password && enteredPass && existing.password !== enteredPass) {
-            alert("❌ Hatalı şifre girdiniz! Lütfen şifrenizi kontrol ediniz.");
-            return;
+    let backendHandled = false;
+    try {
+        const apiRes = await codplusApiFetch("/api/auth/login", {
+            method: "POST",
+            body: { email: enteredEmail, password: enteredPass }
+        });
+        if (apiRes && apiRes.token && apiRes.user) {
+            setCodPlusJwtToken(apiRes.token);
+            userProfile = createDefaultUserProfile();
+            applyBackendUserToLocalProfile(apiRes.user);
+            backendHandled = true;
+            syncBackendSessionData();
         }
-        const loadedName = existing.username || existing.name || enteredEmail.split('@')[0];
-        userProfile = {
-            ...createDefaultUserProfile(),
-            ...existing,
-            email: enteredEmail,
-            username: loadedName,
-            name: loadedName,
-            isLoggedIn: true
-        };
-        userName = loadedName;
-        selectedLang = userProfile.selectedLanguage || selectedLang;
-        unlockedLevel = userProfile.unlockedLevel || unlockedLevel;
-        userXp = userProfile.xp !== undefined ? userProfile.xp : userXp;
-        userGems = userProfile.gems !== undefined ? userProfile.gems : userGems;
-        userStreak = userProfile.streak !== undefined ? userProfile.streak : userStreak;
-        if (userProfile.hearts !== undefined) userHearts = userProfile.hearts;
-        if (userProfile.heartMistakeCount !== undefined) heartMistakeCount = userProfile.heartMistakeCount;
-        if (userProfile.nextHeartAt !== undefined) nextHeartAt = userProfile.nextHeartAt;
-        saveUserProfileToStorage();
-    } else {
-        const cleanName = enteredEmail.split('@')[0];
-        const formattedName = cleanName.charAt(0).toUpperCase() + cleanName.slice(1);
-        userProfile = {
-            ...createDefaultUserProfile(),
-            username: formattedName,
-            name: formattedName,
-            email: enteredEmail,
-            password: enteredPass,
-            educationLevel: "Üniversite",
-            department: "",
-            domain: "frontend",
-            languages: "",
-            projects: "",
-            bio: "",
-            avatar: "🧑‍💻",
-            role: 'ogrenci',
-            originalRole: 'ogrenci',
-            isMentorAccount: false,
-            isLoggedIn: true,
-            xp: 100,
-            gems: 50,
-            streak: 1,
-            level: "Çırak",
-            friends: []
-        };
-        userName = formattedName;
-        saveUserProfileToStorage();
-        saveUserToDb(enteredEmail, userProfile);
+    } catch (err) {
+        if (err && (err.status === 400 || err.status === 401)) {
+            const localFallback = getUserByEmail(enteredEmail);
+            if (!(localFallback && localFallback.password && enteredPass && localFallback.password === enteredPass)) {
+                alert("❌ " + (err.message || "E-posta veya şifre hatalı!"));
+                return;
+            }
+        }
     }
 
-    // Backend SQLite sunucusuna asenkron bildir (sunucu aciksa oturumu kaydeder)
-    try {
-        fetch('http://localhost:5000/api/auth/login', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-                email: userProfile.email,
+    if (!backendHandled) {
+        const existing = getUserByEmail(enteredEmail);
+        if (existing) {
+            if (existing.password && enteredPass && existing.password !== enteredPass) {
+                alert("❌ Hatalı şifre girdiniz! Lütfen şifrenizi kontrol ediniz.");
+                return;
+            }
+            const loadedName = existing.username || existing.name || enteredEmail.split('@')[0];
+            userProfile = {
+                ...createDefaultUserProfile(),
+                ...existing,
+                email: enteredEmail,
+                username: loadedName,
+                name: loadedName,
+                isLoggedIn: true
+            };
+            userName = loadedName;
+            selectedLang = userProfile.selectedLanguage || selectedLang;
+            unlockedLevel = userProfile.unlockedLevel || unlockedLevel;
+            userXp = userProfile.xp !== undefined ? userProfile.xp : userXp;
+            userGems = userProfile.gems !== undefined ? userProfile.gems : userGems;
+            userStreak = userProfile.streak !== undefined ? userProfile.streak : userStreak;
+            if (userProfile.hearts !== undefined) userHearts = userProfile.hearts;
+            if (userProfile.heartMistakeCount !== undefined) heartMistakeCount = userProfile.heartMistakeCount;
+            if (userProfile.nextHeartAt !== undefined) nextHeartAt = userProfile.nextHeartAt;
+            saveUserProfileToStorage();
+        } else {
+            const cleanName = enteredEmail.split('@')[0];
+            const formattedName = cleanName.charAt(0).toUpperCase() + cleanName.slice(1);
+            userProfile = {
+                ...createDefaultUserProfile(),
+                username: formattedName,
+                name: formattedName,
+                email: enteredEmail,
                 password: enteredPass,
-                name: userProfile.username || userProfile.name,
-                role: userProfile.role || 'ogrenci'
-            })
-        }).catch(() => {});
-    } catch(err) {}
+                educationLevel: "Üniversite",
+                department: "",
+                domain: "frontend",
+                languages: "",
+                projects: "",
+                bio: "",
+                avatar: "🧑‍💻",
+                role: 'ogrenci',
+                originalRole: 'ogrenci',
+                isMentorAccount: false,
+                isLoggedIn: true,
+                xp: 100,
+                gems: 50,
+                streak: 1,
+                level: "Çırak",
+                friends: []
+            };
+            userName = formattedName;
+            saveUserProfileToStorage();
+            saveUserToDb(enteredEmail, userProfile);
+        }
+    }
 
     // Geçici şifre ile girildiyse veya mustChangePassword true ise
     if (userProfile.mustChangePassword || (userProfile.tempPassword && enteredPass === userProfile.tempPassword)) {
@@ -11984,6 +12462,9 @@ function completeCurrentLesson() {
     } else if (currentLessonId >= unlockedLevel) {
         unlockedLevel = currentLessonId + 1;
     }
+    if (!userProfile.langProgress) userProfile.langProgress = {};
+    userProfile.langProgress[langKey] = Math.max(Number(userProfile.langProgress[langKey] || 1), unlockedLevel);
+    userProfile.unlockedLevel = unlockedLevel;
 
     // Gamification Ödül Kazanımı (Mini Proje +30 Elmas, Normal +10 Elmas, 2x XP desteği)
     const xpMult = (typeof isXpBoostActive === 'function' && isXpBoostActive()) ? 2 : 1;
@@ -11994,6 +12475,32 @@ function completeCurrentLesson() {
     const streakNote = (typeof markDailyStreakProgress === 'function') ? markDailyStreakProgress() : "";
     saveUserProfileToStorage();
     updateCodPlusStats();
+
+    if (getCodPlusJwtToken()) {
+        codplusApiFetch("/api/lessons/complete", {
+            method: "POST",
+            body: {
+                language: langKey,
+                lesson_id: currentLessonId,
+                is_mini_project: !!isMiniProject,
+                is_practice: !!lesson.isPractice,
+                next_lesson_id: lesson.nextLessonId || (currentLessonId + 1),
+                code: rawEditorText.slice(0, 6000)
+            }
+        }).then(res => {
+            if (res && res.user) {
+                applyBackendUserToLocalProfile(res.user);
+                if (res.unlockedLevel) {
+                    unlockedLevel = Math.max(unlockedLevel, Number(res.unlockedLevel));
+                    userProfile.unlockedLevel = unlockedLevel;
+                    if (!userProfile.langProgress) userProfile.langProgress = {};
+                    userProfile.langProgress[langKey] = unlockedLevel;
+                }
+                saveUserProfileToStorage();
+                updateCodPlusStats();
+            }
+        }).catch(() => {});
+    }
 
     const rewXpEl = document.getElementById("codplus-rew-xp");
     const rewGemsEl = document.getElementById("codplus-rew-gems");
@@ -12123,7 +12630,7 @@ function formatCountdownMs(ms) {
     return `${String(min).padStart(2, '0')}:${String(sec).padStart(2, '0')}`;
 }
 
-function registerHeartMistake(lesson) {
+function registerHeartMistake(lesson, errorDetail = "") {
     syncHeartRegeneration();
     heartMistakeCount++;
     let lostHeart = false;
@@ -12138,6 +12645,29 @@ function registerHeartMistake(lesson) {
     saveHeartsState();
     saveUserProfileToStorage();
     updateCodPlusStats();
+
+    if (getCodPlusJwtToken()) {
+        const langKey = mapFrontendLangToBackendKey(selectedLang);
+        const editorEl = document.getElementById("lesson-code-editor");
+        const snippet = editorEl ? editorEl.value.slice(0, 4000) : "";
+        const errMsg = errorDetail || (window.lastRunCodeState && window.lastRunCodeState.error) || "Ders kod doğrulama hatası";
+        codplusApiFetch("/api/lessons/mistake", {
+            method: "POST",
+            body: {
+                language: langKey,
+                lesson_id: (lesson && lesson.id) || currentLessonId || 1,
+                lesson_title: (lesson && lesson.title) || "",
+                code: snippet,
+                error_msg: errMsg
+            }
+        }).then(res => {
+            if (res && res.user) {
+                applyBackendUserToLocalProfile(res.user);
+                updateCodPlusStats();
+            }
+        }).catch(() => {});
+    }
+
     return {
         lostHeart,
         mistakesUsed: heartMistakeCount,
@@ -12428,6 +12958,18 @@ function answerHeartPractice(selectedIdx, btnEl) {
             updateCodPlusStats();
             heartPracticeState = null;
 
+            if (getCodPlusJwtToken()) {
+                codplusApiFetch("/api/hearts/practice-reward", {
+                    method: "POST",
+                    body: { correct_count: 3 }
+                }).then(res => {
+                    if (res && res.user) {
+                        applyBackendUserToLocalProfile(res.user);
+                        updateCodPlusStats();
+                    }
+                }).catch(() => {});
+            }
+
             const statusArea = document.getElementById("hearts-status-area");
             const practiceArea = document.getElementById("hearts-practice-area");
             const successEl = document.getElementById("hearts-modal-success");
@@ -12547,6 +13089,9 @@ function selectStreakGoal(days) {
     shopState.activeStreakGoal = { days, isDirect };
     saveShopState();
     saveUserProfileToStorage();
+    if (getCodPlusJwtToken()) {
+        codplusApiFetch("/api/streak/goal", { method: "POST", body: { action: "select", days } }).catch(() => {});
+    }
     const rew = getStreakGoalReward(days);
     showShopToast(`🎯 Yeni seri hedefin ${days} gün olarak seçildi (Ödül: +${rew} 💎)!`);
     renderShopModalContent();
@@ -12572,6 +13117,11 @@ function claimStreakGoalReward() {
     saveShopState();
     saveUserProfileToStorage();
     updateCodPlusStats();
+    if (getCodPlusJwtToken()) {
+        codplusApiFetch("/api/streak/goal", { method: "POST", body: { action: "claim", days: goalDays } })
+            .then(res => { if (res && res.user) { applyBackendUserToLocalProfile(res.user); updateCodPlusStats(); renderShopModalContent(); } })
+            .catch(() => {});
+    }
     showShopToast(`🎉 Tebrikler! ${goalDays} günlük seri hedefini tamamladın ve +${reward} 💎 kazandın!`);
     renderShopModalContent();
 }
@@ -12649,6 +13199,10 @@ function buyStreakFreeze() {
     saveShopState();
     saveUserProfileToStorage();
     updateCodPlusStats();
+    if (getCodPlusJwtToken()) {
+        codplusApiFetch("/api/shop/purchase", { method: "POST", body: { item_type: "streak_freeze", item_id: "streak_freeze", action: "buy" } })
+            .then(res => { if (res && res.user) { applyBackendUserToLocalProfile(res.user); updateCodPlusStats(); } }).catch(() => {});
+    }
     showShopToast(`❄️ Seri Dondurma alındı! (${shopState.streakFreezes}/2 aktif koruma)`);
     renderShopModalContent();
 }
@@ -12670,6 +13224,10 @@ function buyStreakRestore() {
     saveShopState();
     saveUserProfileToStorage();
     updateCodPlusStats();
+    if (getCodPlusJwtToken()) {
+        codplusApiFetch("/api/shop/purchase", { method: "POST", body: { item_type: "streak_restore", item_id: "streak_restore", action: "buy" } })
+            .then(res => { if (res && res.user) { applyBackendUserToLocalProfile(res.user); updateCodPlusStats(); } }).catch(() => {});
+    }
     showShopToast(`♻️ Harika! ${restored} günlük serin başarıyla geri yüklendi!`);
     renderShopModalContent();
 }
@@ -12685,6 +13243,10 @@ function buyXpBoost() {
     saveShopState();
     saveUserProfileToStorage();
     updateCodPlusStats();
+    if (getCodPlusJwtToken()) {
+        codplusApiFetch("/api/shop/purchase", { method: "POST", body: { item_type: "xp_boost", item_id: "xp_boost", action: "buy" } })
+            .then(res => { if (res && res.user) { applyBackendUserToLocalProfile(res.user); updateCodPlusStats(); } }).catch(() => {});
+    }
     showShopToast("⚡ 2x XP Güçlendiricisi 15 dakika boyunca aktif edildi!");
     renderShopModalContent();
 }
@@ -12692,6 +13254,7 @@ function buyXpBoost() {
 function buyOrEquipFrame(frameId) {
     const frame = SHOP_FRAMES[frameId];
     if (!frame) return;
+    let actionType = "equip";
     if (!shopState.ownedFrames.includes(frameId)) {
         if (userGems < frame.price) {
             showShopToast(`Yetersiz elmas! ${frame.name} için ${frame.price} 💎 gerekiyor.`, true);
@@ -12700,6 +13263,7 @@ function buyOrEquipFrame(frameId) {
         userGems -= frame.price;
         shopState.ownedFrames.push(frameId);
         shopState.equippedFrame = frameId;
+        actionType = "buy";
         showShopToast(`${frame.icon} "${frame.name}" açıldı ve profiline kuşanıldı!`);
     } else {
         shopState.equippedFrame = (shopState.equippedFrame === frameId) ? null : frameId;
@@ -12708,6 +13272,10 @@ function buyOrEquipFrame(frameId) {
     saveShopState();
     saveUserProfileToStorage();
     updateCodPlusStats();
+    if (getCodPlusJwtToken()) {
+        codplusApiFetch("/api/shop/purchase", { method: "POST", body: { item_type: "profile_frame", item_id: frameId, action: actionType } })
+            .then(res => { if (res && res.user) { applyBackendUserToLocalProfile(res.user); updateCodPlusStats(); } }).catch(() => {});
+    }
     renderShopModalContent();
 }
 
@@ -12736,6 +13304,7 @@ function applyCodPlusTheme() {
 function buyOrEquipCodPlusTheme(themeId) {
     const theme = SHOP_CODPLUS_THEMES[themeId];
     if (!theme) return;
+    let actionType = "equip";
     if (!shopState.ownedCodPlusThemes.includes(themeId)) {
         if (userGems < theme.price) {
             showShopToast(`Yetersiz elmas! ${theme.name} teması için ${theme.price} 💎 gerekiyor.`, true);
@@ -12744,6 +13313,7 @@ function buyOrEquipCodPlusTheme(themeId) {
         userGems -= theme.price;
         shopState.ownedCodPlusThemes.push(themeId);
         shopState.equippedCodPlusTheme = themeId;
+        actionType = "buy";
         showShopToast(`COD+ Asistan "${theme.name}" teması açıldı ve uygulandı!`);
     } else {
         shopState.equippedCodPlusTheme = themeId;
@@ -12753,6 +13323,10 @@ function buyOrEquipCodPlusTheme(themeId) {
     saveShopState();
     saveUserProfileToStorage();
     updateCodPlusStats();
+    if (getCodPlusJwtToken()) {
+        codplusApiFetch("/api/shop/purchase", { method: "POST", body: { item_type: "assistant_theme", item_id: themeId, action: actionType } })
+            .then(res => { if (res && res.user) { applyBackendUserToLocalProfile(res.user); updateCodPlusStats(); } }).catch(() => {});
+    }
     renderShopModalContent();
 }
 
@@ -13403,6 +13977,7 @@ function logoutUser() {
     if (!confirm("Oturumunuzu kapatıp giriş sayfasına dönmek istediğinize emin misiniz?")) {
         return;
     }
+    setCodPlusJwtToken("");
     userProfile = createDefaultUserProfile();
     userName = "";
     try {
@@ -13893,6 +14468,25 @@ function saveUserProfile(e) {
     if (userProfile.email) {
         saveUserToDb(userProfile.email, userProfile);
     }
+    if (getCodPlusJwtToken()) {
+        codplusApiFetch("/api/users/me", {
+            method: "PUT",
+            body: {
+                username: userProfile.username,
+                education_level: isMentor ? undefined : userProfile.educationLevel,
+                mentor_level: isMentor ? userProfile.mentorLevel : undefined,
+                department: userProfile.department,
+                known_languages: userProfile.languages,
+                domain_area: userProfile.domain,
+                projects: userProfile.projects,
+                bio: userProfile.bio,
+                avatar_url: userProfile.avatar,
+                selected_language: mapFrontendLangToBackendKey(selectedLang)
+            }
+        }).then(res => {
+            if (res && res.user) applyBackendUserToLocalProfile(res.user);
+        }).catch(() => {});
+    }
     if (document.getElementById("modal-profile-name")) {
         document.getElementById("modal-profile-name").innerText = userProfile.username || userProfile.name || (isMentor ? "Danışman" : "Kullanıcı");
     }
@@ -14227,6 +14821,22 @@ function finishDuel() {
 
     saveUserProfileToStorage();
     updateCodPlusStats();
+
+    if (getCodPlusJwtToken()) {
+        codplusApiFetch("/api/duels/complete", {
+            method: "POST",
+            body: {
+                language: mapFrontendLangToBackendKey(duelState.lang),
+                challenger_score: duelState.userScore,
+                opponent_score: duelState.oppScore
+            }
+        }).then(res => {
+            if (res && res.user) {
+                applyBackendUserToLocalProfile(res.user);
+                updateCodPlusStats();
+            }
+        }).catch(() => {});
+    }
 }
 
 // ============================================================
@@ -14426,26 +15036,67 @@ function previewInAppJoinCode() {
     preview.innerText = code.length >= 5 ? "Bu koda ait aktif proje bulunamadı." : "Kod kontrol ediliyor...";
 }
 
-function submitJoinByCode() {
+async function submitJoinByCode() {
     const inp = document.getElementById("join-modal-code-input");
     const roleSel = document.getElementById("join-modal-member-role");
     const code = inp ? inp.value.trim().toUpperCase() : "";
     if (!code) return;
 
     const memberRole = roleSel ? roleSel.value : "Geliştirici";
-    const result = handleIncomingInviteLink(code, null, memberRole, false);
+    const result = await handleIncomingInviteLink(code, null, memberRole, false);
     if (result && result.ok) {
         closeJoinByCodeModal();
     }
 }
 
-function handleIncomingInviteLink(rawCode, expectedType = null, memberRole = "Geliştirici", silentIfMissing = false) {
+async function handleIncomingInviteLink(rawCode, expectedType = null, memberRole = "Geliştirici", silentIfMissing = false) {
     const code = String(rawCode || "").trim().toUpperCase();
     if (!code) return { ok: false };
 
     const projects = getProjects();
     const meName = (userProfile && (userProfile.username || userProfile.name)) || "Kullanıcı";
     const meEmail = (userProfile && userProfile.email) ? userProfile.email.toLowerCase() : "";
+
+    if (getCodPlusJwtToken()) {
+        try {
+            const apiRes = await codplusApiFetch("/api/projects/join-by-code", {
+                method: "POST",
+                body: { code, role_in_project: memberRole }
+            });
+            if (apiRes && apiRes.project) {
+                const mapped = mapBackendProjectToFrontend(apiRes.project);
+                if (mapped) {
+                    const updated = [mapped, ...projects.filter(p => String(p.id) !== String(mapped.id))];
+                    saveProjects(updated);
+                }
+                if (apiRes.mode === "mentor") {
+                    userProfile.role = "danisman";
+                    userProfile.originalRole = "danisman";
+                    userProfile.isMentorAccount = true;
+                    userProfile.registeredWithProject = true;
+                    saveUserProfileToStorage();
+                    startMentorApp();
+                    renderProjects("my");
+                    syncBackendSessionData();
+                    alert(`🎓 "${mapped ? mapped.title : 'Proje'}" projesine Danışman Kodu (${code}) ile bağlandınız!\n\nEkip üyesi olarak değil, Danışman Paneliniz üzerinden görevleri takip edebilirsiniz.`);
+                    return { ok: true, mode: "mentor", project: mapped };
+                } else {
+                    userProfile.registeredWithProject = true;
+                    saveUserProfileToStorage();
+                    switchView("projects");
+                    renderProjects("my");
+                    syncBackendSessionData();
+                    alert(`🚀 "${mapped ? mapped.title : 'Proje'}" projesine Grup Kodu (${code}) ile ${memberRole} olarak katıldınız!`);
+                    return { ok: true, mode: "group", project: mapped };
+                }
+            }
+        } catch (err) {
+            if (err && err.status && err.status >= 400 && err.status < 500) {
+                if (!silentIfMissing) alert("❌ " + (err.message || "Geçersiz kod!"));
+                return { ok: false };
+            }
+        }
+    }
 
     const mentorProj = (expectedType !== "group") ? projects.find(p => String(p.mentorInviteCode || "").toUpperCase() === code) : null;
     if (mentorProj) {
@@ -14860,7 +15511,7 @@ function closeCreateProjectModal() {
     if (modal) modal.classList.add("hidden");
 }
 
-function submitCreateProject() {
+async function submitCreateProject() {
     const isCorp = document.getElementById("radio-type-corp") ? document.getElementById("radio-type-corp").checked : true;
     
     if (!isCorp && !userProfile.registeredWithProject) {
@@ -14897,6 +15548,49 @@ function submitCreateProject() {
         advisor = (document.getElementById("new-proj-mentor-name") ? document.getElementById("new-proj-mentor-name").value.trim() : "") || null;
         advisorEmail = (document.getElementById("new-proj-mentor-email") ? document.getElementById("new-proj-mentor-email").value.trim() : "") || null;
         university = (document.getElementById("new-proj-university") ? document.getElementById("new-proj-university").value.trim() : "") || "Üniversite Takımı";
+    }
+
+    if (getCodPlusJwtToken()) {
+        try {
+            const apiRes = await codplusApiFetch("/api/projects", {
+                method: "POST",
+                body: {
+                    title,
+                    desc,
+                    tech,
+                    lookingFor,
+                    advisorName: isCorp ? advisor : null,
+                    advisorEmail: isCorp ? advisorEmail : null,
+                    university: isCorp ? university : null,
+                    isCorporate: isCorp,
+                    repo_url: repoUrl,
+                    live_url: liveUrl
+                }
+            });
+            if (apiRes && apiRes.project) {
+                const mapped = mapBackendProjectToFrontend(apiRes.project);
+                const projects = getProjects();
+                projects.unshift(mapped);
+                saveProjects(projects);
+                closeCreateProjectModal();
+                renderProjects();
+                const gCode = mapped.inviteCode;
+                const mCode = mapped.mentorInviteCode;
+                const mUrl = buildMentorInviteUrl(mCode);
+                if (isCorp) {
+                    const advNote = advisor ? `Danışman (${advisor}) ekip üyesi yapılmadan ayrı panel davetiyle eklendi.` : `Danışman ekleme isteğe bağlı bırakıldı; dilediğiniz zaman aşağıdaki kod veya linkle davet edebilirsiniz.`;
+                    alert(`🚀 "${title}" Projeniz Başarıyla Açıldı!\n\n👥 Ekip Grup Kodu: ${gCode}\n🎓 Danışman Takip Kodu: ${mCode}\n🔗 Danışman Linki: ${mUrl}\n\n${advNote}`);
+                } else {
+                    alert(`🎉 "${title}" Topluluk Projeniz Başarıyla Açıldı!\n\n👥 Ekip Grup Kodu: ${gCode}\n🎓 İsteğe Bağlı Danışman Kodu: ${mCode}\nAkranlarınız Grup Kodu ile ekibe doğrudan katılabilir!`);
+                }
+                return;
+            }
+        } catch (err) {
+            if (err && err.status && err.status >= 400 && err.status < 500) {
+                alert("⚠️ " + (err.message || "Proje oluşturulamadı."));
+                return;
+            }
+        }
     }
 
     const inviteCode = generateGroupCode();
@@ -15453,11 +16147,7 @@ function renderAdvisorStudentPreview(selectedName = null) {
     `;
 }
 
-const CODPLUS_STUDENT_ANALYSIS_ENDPOINT = (
-    (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))
-        ? 'http://localhost:5000/api/ai/student-analysis'
-        : 'https://cod2026-socratic-ai.onrender.com/api/ai/student-analysis'
-);
+const CODPLUS_STUDENT_ANALYSIS_ENDPOINT = `${CODPLUS_API_BASE}/api/ai/student-analysis`;
 
 function buildLocalStudentAnalysisFallback(payload) {
     const name = payload.student_name || "Öğrenci";
@@ -15557,12 +16247,15 @@ async function fetchCodPlusStudentAnalysis(payload) {
     const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
     const timer = ctrl ? setTimeout(() => ctrl.abort(), 16000) : null;
     try {
+        const headers = {
+            "Content-Type": "application/json",
+            "x-codplus-user-email": (userProfile && userProfile.email) || "kullanici@codplus.com"
+        };
+        const jwt = getCodPlusJwtToken();
+        if (jwt) headers["Authorization"] = `Bearer ${jwt}`;
         const res = await fetch(CODPLUS_STUDENT_ANALYSIS_ENDPOINT, {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "x-codplus-user-email": (userProfile && userProfile.email) || "kullanici@codplus.com"
-            },
+            headers,
             body: JSON.stringify(payload),
             signal: ctrl ? ctrl.signal : undefined
         });
@@ -15899,7 +16592,7 @@ function updateTaskAssigneeDropdown() {
         (memberOpts.length ? `<optgroup label="Ekip Üyeleri">${memberOpts.map(opt).join('')}</optgroup>` : '');
 }
 
-function submitNewTask() {
+async function submitNewTask() {
     const projId = document.getElementById("task-modal-project").value;
     const title = document.getElementById("task-modal-title").value.trim();
     const assignee = document.getElementById("task-modal-assignee").value;
@@ -15907,9 +16600,22 @@ function submitNewTask() {
     const desc = document.getElementById("task-modal-desc").value.trim();
 
     const projects = getProjects();
-    const proj = projects.find(p => p.id === projId);
+    const proj = projects.find(p => String(p.id) === String(projId));
 
-    const newTask = {
+    let createdTask = null;
+    if (getCodPlusJwtToken()) {
+        try {
+            const apiRes = await codplusApiFetch("/api/tasks", {
+                method: "POST",
+                body: { project_id: projId, title, desc, assignee, tech }
+            });
+            if (apiRes && apiRes.task) {
+                createdTask = mapBackendTaskToFrontend(apiRes.task);
+            }
+        } catch (err) {}
+    }
+
+    const newTask = createdTask || {
         id: "task_" + Date.now(),
         projectId: projId,
         projectTitle: proj ? proj.title : "Genel Proje",
@@ -15940,6 +16646,7 @@ function submitNewTask() {
     }
 
     closeAssignTaskModal();
+    if (typeof renderTasks === "function") renderTasks();
     alert(`📋 "${title}" görevi başarıyla oluşturuldu ve ${assignee} adlı üyeye atandı!`);
 }
 
@@ -16064,6 +16771,17 @@ function confirmSubmitTaskForReview() {
     } catch(e) {}
 
     saveTasks(tasks);
+    if (getCodPlusJwtToken()) {
+        codplusApiFetch(`/api/tasks/${encodeURIComponent(task.id)}/submit`, {
+            method: "PUT",
+            body: {
+                submission_note: note,
+                code_snippet: code,
+                commit_url: commitUrl || null,
+                preview_url: previewUrl || null
+            }
+        }).catch(() => {});
+    }
     closeSubmitTaskModal();
     renderTasks();
     alert(`🚀 Göreviniz ve kodlarınız proje yöneticisi incelemesine iletildi! Proje yöneticisi onayladıktan sonra danışman görevi tamamlayacaktır (Danışmanınız şeffaf gözetim ile kodlarınızı dilediği an görüntüleyebilir).`);
@@ -16234,6 +16952,12 @@ function confirmTaskApproval() {
                 });
             }
             saveTasks(tasks);
+            if (getCodPlusJwtToken()) {
+                codplusApiFetch(`/api/tasks/${encodeURIComponent(task.id)}/review`, {
+                    method: "PUT",
+                    body: { action: "supervision_note", feedback: feedback || "(Gözetim incelemesi)" }
+                }).catch(() => {});
+            }
             closeReviewTaskModal();
             renderTasks();
             alert(`👁️ Danışman gözetim notunuz kaydedildi! Görev Proje Yöneticisi tarafından onaylandıktan sonra görevi nihai olarak tamamlayabilirsiniz.`);
@@ -16259,6 +16983,12 @@ function confirmTaskApproval() {
         }
 
         saveTasks(tasks);
+        if (getCodPlusJwtToken()) {
+            codplusApiFetch(`/api/tasks/${encodeURIComponent(task.id)}/review`, {
+                method: "PUT",
+                body: { action: "manager_approve", feedback: task.managerFeedback }
+            }).catch(() => {});
+        }
         closeReviewTaskModal();
         renderTasks();
         alert(`✔ Görev proje yöneticisi olarak onaylandı ve danışmanın nihai tamamlama kontrolüne iletildi!`);
@@ -16276,6 +17006,13 @@ function confirmTaskApproval() {
         task.advisorApprovedBy = (userProfile.username || 'Danışman') + ' (Danışman)';
         task.mentorFeedback = feedback || "Danışman nihai kontrolü tamamlandı, görev başarıyla onaylandı.";
         learnMentorAdvice(task.title, task.mentorFeedback);
+
+        if (getCodPlusJwtToken()) {
+            codplusApiFetch(`/api/tasks/${encodeURIComponent(task.id)}/review`, {
+                method: "PUT",
+                body: { action: "advisor_approve", feedback: task.mentorFeedback }
+            }).catch(() => {});
+        }
 
         if (typeof recordMentorEvent === "function") {
             recordMentorEvent("advisor_task_approved", {
@@ -16332,6 +17069,12 @@ function confirmTaskRevision() {
     }
 
     saveTasks(tasks);
+    if (getCodPlusJwtToken()) {
+        codplusApiFetch(`/api/tasks/${encodeURIComponent(task.id)}/review`, {
+            method: "PUT",
+            body: { action: "revise", feedback }
+        }).catch(() => {});
+    }
     closeReviewTaskModal();
     renderTasks();
     alert(`📨 Revize talebiniz üyeye iletildi! Görev geliştirilmek üzere geri gönderildi.`);
@@ -16484,11 +17227,7 @@ function getExplainCodeEndpoint() {
     if (typeof window !== 'undefined' && window.ESMA_EXPLAIN_CODE_ENDPOINT) {
         return window.ESMA_EXPLAIN_CODE_ENDPOINT;
     }
-    const isLocalHost = typeof window !== 'undefined' &&
-        (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1');
-    return isLocalHost
-        ? 'http://localhost:5000/api/ai/explain-code'
-        : 'https://cod2026-socratic-ai.onrender.com/api/ai/explain-code';
+    return `${CODPLUS_API_BASE}/api/ai/explain-code`;
 }
 
 function renderAiExplainResultHtml(data, isLesson = false) {
@@ -16530,9 +17269,12 @@ async function requestAiExplainCode({ code, language, isLesson = false, lessonId
     const timeoutId = controller ? setTimeout(() => controller.abort(), 12000) : null;
 
     try {
+        const headers = { 'Content-Type': 'application/json' };
+        const jwt = getCodPlusJwtToken();
+        if (jwt) headers['Authorization'] = `Bearer ${jwt}`;
         const res = await fetch(endpoint, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers,
             signal: controller ? controller.signal : undefined,
             body: JSON.stringify({
                 code,
@@ -16905,11 +17647,7 @@ function learnMentorAdvice(topic, feedback) {
 // ============================================================
 // DANIŞMAN DAVRANIŞ OLAY KAYDI (MENTOR BEHAVIOR EVENTS LOG)
 // ============================================================
-const ESMA_MENTOR_LEARN_ENDPOINT = window.ESMA_MENTOR_LEARN_ENDPOINT || (
-    (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))
-        ? 'http://localhost:5000/api/ai/mentor-learn'
-        : 'https://cod2026-socratic-ai.onrender.com/api/ai/mentor-learn'
-);
+const ESMA_MENTOR_LEARN_ENDPOINT = window.ESMA_MENTOR_LEARN_ENDPOINT || `${CODPLUS_API_BASE}/api/ai/mentor-learn`;
 
 function getMentorEvents() {
     try {
@@ -16954,9 +17692,12 @@ function recordMentorEvent(eventType, payload = {}) {
 
     if (ESMA_MENTOR_LEARN_ENDPOINT && typeof fetch === "function") {
         try {
+            const headers = { "Content-Type": "application/json" };
+            const jwt = getCodPlusJwtToken();
+            if (jwt) headers["Authorization"] = `Bearer ${jwt}`;
             fetch(ESMA_MENTOR_LEARN_ENDPOINT, {
                 method: "POST",
-                headers: { "Content-Type": "application/json" },
+                headers,
                 body: JSON.stringify({
                     user_id: evt.mentor_email || evt.mentor_name,
                     event: evt
@@ -16994,15 +17735,15 @@ function saveFriends(friends) {
 
 function updateFriendsBadge() {
     const friends = getFriends();
-    const pending = friends.filter(f => f.status === 'pending');
+    const pendingIncoming = friends.filter(f => f.status === 'pending' || f.status === 'pending_incoming');
     const badge = document.getElementById("friends-nav-badge");
     if (badge) {
-        badge.style.display = pending.length > 0 ? "block" : "none";
+        badge.style.display = pendingIncoming.length > 0 ? "block" : "none";
     }
     const countEl = document.getElementById("ftab-friends-count");
     const reqEl = document.getElementById("ftab-req-count");
     if (countEl) countEl.innerText = friends.filter(f => f.status === 'accepted').length;
-    if (reqEl) reqEl.innerText = pending.length;
+    if (reqEl) reqEl.innerText = pendingIncoming.length;
 }
 
 function openFriendsModal() {
@@ -17012,6 +17753,29 @@ function openFriendsModal() {
     renderFriendsList();
     renderFriendRequests();
     renderFriendSuggestions();
+    if (getCodPlusJwtToken()) {
+        refreshFriendsFromBackend();
+    }
+}
+
+async function refreshFriendsFromBackend() {
+    if (!getCodPlusJwtToken()) return;
+    try {
+        const res = await codplusApiFetch("/api/friends", { method: "GET" });
+        if (res) {
+            const accepted = Array.isArray(res.friends) ? res.friends.map(f => mapBackendFriendToFrontend(f, "accepted")) : [];
+            const incoming = Array.isArray(res.pendingIncoming) ? res.pendingIncoming.map(f => mapBackendFriendToFrontend(f, "pending_incoming")) : [];
+            const outgoing = Array.isArray(res.pendingOutgoing) ? res.pendingOutgoing.map(f => mapBackendFriendToFrontend(f, "pending_outgoing")) : [];
+            saveFriends([...accepted, ...incoming, ...outgoing].filter(Boolean));
+            userProfile.friends = accepted.map(a => ({ name: a.name, avatar: a.avatar, domain: a.field, xp: a.xp, league: a.level }));
+            saveUserProfileToStorage();
+            renderFriendsList();
+            renderFriendRequests();
+            const searchVal = document.getElementById("friend-search-input") ? document.getElementById("friend-search-input").value.trim() : "";
+            if (!searchVal) renderFriendSuggestions();
+            else searchFriends();
+        }
+    } catch (e) {}
 }
 
 function closeFriendsModal() {
@@ -17086,13 +17850,15 @@ function renderFriendRequests() {
     if (!container) return;
     container.innerHTML = "";
 
-    const requests = getFriends().filter(f => f.status === 'pending');
-    if (requests.length === 0) {
+    const allFriends = getFriends();
+    const incoming = allFriends.filter(f => f.status === 'pending' || f.status === 'pending_incoming');
+    const outgoing = allFriends.filter(f => f.status === 'pending_outgoing');
+    if (incoming.length === 0 && outgoing.length === 0) {
         container.innerHTML = `<div style="text-align:center; padding:30px; color:#94a3b8; font-size:13px;">Bekleyen yeni arkadaşlık isteğiniz yok.</div>`;
         return;
     }
 
-    requests.forEach(f => {
+    incoming.forEach(f => {
         const item = document.createElement("div");
         item.className = "friend-row-card";
         item.innerHTML = `
@@ -17100,15 +17866,36 @@ function renderFriendRequests() {
                 <div class="friend-avatar-monogram">${escapeHtml(getInitialsMonogram(f.name))}</div>
                 <div>
                     <div style="font-size:13.5px; font-weight:500; color:#f1f5f9;">${escapeHtml(f.name)}</div>
-                    <div style="font-size:11.5px; color:#94a3b8;">${escapeHtml(f.field || 'Yazılımcı')} · Arkadaşlık İsteği</div>
+                    <div style="font-size:11.5px; color:#94a3b8;">${escapeHtml(f.field || 'Yazılımcı')} · Gelen İstek</div>
                 </div>
             </div>
             <div style="display:flex; gap:6px;">
-                <button type="button" class="friend-action-btn accept" onclick="acceptFriendRequest('${f.id}')">
+                <button type="button" class="friend-action-btn accept" onclick="acceptFriendRequest('${escapeHtml(f.id)}')">
                     <i class="fa-solid fa-check" style="font-size:11px;"></i> Kabul Et
                 </button>
-                <button type="button" class="friend-action-btn reject" onclick="rejectFriendRequest('${f.id}')">
+                <button type="button" class="friend-action-btn reject" onclick="rejectFriendRequest('${escapeHtml(f.id)}')">
                     <i class="fa-solid fa-xmark" style="font-size:11px;"></i> Reddet
+                </button>
+            </div>
+        `;
+        container.appendChild(item);
+    });
+
+    outgoing.forEach(f => {
+        const item = document.createElement("div");
+        item.className = "friend-row-card";
+        item.innerHTML = `
+            <div style="display:flex; align-items:center; gap:11px;">
+                <div class="friend-avatar-monogram">${escapeHtml(getInitialsMonogram(f.name))}</div>
+                <div>
+                    <div style="font-size:13.5px; font-weight:500; color:#f1f5f9;">${escapeHtml(f.name)}</div>
+                    <div style="font-size:11.5px; color:#94a3b8;">${escapeHtml(f.field || 'Yazılımcı')} · Gönderilen İstek</div>
+                </div>
+            </div>
+            <div style="display:flex; gap:6px; align-items:center;">
+                <span style="font-size:11.5px; color:#fbbf24; background:rgba(251,191,36,0.12); border:1px solid rgba(251,191,36,0.3); padding:5px 10px; border-radius:8px;">⏳ Bekleniyor</span>
+                <button type="button" class="friend-action-btn reject" onclick="rejectFriendRequest('${escapeHtml(f.id)}')" title="İsteği İptal Et">
+                    <i class="fa-solid fa-xmark" style="font-size:11px;"></i>
                 </button>
             </div>
         `;
@@ -17116,33 +17903,78 @@ function renderFriendRequests() {
     });
 }
 
+function renderFriendSuggestionsHtml(users) {
+    return users.map(u => {
+        const name = u.username || u.name || 'Kullanıcı';
+        const field = u.domain_area || u.field || 'Yazılımcı';
+        const fs = u.friendship;
+        let btnHtml = `<button type="button" class="friend-action-btn primary" onclick="sendFriendRequest('${escapeHtml(name)}', ${Number(u.id) || 'null'})">
+                <i class="fa-solid fa-user-plus" style="font-size:11px;"></i> İstek Gönder
+            </button>`;
+        if (fs && fs.status === 'accepted') {
+            btnHtml = `<span style="font-size:11.5px; color:#34d399; padding:5px 10px; border-radius:8px; background:rgba(16,185,129,0.12);">✓ Arkadaş</span>`;
+        } else if (fs && fs.status === 'pending') {
+            btnHtml = fs.direction === 'incoming'
+                ? `<button type="button" class="friend-action-btn accept" onclick="acceptFriendRequest('${escapeHtml(fs.id)}')">Kabul Et</button>`
+                : `<span style="font-size:11.5px; color:#fbbf24; padding:5px 10px; border-radius:8px; background:rgba(251,191,36,0.12);">⏳ İstek Gönderildi</span>`;
+        }
+        return `
+        <div class="friend-row-card">
+            <div style="display:flex; align-items:center; gap:11px;">
+                <div class="friend-avatar-monogram">${escapeHtml(getInitialsMonogram(name))}</div>
+                <div>
+                    <div style="font-size:13.5px; font-weight:500; color:#f1f5f9;">${escapeHtml(name)}</div>
+                    <div style="font-size:11.5px; color:#94a3b8;">${escapeHtml(field)}</div>
+                </div>
+            </div>
+            ${btnHtml}
+        </div>`;
+    }).join('');
+}
+
 function renderFriendSuggestions() {
     const container = document.getElementById("friend-suggestions-container");
     if (!container) return;
+    if (getCodPlusJwtToken()) {
+        container.innerHTML = `<div style="text-align:center; padding:18px; color:#94a3b8; font-size:12.5px;">Kullanıcılar yükleniyor...</div>`;
+        codplusApiFetch("/api/friends/search?q=", { method: "GET" })
+            .then(res => {
+                if (res && Array.isArray(res.users)) {
+                    if (res.users.length === 0) {
+                        container.innerHTML = `<div style="text-align:center; padding:22px; color:#94a3b8; font-size:12.5px;">Aramak için yukarıya kullanıcı adı veya e-posta yazın.</div>`;
+                    } else {
+                        container.innerHTML = renderFriendSuggestionsHtml(res.users);
+                    }
+                    return;
+                }
+            })
+            .catch(() => {});
+        return;
+    }
     const suggestions = [
         { name: "Kerem Aksoy", field: "Frontend & CSS Grid Uzmanı" },
         { name: "Selin Yılmaz", field: "Python & Veri Bilimi Mentörü" },
         { name: "Emre Koç", field: "C++ Oyun Geliştirici" }
     ];
-    container.innerHTML = suggestions.map(s => `
-        <div class="friend-row-card">
-            <div style="display:flex; align-items:center; gap:11px;">
-                <div class="friend-avatar-monogram">${escapeHtml(getInitialsMonogram(s.name))}</div>
-                <div>
-                    <div style="font-size:13.5px; font-weight:500; color:#f1f5f9;">${s.name}</div>
-                    <div style="font-size:11.5px; color:#94a3b8;">${s.field}</div>
-                </div>
-            </div>
-            <button type="button" class="friend-action-btn primary" onclick="sendFriendRequest('${s.name}')">
-                <i class="fa-solid fa-user-plus" style="font-size:11px;"></i> İstek Gönder
-            </button>
-        </div>
-    `).join('');
+    container.innerHTML = renderFriendSuggestionsHtml(suggestions);
 }
 
-function acceptFriendRequest(id) {
+async function acceptFriendRequest(id) {
+    if (getCodPlusJwtToken()) {
+        try {
+            await codplusApiFetch(`/api/friends/${encodeURIComponent(id)}/accept`, { method: "PATCH" });
+            await refreshFriendsFromBackend();
+            alert(`🎉 Arkadaşlık isteği kabul edildi! Mesaj gönderebilir ve projelerinize ekip üyesi olarak ekleyebilirsiniz.`);
+            return;
+        } catch (err) {
+            if (err && err.status && err.status >= 400 && err.status < 500) {
+                alert("⚠️ " + err.message);
+                return;
+            }
+        }
+    }
     const friends = getFriends();
-    const f = friends.find(item => item.id === id);
+    const f = friends.find(item => String(item.id) === String(id));
     if (f) {
         f.status = 'accepted';
         saveFriends(friends);
@@ -17152,19 +17984,42 @@ function acceptFriendRequest(id) {
     }
 }
 
-function rejectFriendRequest(id) {
+async function rejectFriendRequest(id) {
+    if (getCodPlusJwtToken()) {
+        try {
+            await codplusApiFetch(`/api/friends/${encodeURIComponent(id)}/reject`, { method: "PATCH" });
+            await refreshFriendsFromBackend();
+            return;
+        } catch (err) {}
+    }
     let friends = getFriends();
-    friends = friends.filter(item => item.id !== id);
+    friends = friends.filter(item => String(item.id) !== String(id));
     saveFriends(friends);
     renderFriendRequests();
 }
 
-function sendFriendRequest(name) {
+async function sendFriendRequest(name, targetId = null) {
     const targetName = name || (document.getElementById("friend-search-input") ? document.getElementById("friend-search-input").value.trim() : "");
-    if (!targetName) {
-        alert("Lütfen geçerli bir isim yazın.");
+    if (!targetName && !targetId) {
+        alert("Lütfen geçerli bir kullanıcı adı veya e-posta yazın.");
         return;
     }
+
+    if (getCodPlusJwtToken()) {
+        try {
+            const payload = targetId ? { friend_id: targetId } : (targetName.includes("@") ? { email: targetName } : { username: targetName });
+            await codplusApiFetch("/api/friends", { method: "POST", body: payload });
+            await refreshFriendsFromBackend();
+            alert(`📨 ${targetName || "Kullanıcı"} adlı kişiye arkadaşlık isteğiniz gönderildi!`);
+            return;
+        } catch (err) {
+            if (err && err.status && err.status >= 400 && err.status < 500) {
+                alert("⚠️ " + (err.message || "Arkadaşlık isteği gönderilemedi."));
+                return;
+            }
+        }
+    }
+
     const friends = getFriends();
     if (friends.some(f => f.name.toLowerCase() === targetName.toLowerCase())) {
         alert(`${targetName} zaten arkadaş listenizde veya bekleyen isteklerde mevcut.`);
@@ -17175,7 +18030,7 @@ function sendFriendRequest(name) {
         name: targetName,
         role: "ogrenci",
         field: "Geliştirici / Yazılım Öğrencisi",
-        status: "accepted", // Hızlı test kolaylığı için anında onaylıyoruz
+        status: "accepted",
         online: true,
         avatar: "👨‍💻"
     });
@@ -17185,14 +18040,35 @@ function sendFriendRequest(name) {
     alert(`✅ ${targetName} adlı geliştiriciye arkadaşlık isteğiniz onaylandı ve arkadaş listenize eklendi!`);
 }
 
+let _friendSearchTimer = null;
 function searchFriends() {
-    const query = document.getElementById("friend-search-input").value.trim().toLowerCase();
+    const query = document.getElementById("friend-search-input").value.trim();
     if (!query) {
         renderFriendSuggestions();
         return;
     }
     const container = document.getElementById("friend-suggestions-container");
     if (!container) return;
+
+    if (getCodPlusJwtToken()) {
+        if (_friendSearchTimer) clearTimeout(_friendSearchTimer);
+        container.innerHTML = `<div style="text-align:center; padding:18px; color:#94a3b8; font-size:12.5px;">Kullanıcı aranıyor...</div>`;
+        _friendSearchTimer = setTimeout(async () => {
+            try {
+                const res = await codplusApiFetch(`/api/friends/search?q=${encodeURIComponent(query)}`, { method: "GET" });
+                if (res && Array.isArray(res.users)) {
+                    if (res.users.length === 0) {
+                        container.innerHTML = `<div style="text-align:center; padding:22px; color:#94a3b8; font-size:12.5px;">"${escapeHtml(query)}" ile eşleşen kayıtlı kullanıcı bulunamadı.</div>`;
+                    } else {
+                        container.innerHTML = renderFriendSuggestionsHtml(res.users);
+                    }
+                    return;
+                }
+            } catch (e) {}
+        }, 250);
+        return;
+    }
+
     container.innerHTML = `
         <div class="friend-row-card">
             <div style="display:flex; align-items:center; gap:10px;">
@@ -17315,6 +18191,32 @@ function selectChatFriend(friendName) {
     if (avatarEl) avatarEl.innerText = friend.avatar || "👨‍💻";
 
     renderActiveChatMessages();
+
+    if (getCodPlusJwtToken() && friend && friend.peerId) {
+        codplusApiFetch(`/api/messages/${encodeURIComponent(friend.peerId)}`, { method: "GET" })
+            .then(res => {
+                if (res && Array.isArray(res.messages)) {
+                    const allChats = getChatMessages();
+                    allChats[friend.name] = res.messages.map(m => {
+                        const dt = m.created_at ? new Date(m.created_at) : new Date();
+                        const timeStr = `${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+                        const isMine = (userProfile && userProfile.id)
+                            ? String(m.sender_id) === String(userProfile.id)
+                            : (m.sender === "mine");
+                        return {
+                            sender: isMine ? "mine" : "theirs",
+                            text: m.content || m.text || "",
+                            time: timeStr
+                        };
+                    });
+                    saveChatMessages(allChats);
+                    if (activeChatFriendName === friend.name) {
+                        renderActiveChatMessages();
+                    }
+                }
+            })
+            .catch(() => {});
+    }
 }
 
 function renderActiveChatMessages() {
@@ -17364,7 +18266,16 @@ function sendChatMessage() {
     input.value = "";
     renderActiveChatMessages();
 
-    // Arkadaşın akıllı otomatik cevabı
+    const activeFriend = getFriends().find(f => f.name === activeChatFriendName);
+    if (getCodPlusJwtToken() && activeFriend && activeFriend.peerId) {
+        codplusApiFetch(`/api/messages/${encodeURIComponent(activeFriend.peerId)}`, {
+            method: "POST",
+            body: { content: text }
+        }).catch(() => {});
+        return;
+    }
+
+    // Misafir / çevrimdışı modda otomatik cevap simülasyonu
     setTimeout(() => {
         simulateFriendReply(activeChatFriendName, text);
     }, 1000);
@@ -18165,18 +19076,10 @@ function submitCodPlusAiMessage(explicitMode = null) {
 // ============================================================
 // ESMA YAPAY ZEKA MODELİ ENTEGRASYON KÖPRÜSÜ (ESMA AI API BRIDGE)
 // ============================================================
-let ESMA_AI_ENDPOINT = window.ESMA_AI_ENDPOINT || (
-    (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))
-        ? 'http://localhost:5000/api/ai/chat'
-        : 'https://cod2026-socratic-ai.onrender.com/api/ai/chat'
-);
+let ESMA_AI_ENDPOINT = window.ESMA_AI_ENDPOINT || `${CODPLUS_API_BASE}/api/ai/chat`;
 
 // Çok adımlı COD+ AI Mentör aksiyonları yalnızca güvenli Backend köprüsüne gider (frontend'de asla dış otomasyon URL/secret bulunmaz)
-const CODPLUS_MENTOR_WORKFLOW_ENDPOINT = (
-    (typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1'))
-        ? 'http://localhost:5000/api/ai/mentor/workflow'
-        : 'https://cod2026-socratic-ai.onrender.com/api/ai/mentor/workflow'
-);
+const CODPLUS_MENTOR_WORKFLOW_ENDPOINT = `${CODPLUS_API_BASE}/api/ai/mentor/workflow`;
 
 function renderCodPlusMentorWorkflowCard(mode, data, isFallback) {
     const safe = (s) => (typeof escapeHtml === 'function' ? escapeHtml(String(s || '')) : String(s || ''));
@@ -18298,12 +19201,15 @@ async function runCodPlusMentorWorkflow(mode) {
 
     let cardHtml = "";
     try {
+        const headers = {
+            "Content-Type": "application/json",
+            "x-codplus-user-email": userEmail
+        };
+        const jwt = getCodPlusJwtToken();
+        if (jwt) headers["Authorization"] = `Bearer ${jwt}`;
         const res = await fetch(CODPLUS_MENTOR_WORKFLOW_ENDPOINT, {
             method: "POST",
-            headers: {
-                "Content-Type": "application/json",
-                "x-codplus-user-email": userEmail
-            },
+            headers,
             body: JSON.stringify({
                 mode,
                 user_id: (userProfile && userProfile.id) || userEmail,
@@ -18356,9 +19262,12 @@ async function queryEsmaAiModel(query, context = {}, options = {}) {
     const rankInfo = getUserAiRankInfo();
 
     try {
+        const headers = { 'Content-Type': 'application/json' };
+        const jwt = getCodPlusJwtToken();
+        if (jwt) headers['Authorization'] = `Bearer ${jwt}`;
         const res = await fetch(ESMA_AI_ENDPOINT, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers,
             body: JSON.stringify({
                 mode: mode,
                 persona_name: personaName,
@@ -18868,6 +19777,9 @@ document.addEventListener("DOMContentLoaded", () => {
     setupModalOutsideClickAndEsc();
     closePdfReader();
     initUserProfile();
+    if (getCodPlusJwtToken()) {
+        syncBackendSessionData();
+    }
     applyCodPlusTheme();
     startHeartRegenTicker();
     applyRoleUI(userProfile.role || 'ogrenci');
@@ -19328,6 +20240,21 @@ function openLeaderboardModal() {
     document.body.style.overflow = 'hidden';
     renderLeaderboardMyCard();
     renderLeaderboardList();
+    fetchBackendLeaderboard();
+}
+
+function fetchBackendLeaderboard() {
+    const qTab = encodeURIComponent(currentLeaderboardTab || 'global');
+    const qLeague = currentLeaderboardLeague ? `&league=${encodeURIComponent(currentLeaderboardLeague)}` : '';
+    codplusApiFetch(`/api/leaderboard?tab=${qTab}${qLeague}`, { method: 'GET' })
+        .then(res => {
+            if (res && Array.isArray(res.entries) && res.entries.length > 0) {
+                window._codplusServerLeaderboard = res.entries;
+                window._codplusServerLeaderboardKey = `${currentLeaderboardTab || 'global'}|${currentLeaderboardLeague || ''}`;
+                renderLeaderboardList();
+            }
+        })
+        .catch(() => {});
 }
 
 function closeLeaderboardModal() {
@@ -19342,6 +20269,7 @@ function switchLeaderboardTab(tab, btn) {
     document.querySelectorAll('.lb-tab').forEach(b => b.classList.remove('active'));
     if (btn) btn.classList.add('active');
     renderLeaderboardList();
+    fetchBackendLeaderboard();
 }
 
 function filterLeaderboardByLeague(league, btn) {
@@ -19354,6 +20282,7 @@ function filterLeaderboardByLeague(league, btn) {
         if (btn) btn.classList.add('active');
     }
     renderLeaderboardList();
+    fetchBackendLeaderboard();
 }
 
 function getLeagueData(xp) {
@@ -19405,7 +20334,24 @@ function buildLeaderboardData(tab) {
     const myAvatar = userProfile.avatar || '🧑‍💻';
     const myLeague = getLeagueData(myXp);
 
-    // Simulated peer pool
+    const expectedKey = `${tab || 'global'}|${currentLeaderboardLeague || ''}`;
+    if (Array.isArray(window._codplusServerLeaderboard) && window._codplusServerLeaderboard.length > 0 && window._codplusServerLeaderboardKey === expectedKey) {
+        return window._codplusServerLeaderboard.map(e => {
+            const xpVal = Number(e.total_points !== undefined ? e.total_points : (e.xp || 0));
+            const rawName = e.username || e.name || 'Kullanıcı';
+            const isMe = !!(e.isMe || (userProfile && ((userProfile.id && e.id === userProfile.id) || rawName === myName)));
+            return {
+                name: isMe ? `${rawName} (Sen)` : rawName,
+                xp: xpVal,
+                gems: Number(e.gems || 0),
+                avatar: e.avatar_url || e.avatar || '🧑‍💻',
+                league: e.league || getLeagueData(xpVal).key,
+                isMe
+            };
+        });
+    }
+
+    // Simulated peer pool (fallback)
     const pool = [
         { name: 'Zeynep K.',    xp: 4200, gems: 860, avatar: '👩‍💻', league: 'uzman' },
         { name: 'Emre Yılmaz',  xp: 3750, gems: 710, avatar: '👨‍💻', league: 'uzman' },
