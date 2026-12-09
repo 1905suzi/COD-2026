@@ -5128,19 +5128,22 @@ body.codplus-mobile-device .mobile-code-blocks-tray {
     }
 
     .profile-tabs-bar {
-        display: grid !important;
-        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        display: flex !important;
+        flex-wrap: wrap !important;
         gap: 6px !important;
     }
 
     .profile-tabs-bar .tab {
-        width: 100% !important;
-        padding: 7px 6px !important;
-        font-size: 11.5px !important;
+        flex: 1 1 auto !important;
+        padding: 7px 10px !important;
+        font-size: 12px !important;
         text-align: center !important;
-        white-space: normal !important;
+        white-space: nowrap !important;
         line-height: 1.25 !important;
+        display: inline-flex !important;
+        align-items: center !important;
         justify-content: center !important;
+        gap: 5px !important;
     }
 
     .profile-form-grid-2 {
