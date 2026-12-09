@@ -20746,35 +20746,47 @@ try {
 
 function splitSingleLineIntoMobileBlocks(line, langKey) {
     const trimmed = line.trim();
-    // HTML etiket bloğu: <tag attr="...">içerik</tag>
+    // 1. HTML etiket bloğu: <tag attr="...">içerik</tag>
     if (langKey === "html" && /<[^>]+>/.test(trimmed)) {
         const parts = trimmed.match(/<[^>]+>|[^<]+/g);
         if (parts && parts.length >= 2) {
             return { blocks: parts.map(p => p.trim()).filter(Boolean), joiner: "" };
         }
     }
-    // SQL tek satır cümlesi: anahtar kelimelerden böl
+    // 2. SQL tek satır cümlesi: anahtar kelimelerden temiz bloklara böl
     if (langKey === "sql") {
         const parts = trimmed.split(/(?=\b(?:FROM|WHERE|ORDER BY|GROUP BY|HAVING|JOIN|INNER JOIN|LEFT JOIN|SET|VALUES|LIMIT)\b)/i).map(p => p.trim()).filter(Boolean);
         if (parts.length >= 2) {
             return { blocks: parts, joiner: " " };
         }
     }
-    // Genel tek satır: parantez, atama veya boşluklardan 3-6 parçaya böl
-    const tokens = trimmed.match(/"(?:\\.|[^"])*"|'(?:\\.|[^'])*'|`(?:\\.|[^`])*`|\S+/g) || [trimmed];
+    // 3. Fonksiyon çağrısı (tırnak içi metni ASLA parçalamaz): Console.WriteLine("Merhaba C#"); / console.log('Selam'); / print("Hi")
+    const callMatch = trimmed.match(/^([A-Za-z_$][\w$.:]*)\s*(\()(.+)(\);?)$/);
+    if (callMatch) {
+        return { blocks: [callMatch[1], callMatch[2], callMatch[3], callMatch[4]], joiner: "" };
+    }
+    // 4. Atama ifadesi: const x = ...; / int a = 10;
+    const assignMatch = trimmed.match(/^([^=]+?)\s*(=)\s*(.+?)(;?)$/);
+    if (assignMatch) {
+        const parts = [assignMatch[1].trim(), assignMatch[2], assignMatch[3].trim()];
+        if (assignMatch[4]) parts[parts.length - 1] += assignMatch[4];
+        return { blocks: parts.filter(Boolean), joiner: " " };
+    }
+    // 5. Genel tek satır: tırnak içindeki metinleri bütün tutarak 3-5 bloğa böl
+    const tokens = [];
+    const tokenRe = /\$?"(?:\\.|[^"])*"|'(?:\\.|[^'])*'|`(?:\\.|[^`])*`|[^\s]+/g;
+    let m;
+    while ((m = tokenRe.exec(trimmed)) !== null) {
+        tokens.push(m[0]);
+    }
     if (tokens.length >= 3) {
-        const maxChunks = Math.min(6, tokens.length);
+        const maxChunks = Math.min(5, tokens.length);
         const step = Math.ceil(tokens.length / maxChunks);
         const chunks = [];
         for (let i = 0; i < tokens.length; i += step) {
             chunks.push(tokens.slice(i, i + step).join(" "));
         }
         if (chunks.length >= 2) return { blocks: chunks, joiner: " " };
-    }
-    // Fonksiyon çağrısı gibi tek parça (örn: console.log("Merhaba");)
-    const callMatch = trimmed.match(/^([^(]+)(\()(.+)(\);?)$/);
-    if (callMatch) {
-        return { blocks: [callMatch[1], callMatch[2], callMatch[3], callMatch[4]], joiner: "" };
     }
     return { blocks: [trimmed], joiner: "\n" };
 }

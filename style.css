@@ -4913,15 +4913,18 @@ button,
 }
 
 body.codplus-mobile-device #view-lesson .ide-editor-panel {
-    display: flex;
-    flex-direction: column;
-    overflow: hidden;
+    display: flex !important;
+    flex-direction: column !important;
+    height: auto !important;
+    min-height: 360px !important;
+    max-height: none !important;
+    overflow: visible !important;
 }
 
 body.codplus-mobile-device #lesson-code-editor {
     flex: 0 0 auto !important;
-    min-height: 92px !important;
-    max-height: 155px !important;
+    min-height: 96px !important;
+    max-height: 170px !important;
     font-size: 12px !important;
     line-height: 1.45 !important;
     padding: 10px 12px !important;
@@ -4934,16 +4937,16 @@ body.codplus-mobile-device #lesson-code-editor {
 body.codplus-mobile-device .mobile-code-blocks-tray {
     display: flex !important;
     flex-direction: column;
-    gap: 8px;
-    padding: 10px 10px 12px 10px;
-    background: linear-gradient(180deg, rgba(15, 23, 42, 0.96), rgba(2, 6, 23, 0.98));
-    border-top: 1px solid rgba(56, 189, 248, 0.25);
+    gap: 10px;
+    padding: 12px 12px 14px 12px;
+    background: linear-gradient(180deg, rgba(15, 23, 42, 0.98), rgba(2, 6, 23, 0.99));
+    border-top: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 0 0 16px 16px;
     position: relative;
     z-index: 3;
-    flex: 1 1 auto;
-    min-height: 180px;
-    overflow-y: auto;
-    -webkit-overflow-scrolling: touch;
+    flex: 0 0 auto;
+    min-height: 170px;
+    overflow: visible;
 }
 
 .mcb-header {
