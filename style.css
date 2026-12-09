@@ -5088,6 +5088,100 @@ body.codplus-mobile-device .mobile-code-blocks-tray {
     pointer-events: none;
 }
 
+/* =========================================================================
+   MOBİL YATAY KAYMA / OYNAMA KİLİDİ & PROFİL PANELİ SIĞDIRMA (Yalnızca Mobil)
+   ========================================================================= */
+@media (max-width: 768px) {
+    html,
+    body {
+        width: 100% !important;
+        max-width: 100vw !important;
+        overflow-x: clip !important;
+        overscroll-behavior-x: none !important;
+        touch-action: pan-y;
+    }
+
+    #app-screen,
+    .main-content,
+    .view-panel,
+    .ide-container,
+    .projects-grid,
+    .tasks-board-grid {
+        width: 100% !important;
+        max-width: 100% !important;
+        overflow-x: clip !important;
+        box-sizing: border-box !important;
+    }
+
+    .codplus-modal-overlay {
+        max-width: 100vw !important;
+        overflow-x: clip !important;
+        padding: 10px !important;
+        box-sizing: border-box !important;
+    }
+
+    .codplus-modal-card {
+        width: calc(100vw - 20px) !important;
+        max-width: 100% !important;
+        overflow-x: hidden !important;
+        box-sizing: border-box !important;
+    }
+
+    .profile-tabs-bar {
+        display: grid !important;
+        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 6px !important;
+    }
+
+    .profile-tabs-bar .tab {
+        width: 100% !important;
+        padding: 7px 6px !important;
+        font-size: 11.5px !important;
+        text-align: center !important;
+        white-space: normal !important;
+        line-height: 1.25 !important;
+        justify-content: center !important;
+    }
+
+    .profile-form-grid-2 {
+        grid-template-columns: 1fr !important;
+        gap: 10px !important;
+    }
+
+    #profile-modal .profile-summary-box {
+        padding: 12px !important;
+        gap: 12px !important;
+    }
+
+    #profile-modal h2 {
+        font-size: 16px !important;
+        line-height: 1.25 !important;
+    }
+
+    #profile-modal .codplus-modal-card {
+        padding: 14px !important;
+    }
+
+    #profile-modal input,
+    #profile-modal select,
+    #profile-modal textarea {
+        min-width: 0 !important;
+        max-width: 100% !important;
+    }
+
+    #profile-modal #modal-role-toggle-btn {
+        width: 100% !important;
+        justify-content: center !important;
+    }
+
+    #profile-tab-friends > div:first-child,
+    #profile-friends-list-container > div,
+    #profile-tab-mentor > div > div:first-child {
+        flex-wrap: wrap !important;
+        gap: 8px !important;
+    }
+}
+
 /* ============================================================
    COD+ MAVİ IDE BİLDİRİM & HATA DOĞRULAMA PANELİ
    ============================================================ */
