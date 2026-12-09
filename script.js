@@ -19660,6 +19660,7 @@ if (typeof document !== 'undefined' && typeof document.addEventListener === 'fun
 let activePreviewProjectId = null;
 let activePreviewGitHubPath = "";
 let activePreviewOpenFilePath = "";
+let activePreviewRenderedHtml = "";
 let activePreviewTab = "files";
 
 function sanitizeExternalUrl(rawUrl) {
@@ -19735,12 +19736,17 @@ function decodeGitHubBase64Utf8(base64Str) {
 function updateProjectWorkspaceHeaderLinks(proj) {
     const ghLink = document.getElementById("pwp-open-github-link");
     const sbLink = document.getElementById("pwp-open-stackblitz-link");
-    const liveLink = document.getElementById("pwp-open-live-link");
+    const liveBtn = document.getElementById("pwp-open-live-link");
 
     const parsed = parseGitHubRepoUrl(proj.repoUrl);
+    const branch = (parsed && parsed.branch) || activePreviewGitHubBranch || "main";
+    const sub = activePreviewGitHubPath || (parsed && parsed.subpath) || "";
+
     if (ghLink) {
         if (parsed) {
-            ghLink.href = `https://github.com/${parsed.owner}/${parsed.repo}`;
+            ghLink.href = sub
+                ? `https://github.com/${parsed.owner}/${parsed.repo}/tree/${encodeURIComponent(branch)}/${sub.split("/").map(encodeURIComponent).join("/")}`
+                : `https://github.com/${parsed.owner}/${parsed.repo}`;
             ghLink.style.display = "inline-flex";
         } else {
             ghLink.style.display = "none";
@@ -19748,21 +19754,53 @@ function updateProjectWorkspaceHeaderLinks(proj) {
     }
     if (sbLink) {
         if (parsed) {
-            sbLink.href = `https://stackblitz.com/github/${parsed.owner}/${parsed.repo}`;
+            // github.dev: GitHub'ın resmi tarayıcı içi VS Code editörü (HTML, CSS, JS, Python, C#, C++, SQL tüm repolarda çalışır)
+            sbLink.href = sub
+                ? `https://github.dev/${parsed.owner}/${parsed.repo}/tree/${encodeURIComponent(branch)}/${sub.split("/").map(encodeURIComponent).join("/")}`
+                : `https://github.dev/${parsed.owner}/${parsed.repo}`;
             sbLink.style.display = "inline-flex";
         } else {
             sbLink.style.display = "none";
         }
     }
     const cleanLive = sanitizeExternalUrl(proj.liveUrl);
-    if (liveLink) {
-        if (cleanLive) {
-            liveLink.href = cleanLive;
-            liveLink.style.display = "inline-flex";
+    if (liveBtn) {
+        if (parsed || cleanLive) {
+            liveBtn.style.display = "inline-flex";
         } else {
-            liveLink.style.display = "none";
+            liveBtn.style.display = "none";
         }
     }
+}
+
+async function openProjectLiveInNewTab() {
+    const proj = getProjects().find(p => p.id === activePreviewProjectId);
+    // 1. Eğer şu an GitHub'dan anlık derlenmiş bir HTML önizlemesi hazırsa, doğrudan tam ekran yeni sekmede aç
+    if (activePreviewRenderedHtml) {
+        try {
+            const blob = new Blob([activePreviewRenderedHtml], { type: "text/html;charset=utf-8" });
+            const blobUrl = URL.createObjectURL(blob);
+            window.open(blobUrl, "_blank", "noopener,noreferrer");
+            return;
+        } catch (e) {}
+    }
+    // 2. Harici geçerli bir canlı URL varsa onu yeni sekmede aç
+    const cleanLive = proj ? sanitizeExternalUrl(proj.liveUrl) : "";
+    if (cleanLive && !/^https?:\/\/(www\.)?github\.com\//i.test(cleanLive)) {
+        window.open(cleanLive, "_blank", "noopener,noreferrer");
+        return;
+    }
+    // 3. Henüz HTML önizlemesi yüklenmediyse önce derleyip sonra yeni sekmede aç
+    if (proj && parseGitHubRepoUrl(proj.repoUrl)) {
+        await previewGitHubRepoLiveInstant(activePreviewGitHubPath || "");
+        if (activePreviewRenderedHtml) {
+            const blob = new Blob([activePreviewRenderedHtml], { type: "text/html;charset=utf-8" });
+            const blobUrl = URL.createObjectURL(blob);
+            window.open(blobUrl, "_blank", "noopener,noreferrer");
+            return;
+        }
+    }
+    alert("Önizlenecek bir canlı sayfa bulunamadı. Önce Canlı Sistem & Tasarım sekmesinden bir HTML sayfası seçebilirsiniz.");
 }
 
 function openSelectedProjectWorkspacePreview() {
@@ -19788,6 +19826,8 @@ function openProjectWorkspacePreview(projId, initialTab = "files") {
     }
     activePreviewProjectId = proj.id;
     activePreviewGitHubPath = "";
+    activePreviewOpenFilePath = "";
+    activePreviewRenderedHtml = "";
 
     const modal = document.getElementById("project-workspace-preview-modal");
     if (!modal) return;
@@ -20061,6 +20101,9 @@ async function loadGitHubRepoContents(owner, repo, path = "", forceRefresh = fal
         backBtn.style.color = canGoBack ? "#e0f2fe" : "#94a3b8";
     }
     if (!fileListEl) return;
+
+    const projForHeader = getProjects().find(p => p.id === activePreviewProjectId);
+    if (projForHeader) updateProjectWorkspaceHeaderLinks(projForHeader);
 
     // Breadcrumb oluştur
     if (breadcrumbEl) {
@@ -20532,6 +20575,7 @@ async function renderGitHubHtmlPathInIframe(filePath) {
         const dirParts = filePath.includes("/") ? filePath.slice(0, filePath.lastIndexOf("/")).split("/").map(encodeURIComponent).join("/") + "/" : "";
         const baseHref = `https://cdn.jsdelivr.net/gh/${encodeURIComponent(activePreviewGitHubOwner)}/${encodeURIComponent(activePreviewGitHubRepo)}@${encodeURIComponent(activePreviewGitHubBranch)}/${dirParts}`;
         const finalHtml = injectBaseHrefForGitHubHtml(rawHtml, baseHref);
+        activePreviewRenderedHtml = finalHtml;
 
         emptyEl.style.display = "none";
         iframe.style.display = "block";
