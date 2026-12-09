@@ -19,7 +19,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
     
-    <link rel="stylesheet" href="style.css?v=96" />
+    <link rel="stylesheet" href="style.css?v=97" />
 </head>
 <body>
 
@@ -1461,7 +1461,25 @@
                                 </button>
                             </div>
                         </div>
-                        <textarea id="code-editor" spellcheck="false" placeholder="// Buraya dilediğiniz kodu yazabilir, diller arasında geçiş yaparak serbestçe test edebilirsiniz..." style="flex:1; width:100%; min-height:0; background:transparent; border:none; color:#e2e8f0; font-family:'Fira Code', Consolas, monospace; padding:14px 16px; resize:none; outline:none; font-size:14px; line-height:1.6; position:relative; z-index:2; box-sizing:border-box;"></textarea>
+                        <div class="vscode-editor-shell" id="ide-vscode-shell">
+                            <div class="vscode-gutter" id="ide-line-numbers" aria-hidden="true">1</div>
+                            <div class="vscode-code-stage">
+                                <pre id="ide-syntax-highlight" class="vscode-highlight-layer" aria-hidden="true"><code></code></pre>
+                                <textarea id="code-editor" class="vscode-textarea-layer" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off" placeholder="// Buraya dilediğiniz kodu yazabilir, diller arasında geçiş yaparak serbestçe test edebilirsiniz..."></textarea>
+                            </div>
+                        </div>
+                        <div class="vscode-statusbar" id="ide-vscode-statusbar">
+                            <div class="vscode-status-left">
+                                <span class="vscode-status-pill"><i class="fa-solid fa-code-branch"></i> COD+ IDE</span>
+                                <span id="ide-status-lang">HTML/CSS</span>
+                            </div>
+                            <div class="vscode-status-right">
+                                <button type="button" class="vscode-format-btn" onclick="formatCurrentIdeCode()" title="Kodu otomatik girintile (Format)"><i class="fa-solid fa-align-left"></i> Düzenle</button>
+                                <span id="ide-status-cursor">Satır 1, Sütun 1</span>
+                                <span>2 Boşluk</span>
+                                <span>UTF-8</span>
+                            </div>
+                        </div>
                     </div>
 
                     <!-- Sağ Panel: Serbest Canlı Çıktı -->
@@ -3128,10 +3146,10 @@
         <div class="ai-resize-handle ai-resize-sw" data-resize="sw" title="Köşeden sürükleyerek boyutlandır"></div>
     </div>
 
-    <script src="courseData.js?v=96"></script>
-    <script src="bookData.js?v=96"></script>
-    <script src="quizBankData.js?v=96"></script>
-    <script src="script.js?v=96"></script>
+    <script src="courseData.js?v=97"></script>
+    <script src="bookData.js?v=97"></script>
+    <script src="quizBankData.js?v=97"></script>
+    <script src="script.js?v=97"></script>
 
     <!-- ===== LIDERLIK TABLOSU & LIG MODAL ===== -->
     <div id="leaderboard-modal" class="codplus-modal-overlay" style="display:none; z-index:9800;" onclick="if(event.target===this) closeLeaderboardModal()">

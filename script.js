@@ -3670,6 +3670,7 @@ function switchSandboxLang(langKey, forceCode = null) {
     // Editör kodunu yerleştir
     if (editor) {
         editor.value = forceCode !== null ? forceCode : (sandboxCodeCache[langKey] || sandboxTemplates[langKey] || "");
+        if (typeof refreshIdeVsCodeView === "function") refreshIdeVsCodeView();
     }
 
     // Başlık ve Badge Güncellemesi
@@ -21200,4 +21201,173 @@ if (typeof window !== "undefined" && typeof document !== "undefined") {
     }
     window.addEventListener("resize", syncCodPlusDeviceMode);
     window.addEventListener("orientationchange", syncCodPlusDeviceMode);
+}
+
+/* =========================================================================
+   COD+ SERBEST IDE: VS CODE DARK+ RENKLİ SÖZDİZİMİ, SATIR NO & FORMATLAYICI
+   ========================================================================= */
+function escapeVsCodeHtml(str) {
+    return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+}
+
+function highlightCodeVsCode(code, lang) {
+    const src = String(code || "");
+    if (!src) return "";
+    const normLang = String(lang || "HTML").toLowerCase();
+
+    // Tek geçişli (single-pass) güvenli tokenizer — üretilen span'ların içine asla tekrar girmez
+    const tokenRegex = new RegExp(
+        [
+            "(\\/\\*[\\s\\S]*?\\*\\/|<!--[\\s\\S]*?-->|\\/\\/[^\\n]*|--[^\\n]*|#(?!include|define|pragma)[\\t ][^\\n]*)", // 1: comment
+            "(\\$?\"(?:\\\\.|[^\"\\\\\\n])*\"|'(?:\\\\.|[^'\\\\\\n])*'|`(?:\\\\.|[^`\\\\])*`)", // 2: string
+            "(<\\/?[a-zA-Z][\\w-]*|\\/?>)", // 3: html tag
+            "(\\b[a-zA-Z-]+(?=\\s*=(?!=)|\\s*:(?!:)))", // 4: html attr / css prop
+            "(\\b(?:if|else|elif|for|foreach|while|do|switch|case|default|break|continue|return|try|catch|finally|throw|async|await|import|export|from|as|yield|in|of|SELECT|FROM|WHERE|ORDER\\s+BY|GROUP\\s+BY|HAVING|JOIN|INNER\\s+JOIN|LEFT\\s+JOIN|RIGHT\\s+JOIN|ON|INSERT\\s+INTO|VALUES|UPDATE|SET|DELETE|CREATE\\s+TABLE|ALTER\\s+TABLE|DROP\\s+TABLE|BEGIN|COMMIT|WITH|OVER|AS|AND|OR|NOT|DISTINCT|LIMIT|ASC|DESC|PRIMARY\\s+KEY)\\b)", // 5: control/sql keyword
+            "(\\b(?:function|const|let|var|class|def|lambda|pass|int|float|double|decimal|string|char|bool|boolean|void|public|private|protected|static|readonly|new|struct|enum|record|interface|namespace|using|constexpr|auto|vector|List|Task|Exception|true|false|True|False|null|None|undefined|this|self|super|override|virtual|include|std|cout|cin|endl)\\b)", // 6: type/declaration
+            "(\\b[a-zA-Z_$][\\w$]*(?=\\s*\\())", // 7: function call
+            "(\\b0x[0-9a-fA-F]+\\b|\\b\\d+(?:\\.\\d+)?\\b|#[0-9a-fA-F]{3,8}\\b)" // 8: number / hex color
+        ].join("|"),
+        normLang === "sql" ? "gi" : "g"
+    );
+
+    let result = "";
+    let lastIndex = 0;
+    let m;
+    while ((m = tokenRegex.exec(src)) !== null) {
+        if (m.index > lastIndex) {
+            result += escapeVsCodeHtml(src.slice(lastIndex, m.index));
+        }
+        const full = escapeVsCodeHtml(m[0]);
+        if (m[1]) result += `<span class="tok-comment">${full}</span>`;
+        else if (m[2]) result += `<span class="tok-string">${full}</span>`;
+        else if (m[3]) result += `<span class="tok-tag">${full}</span>`;
+        else if (m[4]) result += `<span class="tok-attr">${full}</span>`;
+        else if (m[5]) result += `<span class="tok-keyword">${full}</span>`;
+        else if (m[6]) result += `<span class="tok-type">${full}</span>`;
+        else if (m[7]) result += `<span class="tok-fn">${full}</span>`;
+        else if (m[8]) result += `<span class="tok-number">${full}</span>`;
+        else result += full;
+        lastIndex = tokenRegex.lastIndex;
+    }
+    if (lastIndex < src.length) {
+        result += escapeVsCodeHtml(src.slice(lastIndex));
+    }
+    // Son satır boşsa yüksekliğin textarea ile birebir eşleşmesi için boşluk ekle
+    return result.endsWith("\n") ? (result + " ") : result;
+}
+
+function updateIdeCursorStatus() {
+    const editor = document.getElementById("code-editor");
+    const cursorEl = document.getElementById("ide-status-cursor");
+    if (!editor || !cursorEl) return;
+    const pos = editor.selectionStart || 0;
+    const before = editor.value.slice(0, pos);
+    const lines = before.split("\n");
+    const lineNum = lines.length;
+    const colNum = lines[lines.length - 1].length + 1;
+    cursorEl.innerText = `Satır ${lineNum}, Sütun ${colNum}`;
+}
+
+function refreshIdeVsCodeView() {
+    const editor = document.getElementById("code-editor");
+    const pre = document.getElementById("ide-syntax-highlight");
+    const gutter = document.getElementById("ide-line-numbers");
+    const langEl = document.getElementById("ide-status-lang");
+    if (!editor || !pre) return;
+
+    const codeEl = pre.querySelector("code") || pre;
+    const lang = (typeof activeSandboxLang !== "undefined" && activeSandboxLang) ? activeSandboxLang : "HTML";
+    codeEl.innerHTML = highlightCodeVsCode(editor.value, lang);
+
+    if (gutter) {
+        const lineCount = Math.max(1, editor.value.split("\n").length);
+        const nums = [];
+        for (let i = 1; i <= lineCount; i++) nums.push(i);
+        gutter.textContent = nums.join("\n");
+    }
+
+    if (langEl) {
+        const labels = {
+            HTML: "HTML / CSS",
+            JavaScript: "JavaScript",
+            Python: "Python 3",
+            CSharp: "C# (.NET 9)",
+            SQL: "SQL",
+            CPP: "C++20"
+        };
+        langEl.innerText = labels[lang] || lang;
+    }
+
+    pre.scrollTop = editor.scrollTop;
+    pre.scrollLeft = editor.scrollLeft;
+    if (gutter) gutter.scrollTop = editor.scrollTop;
+    updateIdeCursorStatus();
+}
+
+function formatCurrentIdeCode() {
+    const editor = document.getElementById("code-editor");
+    if (!editor || !editor.value.trim()) return;
+    const lines = editor.value.replace(/\r\n/g, "\n").split("\n");
+    let indent = 0;
+    const formatted = lines.map(raw => {
+        const trimmed = raw.trim();
+        if (!trimmed) return "";
+        if (/^[}\])]/.test(trimmed) || /^<\/[a-zA-Z]/.test(trimmed)) {
+            indent = Math.max(0, indent - 1);
+        }
+        const out = "  ".repeat(indent) + trimmed;
+        const opensBrace = /[{([]\s*$/.test(trimmed) && !/[}\])]\s*;?$/.test(trimmed);
+        const opensHtml = /^<([a-zA-Z][\w-]*)[^>]*>$/.test(trimmed) &&
+            !/^<(meta|link|img|br|hr|input|!DOCTYPE)/i.test(trimmed) &&
+            !trimmed.includes("</");
+        if (opensBrace || opensHtml) indent++;
+        return out;
+    });
+    editor.value = formatted.join("\n");
+    refreshIdeVsCodeView();
+}
+
+function initIdeVsCodeEditor() {
+    const editor = document.getElementById("code-editor");
+    const pre = document.getElementById("ide-syntax-highlight");
+    const gutter = document.getElementById("ide-line-numbers");
+    if (!editor || typeof editor.addEventListener !== "function") return;
+    if (editor.dataset && editor.dataset.vscodeInit === "1") return;
+    if (editor.dataset) editor.dataset.vscodeInit = "1";
+
+    editor.addEventListener("input", refreshIdeVsCodeView);
+    editor.addEventListener("keyup", updateIdeCursorStatus);
+    editor.addEventListener("click", updateIdeCursorStatus);
+    editor.addEventListener("scroll", () => {
+        if (pre) {
+            pre.scrollTop = editor.scrollTop;
+            pre.scrollLeft = editor.scrollLeft;
+        }
+        if (gutter) gutter.scrollTop = editor.scrollTop;
+    });
+
+    // Tab tuşu ile 2 boşluk girintileme
+    editor.addEventListener("keydown", (e) => {
+        if (e.key === "Tab") {
+            e.preventDefault();
+            const start = editor.selectionStart;
+            const end = editor.selectionEnd;
+            editor.value = editor.value.slice(0, start) + "  " + editor.value.slice(end);
+            editor.selectionStart = editor.selectionEnd = start + 2;
+            refreshIdeVsCodeView();
+        }
+    });
+
+    refreshIdeVsCodeView();
+}
+
+if (typeof document !== "undefined") {
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", initIdeVsCodeEditor);
+    } else {
+        initIdeVsCodeEditor();
+    }
 }
