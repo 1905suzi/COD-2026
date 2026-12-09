@@ -478,14 +478,20 @@ function previewJoinCode(kind) {
     }
 
     const match = isMentorKind ? findProjectByMentorCode(raw) : findProjectByGroupCode(raw);
+    const validServerFormat = isMentorKind
+        ? (raw.startsWith("MNT-") && raw.length >= 6)
+        : ((raw.startsWith("GRP-") || raw.startsWith("TF-") || raw.startsWith("PRJ-")) && raw.length >= 6);
     if (match) {
         preview.className = "proj-code-preview success";
         preview.innerHTML = isMentorKind
             ? `<i class="fa-solid fa-circle-check"></i> <strong>${escapeHtml(match.title)}</strong> doğrulandı. Proje Yöneticisi: <strong>${escapeHtml(match.manager || match.creator)}</strong>. Ekip üyesi olmadan Danışman Panelinde izleyeceksiniz.`
             : `<i class="fa-solid fa-circle-check"></i> <strong>${escapeHtml(match.title)}</strong> bulundu. Ekip Yöneticisi: <strong>${escapeHtml(match.manager || match.creator)}</strong> (${(match.members || []).length} üye).`;
+    } else if (validServerFormat) {
+        preview.className = "proj-code-preview";
+        preview.innerHTML = `<i class="fa-solid fa-cloud"></i> Kod formatı geçerli (<strong>${escapeHtml(raw)}</strong>). Kayıt butonuna bastığınızda sunucudan doğrulanıp projeye bağlanacaktır.`;
     } else if (raw.length >= 5) {
         preview.className = "proj-code-preview error";
-        preview.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> Bu koda ait aktif proje bulunamadı. Kodu kontrol edin (örn: ${isMentorKind ? 'MNT-FN901' : 'GRP-FN26A'}).`;
+        preview.innerHTML = `<i class="fa-solid fa-circle-xmark"></i> Geçersiz kod formatı. Kodu kontrol edin (örn: ${isMentorKind ? 'MNT-FN901' : 'GRP-FN26A'}).`;
     } else {
         preview.className = "proj-code-preview";
         preview.innerText = "Kod kontrol ediliyor...";
@@ -15039,9 +15045,23 @@ function previewInAppJoinCode() {
         return;
     }
 
+    if (code.startsWith("MNT-") && code.length >= 6) {
+        if (roleWrap) roleWrap.classList.add("hidden");
+        preview.className = "proj-code-preview";
+        preview.innerHTML = `<i class="fa-solid fa-user-graduate"></i> Danışman Kodu (<strong>${escapeHtml(code)}</strong>) hazır — Katıl butonuna bastığınızda sunucudan doğrulanacaktır.`;
+        return;
+    }
+
+    if ((code.startsWith("GRP-") || code.startsWith("TF-") || code.startsWith("PRJ-")) && code.length >= 6) {
+        if (roleWrap) roleWrap.classList.remove("hidden");
+        preview.className = "proj-code-preview";
+        preview.innerHTML = `<i class="fa-solid fa-users"></i> Grup Kodu (<strong>${escapeHtml(code)}</strong>) hazır — Katıl butonuna bastığınızda sunucudan doğrulanacaktır.`;
+        return;
+    }
+
     if (roleWrap) roleWrap.classList.add("hidden");
     preview.className = code.length >= 5 ? "proj-code-preview error" : "proj-code-preview";
-    preview.innerText = code.length >= 5 ? "Bu koda ait aktif proje bulunamadı." : "Kod kontrol ediliyor...";
+    preview.innerText = code.length >= 5 ? "Geçersiz kod formatı (örn: GRP-... veya MNT-...)." : "Kod kontrol ediliyor...";
 }
 
 async function submitJoinByCode() {
