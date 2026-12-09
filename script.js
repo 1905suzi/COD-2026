@@ -19902,6 +19902,17 @@ function refreshCurrentProjectGitHubFiles() {
     }
 }
 
+function goBackProjectGitHubFolder() {
+    const proj = getProjects().find(p => p.id === activePreviewProjectId);
+    if (!proj) return;
+    const parsed = parseGitHubRepoUrl(proj.repoUrl);
+    if (!parsed || !activePreviewGitHubPath) return;
+    const parentPath = activePreviewGitHubPath.includes("/")
+        ? activePreviewGitHubPath.slice(0, activePreviewGitHubPath.lastIndexOf("/"))
+        : "";
+    loadGitHubRepoContents(parsed.owner, parsed.repo, parentPath);
+}
+
 function loadProjectWorkspaceData(proj) {
     const parsed = parseGitHubRepoUrl(proj.repoUrl);
     const fileListEl = document.getElementById("pwp-file-list");
@@ -19935,6 +19946,16 @@ async function loadGitHubRepoContents(owner, repo, path = "") {
     activePreviewGitHubPath = path;
     const fileListEl = document.getElementById("pwp-file-list");
     const breadcrumbEl = document.getElementById("pwp-breadcrumb");
+    const backBtn = document.getElementById("pwp-back-btn");
+    if (backBtn) {
+        const canGoBack = Boolean(path);
+        backBtn.disabled = !canGoBack;
+        backBtn.style.opacity = canGoBack ? "1" : "0.4";
+        backBtn.style.cursor = canGoBack ? "pointer" : "not-allowed";
+        backBtn.style.borderColor = canGoBack ? "rgba(56,189,248,0.45)" : "var(--glass-border)";
+        backBtn.style.background = canGoBack ? "rgba(56,189,248,0.14)" : "rgba(255,255,255,0.06)";
+        backBtn.style.color = canGoBack ? "#e0f2fe" : "#94a3b8";
+    }
     if (!fileListEl) return;
 
     // Breadcrumb oluştur
