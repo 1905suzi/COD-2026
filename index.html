@@ -19,7 +19,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
     
-    <link rel="stylesheet" href="style.css?v=112" />
+    <link rel="stylesheet" href="style.css?v=113" />
 </head>
 <body>
 
@@ -1673,63 +1673,86 @@
             </div>
 
             <!-- View Projects & Team Management -->
-            <!-- ALIŞTIRMA & PRATİK MERKEZİ (Düello Dışı Seviye Bazlı Quiz, Kod-Anlam Eşleştirme & Yazılım Araçları) -->
+            <!-- OYUN & ALIŞTIRMA ARENASI (Ortalanmış Neon Kart, 3-2-1 Geri Sayım, Zamanlı/Zamansız Modlar) -->
             <div id="view-practice" class="view-panel hidden">
-                <div class="glass-card full-height" style="min-height:580px; display:flex; flex-direction:column; gap:16px;">
-                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
-                        <button type="button" class="back-btn" onclick="switchView('map')" style="display:inline-flex; align-items:center; gap:6px; padding:6px 14px; border-radius:12px; font-size:12.5px; font-weight:600; background:rgba(255,255,255,0.06); border:1px solid var(--glass-border); color:#cbd5e1; cursor:pointer;">
-                            <i class="fa-solid fa-arrow-left"></i> Haritaya Dön
-                        </button>
-                        <div id="practice-level-badge" style="font-size:12px; font-weight:700; padding:5px 12px; border-radius:999px; background:rgba(52,211,153,0.14); border:1px solid rgba(52,211,153,0.4); color:#6ee7b7;">
-                            🎯 Aktif Dil: HTML · Seviye: Başlangıç
-                        </div>
-                    </div>
-
-                    <div>
-                        <h1 style="font-size:23px; margin:0 0 6px; display:flex; align-items:center; gap:10px;">
-                            <i class="fa-solid fa-gamepad" style="color:#34d399;"></i>
-                            <span>COD+ Oyun &amp; Alıştırma Arenası</span>
-                        </h1>
-                        <p style="margin:0; font-size:13.5px; color:var(--text-muted);">
-                            İstediğin oyun veya alıştırma modunu seç: 1v1 Akran Düellosu, Seviyeye Göre Quiz, Kod-Anlam Eşleştirme veya Yazılım Kültürü (+XP &amp; 💎 Elmas).
-                        </p>
-                    </div>
-
-                    <div class="practice-mode-tabs">
-                        <button type="button" class="practice-tab-btn active" id="ptab-quiz" onclick="switchPracticeMode('quiz')">
-                            <i class="fa-solid fa-circle-question"></i> Seviyeye Göre Quiz
-                        </button>
-                        <button type="button" class="practice-tab-btn" id="ptab-match" onclick="switchPracticeMode('match')">
-                            <i class="fa-solid fa-puzzle-piece"></i> Kod &amp; Anlam Eşleştirme
-                        </button>
-                        <button type="button" class="practice-tab-btn" id="ptab-tools" onclick="switchPracticeMode('tools')">
-                            <i class="fa-solid fa-screwdriver-wrench"></i> Dil &amp; Editör Kültürü
-                        </button>
-                        <button type="button" class="practice-tab-btn" id="ptab-duel" onclick="switchPracticeMode('duel')" style="border-color:rgba(245,158,11,0.45); color:#fde68a;">
-                            <i class="fa-solid fa-bolt" style="color:#f59e0b;"></i> 1v1 Akran Düellosu
-                        </button>
-                    </div>
-
-                    <!-- Mod 1: Seviyeye Göre Hızlı Quiz -->
-                    <div id="practice-panel-quiz" class="practice-panel"></div>
-
-                    <!-- Mod 2: Kod & Anlam Eşleştirme -->
-                    <div id="practice-panel-match" class="practice-panel hidden"></div>
-
-                    <!-- Mod 3: Hangi Dil & Editör Ne İşe Yarar? -->
-                    <div id="practice-panel-tools" class="practice-panel hidden"></div>
-
-                    <!-- Mod 4: 1v1 Akran Düellosu -->
-                    <div id="practice-panel-duel" class="practice-panel hidden">
-                        <div style="text-align:center; padding:32px 16px; max-width:520px; margin:0 auto;">
-                            <div style="font-size:48px; margin-bottom:10px;">⚡</div>
-                            <h2 style="margin:0 0 8px; color:#f8fafc; font-size:22px;">1v1 Akran Kodlama Düellosu</h2>
-                            <p style="margin:0 0 20px; color:#94a3b8; font-size:13.5px; line-height:1.6;">
-                                Gerçek zamanlı hız ve bilgi yarışında rakibinle kapış! Soruları daha hızlı ve doğru çözerek ekstra XP, Elmas ve Lig puanı kazan.
-                            </p>
-                            <button type="button" class="btn-primary" onclick="openDuelModal()" style="width:auto; padding:12px 28px; border-radius:14px; font-size:14.5px; background:linear-gradient(135deg,#f59e0b,#ef4444);">
-                                <i class="fa-solid fa-bolt"></i> 1v1 Düelloyu Başlat
+                <div class="arena-outer-wrap">
+                    <div class="arena-neon-card">
+                        <div class="arena-top-bar">
+                            <button type="button" class="arena-back-pill" id="arena-back-btn" onclick="arenaHandleBack()">
+                                <i class="fa-solid fa-arrow-left"></i> <span id="arena-back-label">Haritaya Dön</span>
                             </button>
+                            <div id="practice-level-badge" class="arena-lang-pill">
+                                🎯 HTML · Başlangıç
+                            </div>
+                        </div>
+
+                        <!-- Aşama 1: Oyun & Süre Seçim Lobisi -->
+                        <div id="arena-stage-lobby" class="arena-stage">
+                            <div style="text-align:center; margin-bottom:20px;">
+                                <div class="arena-eyebrow">COD+ ARENA</div>
+                                <h1 class="arena-main-title">Oyun &amp; Alıştırma Seç</h1>
+                                <p class="arena-subtitle">Modunu ve süreni seç, 3-2-1 geri sayımla hemen başla!</p>
+                            </div>
+
+                            <div class="arena-game-grid">
+                                <button type="button" class="arena-game-tile selected" id="arena-tile-quiz" onclick="selectArenaGame('quiz')">
+                                    <span class="arena-tile-icon">🎯</span>
+                                    <span class="arena-tile-name">Seviye Quizi</span>
+                                    <span class="arena-tile-desc">Seviyene özel hızlı sorular</span>
+                                </button>
+                                <button type="button" class="arena-game-tile" id="arena-tile-match" onclick="selectArenaGame('match')">
+                                    <span class="arena-tile-icon">🧩</span>
+                                    <span class="arena-tile-name">Kod &amp; Anlam</span>
+                                    <span class="arena-tile-desc">Kod parçalarını anlamla eşle</span>
+                                </button>
+                                <button type="button" class="arena-game-tile" id="arena-tile-tools" onclick="selectArenaGame('tools')">
+                                    <span class="arena-tile-icon">🛠️</span>
+                                    <span class="arena-tile-name">Dil &amp; Editör</span>
+                                    <span class="arena-tile-desc">Hangi araç ne işe yarar?</span>
+                                </button>
+                                <button type="button" class="arena-game-tile duel-tile" id="arena-tile-duel" onclick="selectArenaGame('duel')">
+                                    <span class="arena-tile-icon">⚡</span>
+                                    <span class="arena-tile-name">1v1 Düello</span>
+                                    <span class="arena-tile-desc">Rakibinle canlı hız yarışı</span>
+                                </button>
+                            </div>
+
+                            <div class="arena-timer-picker">
+                                <button type="button" class="arena-mode-pill active" id="arena-mode-timed" onclick="selectArenaTimedMode(true)">
+                                    <i class="fa-solid fa-stopwatch"></i>
+                                    <span>Zamanlı (60 sn · 5→7→9 Hedef)</span>
+                                </button>
+                                <button type="button" class="arena-mode-pill" id="arena-mode-untimed" onclick="selectArenaTimedMode(false)">
+                                    <i class="fa-solid fa-infinity"></i>
+                                    <span>Zamansız (Rahat Pratik)</span>
+                                </button>
+                            </div>
+
+                            <div style="text-align:center; margin-top:20px;">
+                                <button type="button" class="arena-start-btn" onclick="startSelectedArenaGame()">
+                                    <i class="fa-solid fa-play"></i> Oyunu Başlat
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Aşama 2: 3 - 2 - 1 Geri Sayım -->
+                        <div id="arena-stage-countdown" class="arena-stage hidden">
+                            <div class="arena-countdown-wrap">
+                                <div id="arena-countdown-subtitle" class="arena-countdown-sub">Hazır ol...</div>
+                                <div id="arena-countdown-num" class="arena-countdown-num">3</div>
+                            </div>
+                        </div>
+
+                        <!-- Aşama 3: Aktif Oyun / Soru Ekranı -->
+                        <div id="arena-stage-play" class="arena-stage hidden">
+                            <div id="arena-hud-bar" class="arena-hud-bar hidden">
+                                <div class="arena-hud-chip" id="arena-hud-stage">Aşama 1 · Hedef: 5</div>
+                                <div class="arena-hud-chip timer-chip" id="arena-hud-timer">⏱️ 60s</div>
+                                <div class="arena-hud-chip score-chip" id="arena-hud-score">✅ 0 / 5</div>
+                            </div>
+                            <div id="practice-panel-quiz" class="arena-play-body hidden"></div>
+                            <div id="practice-panel-match" class="arena-play-body hidden"></div>
+                            <div id="practice-panel-tools" class="arena-play-body hidden"></div>
                         </div>
                     </div>
                 </div>
@@ -3252,7 +3275,7 @@
     <script src="courseData.js?v=102"></script>
     <script src="bookData.js?v=102"></script>
     <script src="quizBankData.js?v=102"></script>
-    <script src="script.js?v=112"></script>
+    <script src="script.js?v=113"></script>
 
     <!-- ===== LIDERLIK TABLOSU & LIG MODAL ===== -->
     <div id="leaderboard-modal" class="codplus-modal-overlay" style="display:none; z-index:9800;" onclick="if(event.target===this) closeLeaderboardModal()">

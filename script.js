@@ -23509,7 +23509,171 @@ function awardPracticeHubReward(label) {
     return `${label} tamamlandı! +15 XP ve +5 💎 Elmas kazandın!`;
 }
 
+let arenaState = {
+    selectedGame: "quiz",
+    isTimed: true,
+    stage: 1, // 1: 5 hedef, 2: 7 hedef, 3: 9 hedef
+    secondsLeft: 60,
+    timerInterval: null,
+    countdownTimeout: null,
+    inPlay: false
+};
+
+function getArenaStageTarget(stageNum) {
+    const s = Number(stageNum || 1);
+    if (s === 1) return 5;
+    if (s === 2) return 7;
+    return 9;
+}
+
+function stopArenaTimers() {
+    if (arenaState.timerInterval) {
+        clearInterval(arenaState.timerInterval);
+        arenaState.timerInterval = null;
+    }
+    if (arenaState.countdownTimeout) {
+        clearTimeout(arenaState.countdownTimeout);
+        arenaState.countdownTimeout = null;
+    }
+}
+
+function showArenaStage(stageName) {
+    ["lobby", "countdown", "play"].forEach((s) => {
+        const el = document.getElementById(`arena-stage-${s}`);
+        if (el) el.classList.toggle("hidden", s !== stageName);
+    });
+    arenaState.inPlay = (stageName === "play" || stageName === "countdown");
+    const backLbl = document.getElementById("arena-back-label");
+    if (backLbl) {
+        backLbl.innerText = arenaState.inPlay ? "Oyun Seçimine Dön" : "Haritaya Dön";
+    }
+}
+
+function arenaHandleBack() {
+    stopArenaTimers();
+    if (arenaState.inPlay) {
+        showArenaStage("lobby");
+    } else {
+        switchView("map");
+    }
+}
+
+function selectArenaGame(gameKey) {
+    arenaState.selectedGame = gameKey;
+    ["quiz", "match", "tools", "duel"].forEach((g) => {
+        const tile = document.getElementById(`arena-tile-${g}`);
+        if (tile) tile.classList.toggle("selected", g === gameKey);
+    });
+}
+
+function selectArenaTimedMode(isTimed) {
+    arenaState.isTimed = !!isTimed;
+    const tBtn = document.getElementById("arena-mode-timed");
+    const uBtn = document.getElementById("arena-mode-untimed");
+    if (tBtn) tBtn.classList.toggle("active", arenaState.isTimed);
+    if (uBtn) uBtn.classList.toggle("active", !arenaState.isTimed);
+}
+
+function updateArenaHud(currentScore, targetCount) {
+    const hud = document.getElementById("arena-hud-bar");
+    const stageEl = document.getElementById("arena-hud-stage");
+    const timerEl = document.getElementById("arena-hud-timer");
+    const scoreEl = document.getElementById("arena-hud-score");
+    if (hud) hud.classList.remove("hidden");
+    if (stageEl) {
+        stageEl.innerText = arenaState.isTimed
+            ? `Aşama ${arenaState.stage} · Hedef: ${targetCount}`
+            : `Rahat Pratik · ${targetCount} Soru`;
+    }
+    if (timerEl) {
+        if (arenaState.isTimed) {
+            timerEl.innerText = `⏱️ ${arenaState.secondsLeft}s`;
+            timerEl.classList.toggle("urgent", arenaState.secondsLeft <= 10);
+        } else {
+            timerEl.innerText = `♾️ Zamansız`;
+            timerEl.classList.remove("urgent");
+        }
+    }
+    if (scoreEl) {
+        scoreEl.innerText = `✅ ${currentScore} / ${targetCount}`;
+    }
+}
+
+function startArenaGameTimer(onTimeout) {
+    stopArenaTimers();
+    if (!arenaState.isTimed) return;
+    arenaState.secondsLeft = 60;
+    arenaState.timerInterval = setInterval(() => {
+        arenaState.secondsLeft--;
+        const timerEl = document.getElementById("arena-hud-timer");
+        if (timerEl) {
+            timerEl.innerText = `⏱️ ${Math.max(0, arenaState.secondsLeft)}s`;
+            timerEl.classList.toggle("urgent", arenaState.secondsLeft <= 10);
+        }
+        if (arenaState.secondsLeft <= 0) {
+            stopArenaTimers();
+            if (typeof onTimeout === "function") onTimeout();
+        }
+    }, 1000);
+}
+
+function startSelectedArenaGame(nextStageOverride = null) {
+    stopArenaTimers();
+    if (nextStageOverride !== null) {
+        arenaState.stage = nextStageOverride;
+    } else {
+        arenaState.stage = 1;
+    }
+
+    const gameNames = {
+        quiz: "🎯 Seviye Quizi",
+        match: "🧩 Kod & Anlam Eşleştirme",
+        tools: "🛠️ Dil & Editör Kültürü",
+        duel: "⚡ 1v1 Akran Düellosu"
+    };
+    const subEl = document.getElementById("arena-countdown-subtitle");
+    const numEl = document.getElementById("arena-countdown-num");
+    if (subEl) {
+        subEl.innerText = `${gameNames[arenaState.selectedGame] || "Oyun"} · ${arenaState.isTimed ? `60 sn / ${getArenaStageTarget(arenaState.stage)} Hedef` : "Zamansız"}`;
+    }
+    showArenaStage("countdown");
+
+    const steps = ["3", "2", "1", "BAŞLA!"];
+    let stepIdx = 0;
+    function tick() {
+        if (numEl) numEl.innerText = steps[stepIdx];
+        stepIdx++;
+        if (stepIdx < steps.length) {
+            arenaState.countdownTimeout = setTimeout(tick, 700);
+        } else {
+            arenaState.countdownTimeout = setTimeout(() => {
+                launchArenaGamePlay();
+            }, 450);
+        }
+    }
+    tick();
+}
+
+function launchArenaGamePlay() {
+    const game = arenaState.selectedGame;
+    if (game === "duel") {
+        window.codplusDuelTimedMode = arenaState.isTimed;
+        showArenaStage("lobby");
+        if (typeof openDuelModal === "function") openDuelModal();
+        return;
+    }
+    showArenaStage("play");
+    ["quiz", "match", "tools"].forEach((m) => {
+        const panel = document.getElementById(`practice-panel-${m}`);
+        if (panel) panel.classList.toggle("hidden", m !== game);
+    });
+    if (game === "quiz") startAdaptivePracticeQuiz();
+    else if (game === "match") startCodeMatchPractice();
+    else if (game === "tools") startSoftwareToolsQuiz();
+}
+
 function initPracticeHub() {
+    stopArenaTimers();
     const langKey = typeof getLanguageKey === "function"
         ? getLanguageKey(selectedLang || (userProfile && userProfile.selectedLanguage) || "html")
         : "html";
@@ -23517,21 +23681,16 @@ function initPracticeHub() {
     const diffText = diff === "zor" ? "İleri" : diff === "orta" ? "Orta" : "Başlangıç";
     const badge = document.getElementById("practice-level-badge");
     if (badge) {
-        badge.innerText = `🎯 Aktif Dil: ${langKey.toUpperCase()} · Seviye: ${diffText} (Ders ${unlockedLevel || 1})`;
+        badge.innerText = `🎯 ${langKey.toUpperCase()} · ${diffText} (Ders ${unlockedLevel || 1})`;
     }
-    switchPracticeMode("quiz");
+    selectArenaGame(arenaState.selectedGame || "quiz");
+    selectArenaTimedMode(arenaState.isTimed);
+    showArenaStage("lobby");
 }
 
 function switchPracticeMode(mode) {
-    ["quiz", "match", "tools", "duel"].forEach((m) => {
-        const btn = document.getElementById(`ptab-${m}`);
-        const panel = document.getElementById(`practice-panel-${m}`);
-        if (btn) btn.classList.toggle("active", m === mode);
-        if (panel) panel.classList.toggle("hidden", m !== mode);
-    });
-    if (mode === "quiz") startAdaptivePracticeQuiz();
-    else if (mode === "match") startCodeMatchPractice();
-    else if (mode === "tools") startSoftwareToolsQuiz();
+    selectArenaGame(mode);
+    startSelectedArenaGame(1);
 }
 
 function startAdaptivePracticeQuiz() {
@@ -23539,11 +23698,17 @@ function startAdaptivePracticeQuiz() {
         ? getLanguageKey(selectedLang || (userProfile && userProfile.selectedLanguage) || "html")
         : "html";
     const diff = getDifficultyForLessonLevel(unlockedLevel || 1);
+    const target = getArenaStageTarget(arenaState.stage);
     const pool = getQuizBankPoolForLang(langKey);
     let filtered = pool.filter((q) => String(q.difficulty || "kolay").toLowerCase() === diff);
-    if (filtered.length < 5) filtered = pool.slice();
-    const shuffled = filtered.slice().sort(() => Math.random() - 0.5).slice(0, 5);
-    practiceQuizState = { questions: shuffled, index: 0, score: 0, answered: false, langKey, diff };
+    if (filtered.length < target + 4) filtered = pool.slice();
+    const shuffled = filtered.slice().sort(() => Math.random() - 0.5).slice(0, Math.max(target + 4, 10));
+    practiceQuizState = { questions: shuffled, index: 0, score: 0, target, answered: false, timedOut: false, langKey, diff };
+    updateArenaHud(0, target);
+    startArenaGameTimer(() => {
+        practiceQuizState.timedOut = true;
+        renderAdaptivePracticeQuiz();
+    });
     renderAdaptivePracticeQuiz();
 }
 
@@ -23551,34 +23716,54 @@ function renderAdaptivePracticeQuiz() {
     const panel = document.getElementById("practice-panel-quiz");
     if (!panel) return;
     const st = practiceQuizState;
+    const target = st.target || 5;
+    updateArenaHud(st.score, target);
+
     if (!st.questions.length) {
         panel.innerHTML = `<p style="color:#94a3b8;">Bu dil için soru havuzu yüklenemedi.</p>`;
         return;
     }
-    if (st.index >= st.questions.length) {
-        const rewardMsg = st.score >= 3 ? awardPracticeHubReward("Seviyeye Göre Hızlı Quiz") : "Tekrar deneyerek 3+ doğruyla ödül kazanabilirsin!";
+
+    const reachedTarget = st.score >= target;
+    const outOfQuestions = st.index >= st.questions.length;
+    if (reachedTarget || st.timedOut || outOfQuestions) {
+        stopArenaTimers();
+        const won = reachedTarget || (!arenaState.isTimed && st.score >= Math.ceil(target * 0.6));
+        const rewardMsg = won
+            ? awardPracticeHubReward(`Seviye Quizi (Aşama ${arenaState.stage})`)
+            : (st.timedOut ? `⏱️ 60 saniye doldu! ${st.score}/${target} doğru yaptın, tekrar dene!` : `Hedef ${target} doğruydu (${st.score} doğru). Bir tur daha dene!`);
+        const nextStage = Math.min(3, arenaState.stage + 1);
+        const nextTarget = getArenaStageTarget(nextStage);
         panel.innerHTML = `
-            <div style="text-align:center; padding:24px 12px;">
-                <div style="font-size:42px; margin-bottom:8px;">${st.score >= 4 ? "🏆" : st.score >= 3 ? "🎉" : "💪"}</div>
-                <h2 style="margin:0 0 8px; color:#f8fafc;">Tur Tamamlandı: ${st.score} / ${st.questions.length} Doğru</h2>
-                <p style="color:#6ee7b7; font-size:14px; margin-bottom:18px;">${escapeHtml(rewardMsg)}</p>
-                <button type="button" class="btn-primary" onclick="startAdaptivePracticeQuiz()" style="width:auto; padding:10px 22px; border-radius:12px;">
-                    <i class="fa-solid fa-rotate"></i> Yeni 5 Soru Getir
-                </button>
+            <div style="text-align:center; padding:26px 12px;">
+                <div style="font-size:48px; margin-bottom:10px;">${won ? "🏆" : "⏱️"}</div>
+                <h2 style="margin:0 0 8px; color:#f8fafc;">${won ? `Aşama ${arenaState.stage} Tamamlandı!` : "Süre Doldu / Tur Bitti"}</h2>
+                <p style="color:${won ? "#6ee7b7" : "#fde68a"}; font-size:14px; margin-bottom:18px;">${escapeHtml(rewardMsg)}</p>
+                <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
+                    ${won && arenaState.isTimed && arenaState.stage < 3 ? `
+                        <button type="button" class="arena-start-btn" onclick="startSelectedArenaGame(${nextStage})" style="padding:11px 22px; font-size:14px;">
+                            🔥 Sonraki Aşama (60 sn · ${nextTarget} Hedef)
+                        </button>
+                    ` : ""}
+                    <button type="button" class="btn-primary" onclick="startSelectedArenaGame(${arenaState.stage})" style="width:auto; padding:11px 22px; border-radius:14px;">
+                        <i class="fa-solid fa-rotate"></i> Tekrar Oyna
+                    </button>
+                </div>
             </div>
         `;
         return;
     }
+
     const q = st.questions[st.index];
+    const letters = ["A", "B", "C", "D"];
     panel.innerHTML = `
-        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; font-size:12.5px; color:#94a3b8;">
-            <span>Soru <strong>${st.index + 1} / ${st.questions.length}</strong> (${escapeHtml(st.langKey.toUpperCase())} · ${escapeHtml(String(q.difficulty || st.diff).toUpperCase())})</span>
-            <span style="color:#34d399; font-weight:700;">Doğru: ${st.score}</span>
-        </div>
         <div class="practice-q-card">
-            <div style="font-size:15px; font-weight:700; color:#f8fafc; line-height:1.5; margin-bottom:10px;">${escapeHtml(q.question)}</div>
+            <div style="font-size:11.5px; color:#7dd3fc; font-weight:700; margin-bottom:6px; letter-spacing:0.5px;">
+                SORU ${st.index + 1} · ${escapeHtml(st.langKey.toUpperCase())} (${escapeHtml(String(q.difficulty || st.diff).toUpperCase())})
+            </div>
+            <div style="font-size:15.5px; font-weight:700; color:#f8fafc; line-height:1.5; margin-bottom:12px;">${escapeHtml(q.question)}</div>
             <div id="practice-quiz-opts">
-                ${q.options.map((opt, idx) => `<button type="button" class="practice-opt-btn" id="pq-opt-${idx}" onclick="answerAdaptivePracticeQuiz(${idx})">${escapeHtml(opt)}</button>`).join("")}
+                ${q.options.map((opt, idx) => `<button type="button" class="practice-opt-btn" id="pq-opt-${idx}" onclick="answerAdaptivePracticeQuiz(${idx})"><strong style="color:#38bdf8; margin-right:8px;">${letters[idx] || idx + 1})</strong>${escapeHtml(opt)}</button>`).join("")}
             </div>
             <div id="practice-quiz-next-wrap" style="margin-top:14px; display:none; text-align:right;">
                 <button type="button" class="btn-primary" onclick="nextAdaptivePracticeQuiz()" style="width:auto; padding:9px 20px; border-radius:11px; font-size:13px;">Sonraki Soru →</button>
@@ -23616,15 +23801,22 @@ function startCodeMatchPractice() {
         ? getLanguageKey(selectedLang || (userProfile && userProfile.selectedLanguage) || "html")
         : "html";
     const bank = CODE_MATCH_BANK[langKey] || CODE_MATCH_BANK.html;
-    const picked = bank.slice().sort(() => Math.random() - 0.5).slice(0, 5).map((p, idx) => ({ ...p, id: idx, matched: false }));
+    const target = Math.min(bank.length, getArenaStageTarget(arenaState.stage));
+    const picked = bank.slice().sort(() => Math.random() - 0.5).slice(0, target).map((p, idx) => ({ ...p, id: idx, matched: false }));
     practiceMatchState = {
         langKey,
         pairs: picked,
         shuffledMeanings: picked.slice().sort(() => Math.random() - 0.5),
         selectedCodeId: null,
         matchedCount: 0,
-        mistakes: 0
+        mistakes: 0,
+        timedOut: false
     };
+    updateArenaHud(0, picked.length);
+    startArenaGameTimer(() => {
+        practiceMatchState.timedOut = true;
+        renderCodeMatchPractice();
+    });
     renderCodeMatchPractice();
 }
 
@@ -23632,15 +23824,18 @@ function renderCodeMatchPractice() {
     const panel = document.getElementById("practice-panel-match");
     if (!panel) return;
     const st = practiceMatchState;
-    if (st.matchedCount >= st.pairs.length) {
-        const rewardMsg = awardPracticeHubReward("Kod & Anlam Eşleştirme");
+    updateArenaHud(st.matchedCount, st.pairs.length);
+    if (st.matchedCount >= st.pairs.length || st.timedOut) {
+        stopArenaTimers();
+        const won = st.matchedCount >= st.pairs.length;
+        const rewardMsg = won ? awardPracticeHubReward("Kod & Anlam Eşleştirme") : `⏱️ Süre doldu! ${st.matchedCount}/${st.pairs.length} eşleştirme yaptın.`;
         panel.innerHTML = `
             <div style="text-align:center; padding:24px 12px;">
-                <div style="font-size:42px; margin-bottom:8px;">🧩</div>
-                <h2 style="margin:0 0 8px; color:#f8fafc;">Tüm Eşleştirmeler Doğru!</h2>
-                <p style="color:#6ee7b7; font-size:14px; margin-bottom:6px;">${escapeHtml(rewardMsg)}</p>
+                <div style="font-size:46px; margin-bottom:8px;">${won ? "🧩" : "⏱️"}</div>
+                <h2 style="margin:0 0 8px; color:#f8fafc;">${won ? "Tüm Eşleştirmeler Doğru!" : "Süre Doldu!"}</h2>
+                <p style="color:${won ? "#6ee7b7" : "#fde68a"}; font-size:14px; margin-bottom:6px;">${escapeHtml(rewardMsg)}</p>
                 <p style="color:#94a3b8; font-size:12.5px; margin-bottom:18px;">Hatalı deneme sayısı: ${st.mistakes}</p>
-                <button type="button" class="btn-primary" onclick="startCodeMatchPractice()" style="width:auto; padding:10px 22px; border-radius:12px;">
+                <button type="button" class="btn-primary" onclick="startSelectedArenaGame(${arenaState.stage})" style="width:auto; padding:10px 22px; border-radius:12px;">
                     <i class="fa-solid fa-rotate"></i> Yeni Eşleştirme Turu
                 </button>
             </div>
@@ -23700,8 +23895,14 @@ function selectMatchMeaning(id) {
 }
 
 function startSoftwareToolsQuiz() {
-    const picked = SOFTWARE_TOOLS_QUIZ.slice().sort(() => Math.random() - 0.5).slice(0, 5);
-    practiceToolsState = { questions: picked, index: 0, score: 0, answered: false };
+    const target = Math.min(SOFTWARE_TOOLS_QUIZ.length, getArenaStageTarget(arenaState.stage));
+    const picked = SOFTWARE_TOOLS_QUIZ.slice().sort(() => Math.random() - 0.5).slice(0, Math.min(SOFTWARE_TOOLS_QUIZ.length, Math.max(target, 5)));
+    practiceToolsState = { questions: picked, index: 0, score: 0, target, answered: false, timedOut: false };
+    updateArenaHud(0, target);
+    startArenaGameTimer(() => {
+        practiceToolsState.timedOut = true;
+        renderSoftwareToolsQuiz();
+    });
     renderSoftwareToolsQuiz();
 }
 
@@ -23709,14 +23910,18 @@ function renderSoftwareToolsQuiz() {
     const panel = document.getElementById("practice-panel-tools");
     if (!panel) return;
     const st = practiceToolsState;
-    if (st.index >= st.questions.length) {
-        const rewardMsg = st.score >= 3 ? awardPracticeHubReward("Yazılım Kültürü & Araçlar") : "Tekrar oynayarak 3+ doğruyla ödül kazanabilirsin!";
+    const target = st.target || 5;
+    updateArenaHud(st.score, target);
+    if (st.index >= st.questions.length || st.timedOut || st.score >= target) {
+        stopArenaTimers();
+        const won = st.score >= target || (!arenaState.isTimed && st.score >= 3);
+        const rewardMsg = won ? awardPracticeHubReward("Yazılım Kültürü & Araçlar") : `⏱️ Süre doldu / tur bitti! ${st.score}/${target} doğru yaptın.`;
         panel.innerHTML = `
             <div style="text-align:center; padding:24px 12px;">
-                <div style="font-size:42px; margin-bottom:8px;">🛠️</div>
-                <h2 style="margin:0 0 8px; color:#f8fafc;">Yazılım Kültürü Skoru: ${st.score} / ${st.questions.length}</h2>
-                <p style="color:#6ee7b7; font-size:14px; margin-bottom:18px;">${escapeHtml(rewardMsg)}</p>
-                <button type="button" class="btn-primary" onclick="startSoftwareToolsQuiz()" style="width:auto; padding:10px 22px; border-radius:12px;">
+                <div style="font-size:46px; margin-bottom:8px;">${won ? "🛠️" : "⏱️"}</div>
+                <h2 style="margin:0 0 8px; color:#f8fafc;">Yazılım Kültürü Skoru: ${st.score} / ${target}</h2>
+                <p style="color:${won ? "#6ee7b7" : "#fde68a"}; font-size:14px; margin-bottom:18px;">${escapeHtml(rewardMsg)}</p>
+                <button type="button" class="btn-primary" onclick="startSelectedArenaGame(${arenaState.stage})" style="width:auto; padding:10px 22px; border-radius:12px;">
                     <i class="fa-solid fa-rotate"></i> Yeni Tur Başlat
                 </button>
             </div>
