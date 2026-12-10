@@ -123,6 +123,20 @@ function mapBackendLangToFrontendLabel(langKey) {
     return map[String(langKey || "").toLowerCase()] || "HTML";
 }
 
+function normalizeAvatarEmoji(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "🧑‍🚀";
+    if (/\.(png|jpe?g|webp|svg|gif)$/i.test(s) || s.startsWith("http") || s.startsWith("avatar_")) {
+        const lower = s.toLowerCase();
+        if (lower.includes("cat") || lower.includes("kedi")) return "🐱";
+        if (lower.includes("robot") || lower.includes("bot")) return "🤖";
+        if (lower.includes("ninja")) return "🥷";
+        if (lower.includes("dev") || lower.includes("coder") || lower.includes("woman")) return "👩‍💻";
+        return "🧑‍🚀";
+    }
+    return s;
+}
+
 function applyBackendUserToLocalProfile(serverUser) {
     if (!serverUser || typeof userProfile === "undefined") return;
     const uname = serverUser.username || serverUser.name || userProfile.username || "";
@@ -163,7 +177,7 @@ function applyBackendUserToLocalProfile(serverUser) {
     if (serverUser.domain_area !== undefined && serverUser.domain_area !== null) userProfile.domain = serverUser.domain_area;
     if (serverUser.projects !== undefined && serverUser.projects !== null) userProfile.projects = serverUser.projects;
     if (serverUser.bio !== undefined && serverUser.bio !== null) userProfile.bio = serverUser.bio;
-    if (serverUser.avatar_url) userProfile.avatar = serverUser.avatar_url;
+    if (serverUser.avatar_url) userProfile.avatar = normalizeAvatarEmoji(serverUser.avatar_url);
     if (serverUser.registered_with_project !== undefined) userProfile.registeredWithProject = !!serverUser.registered_with_project;
     if (serverUser.selected_language) {
         userProfile.selectedLanguage = serverUser.selected_language;
@@ -277,7 +291,7 @@ function mapBackendFriendToFrontend(f, statusOverride) {
         peerId: f.peer_id || f.friend_id || f.user_id || null,
         name: f.username || f.name || "Kullanıcı",
         field: f.domain_area || f.field || "Geliştirici",
-        avatar: f.avatar_url || f.avatar || "🧑‍💻",
+        avatar: normalizeAvatarEmoji(f.avatar_url || f.avatar || "🧑‍💻"),
         level: f.level || "Çırak",
         xp: Number(f.total_points || f.xp || 0),
         status: status === "incoming" ? "pending_incoming" : (status === "outgoing" ? "pending_outgoing" : status),
@@ -18273,7 +18287,7 @@ function selectChatFriend(friendName) {
     const friend = getFriends().find(f => f.name === friendName) || { name: friendName, field: "Geliştirici", avatar: "👨‍💻", online: true };
     if (nameEl) nameEl.innerText = friend.name;
     if (statusEl) statusEl.innerText = friend.online ? `● Çevrimiçi (${friend.field})` : `○ Çevrimdışı (${friend.field})`;
-    if (avatarEl) avatarEl.innerText = friend.avatar || "👨‍💻";
+    if (avatarEl) avatarEl.innerText = normalizeAvatarEmoji(friend.avatar || "👨‍💻");
 
     renderActiveChatMessages();
 
@@ -20531,7 +20545,7 @@ function buildLeaderboardData(tab) {
                 name: isMe ? `${rawName} (Sen)` : rawName,
                 xp: xpVal,
                 gems: Number(e.gems || 0),
-                avatar: e.avatar_url || e.avatar || '🧑‍💻',
+                avatar: normalizeAvatarEmoji(e.avatar_url || e.avatar || '🧑‍💻'),
                 league: e.league || getLeagueData(xpVal).key,
                 isMe
             };
