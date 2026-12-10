@@ -14609,59 +14609,7 @@ function saveUserProfile(e) {
     alert(`🎉 ${isMentor ? 'Danışman' : 'Öğrenci'} profil bilgileriniz, uzmanlık alanınız ve biyografiniz başarıyla güncellendi!`);
 }
 
-// --- ŞİFREMİ UNUTTUM & ZORUNLU İLK ŞİFRE DEĞİŞTİRME MANTIĞI ---
-function openForgotPasswordModal() {
-    const modal = document.getElementById("forgot-password-modal");
-    if (modal) {
-        const sBox = document.getElementById("forgot-success-box");
-        if (sBox) sBox.style.display = "none";
-        
-        // Kullanıcı oturumdaysa kayıtlı e-postasını otomatik yerleştir
-        const emailInput = document.getElementById("forgot-email");
-        if (emailInput && userProfile && userProfile.email) {
-            emailInput.value = userProfile.email;
-        }
-        
-        modal.classList.remove("hidden");
-    }
-}
-
-function closeForgotPasswordModal() {
-    const modal = document.getElementById("forgot-password-modal");
-    if (modal) modal.classList.add("hidden");
-}
-
-function handleForgotPassword(e) {
-    if (e) e.preventDefault();
-    const emailInput = document.getElementById("forgot-email");
-    const email = emailInput ? emailInput.value.trim() : "";
-    if (!email) {
-        alert("Lütfen e-posta adresinizi girin!");
-        return;
-    }
-
-    const randomCode = Math.floor(100000 + Math.random() * 900000);
-    const tempPassword = `COD-${randomCode}`;
-    
-    userProfile.tempPassword = tempPassword;
-    userProfile.mustChangePassword = true;
-    userProfile.email = email;
-    saveUserProfileToStorage();
-
-    const sBox = document.getElementById("forgot-success-box");
-    if (sBox) {
-        sBox.innerHTML = `
-            <strong>✉️ E-posta Başarıyla Gönderildi!</strong><br>
-            Tek kullanımlık geçici giriş şifreniz:<br>
-            <span style="font-size:16px; font-weight:bold; color:#facc15; letter-spacing:1px; display:inline-block; margin-top:4px;">${tempPassword}</span><br>
-            <small style="color:#94a3b8;">Not: Bu şifre ile giriş yaptığınızda sistem güvenliğiniz için hemen yeni kalıcı şifre belirlemenizi isteyecektir.</small>
-        `;
-        sBox.style.display = "block";
-    }
-
-    const loginPass = document.getElementById("login-pass");
-    if (loginPass) loginPass.value = tempPassword;
-}
+// --- ŞİFREMİ UNUTTUM (Gerçek 6 haneli e-posta OTP akışı dosyanın sonundaki openForgotPasswordModal ile çalışır) ---
 
 function handleForcePasswordChange(e) {
     if (e) e.preventDefault();
