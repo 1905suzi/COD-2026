@@ -3,14 +3,20 @@
 // ============================================================
 const CODPLUS_API_BASE = (() => {
     try {
-        const host = window.location && window.location.hostname ? window.location.hostname : "";
-        if (host === "localhost" || host === "127.0.0.1") {
+        const params = new URLSearchParams(window.location ? window.location.search : "");
+        if (params.get("localApi") === "1") {
             return "http://localhost:5000";
         }
     } catch (e) {}
     return "https://cod2026-backend.onrender.com";
 })();
 window.CODPLUS_API_BASE = CODPLUS_API_BASE;
+// Render ücretsiz sunucu uykudaysa sayfa açılır açılmaz uyandır (cold-start önleme)
+try {
+    if (typeof fetch === "function" && typeof window !== "undefined") {
+        fetch(`${CODPLUS_API_BASE}/api/health`, { method: "GET", mode: "cors" }).catch(() => {});
+    }
+} catch (e) {}
 const CODPLUS_JWT_STORAGE_KEY = "codplus_jwt_token";
 
 function getCodPlusJwtToken() {
@@ -41,7 +47,7 @@ async function codplusApiFetch(path, options = {}) {
         headers["Authorization"] = `Bearer ${token}`;
     }
 
-    const timeoutMs = options.timeoutMs || 28000;
+    const timeoutMs = options.timeoutMs || 65000;
     const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
     const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
 
@@ -1818,6 +1824,9 @@ function startApp() {
 
     if (userProfile.role === 'danisman') {
         switchView('projects');
+        if (typeof ensureLiveBackendSessionBanner === 'function') {
+            ensureLiveBackendSessionBanner();
+        }
         return;
     }
 
@@ -1828,6 +1837,9 @@ function startApp() {
     
     updateActiveLanguageBadge();
     renderRoadmap();
+    if (typeof ensureLiveBackendSessionBanner === 'function') {
+        ensureLiveBackendSessionBanner();
+    }
     if (typeof maybeOpenPreTestSurvey === 'function') {
         setTimeout(() => maybeOpenPreTestSurvey(), 650);
     }
@@ -1867,6 +1879,9 @@ async function handleLogin(e) {
                 alert("❌ " + (err.message || "E-posta veya şifre hatalı!"));
                 return;
             }
+        } else {
+            alert("⏳ Canlı sunucu şu an uyanıyor veya geçici olarak yanıt veremedi (" + (err && err.message ? err.message : "Bağlantı hatası") + ").\n\nLütfen 10 saniye bekleyip tekrar 'Giriş Yap' butonuna basın (çevrimdışı modda arkadaş/mesaj/grup kodu çalışmaz).");
+            return;
         }
     }
 
@@ -18203,6 +18218,8 @@ function saveChatMessages(chats) {
     localStorage.setItem("codplus_chat_messages", JSON.stringify(chats));
 }
 
+let _codplusChatPollTimer = null;
+
 function openChatMessengerModal(targetFriend = null) {
     closeFriendsModal();
     const modal = document.getElementById("chat-messenger-modal");
@@ -18222,12 +18239,28 @@ function openChatMessengerModal(targetFriend = null) {
             renderChatFriendsList();
             if (activeChatFriendName) selectChatFriend(activeChatFriendName);
         }).catch(() => {});
+        if (_codplusChatPollTimer) clearInterval(_codplusChatPollTimer);
+        _codplusChatPollTimer = setInterval(() => {
+            const m = document.getElementById("chat-messenger-modal");
+            if (!m || m.classList.contains("hidden")) {
+                clearInterval(_codplusChatPollTimer);
+                _codplusChatPollTimer = null;
+                return;
+            }
+            if (activeChatFriendName) {
+                selectChatFriend(activeChatFriendName);
+            }
+        }, 6000);
     }
 }
 
 function closeChatMessengerModal() {
     const modal = document.getElementById("chat-messenger-modal");
     if (modal) modal.classList.add("hidden");
+    if (_codplusChatPollTimer) {
+        clearInterval(_codplusChatPollTimer);
+        _codplusChatPollTimer = null;
+    }
 }
 
 function renderChatFriendsList() {
@@ -23034,5 +23067,64 @@ async function exportMotivationSurveysCsv() {
         URL.revokeObjectURL(url);
     } catch (err) {
         alert("Ölçek CSV dosyası indirilemedi: " + (err && err.message ? err.message : "Bağlantı hatası"));
+    }
+}
+
+
+/* ==========================================================================
+   CANLI SUNUCU OTURUM DOĞRULAMA ÇUBUĞU (JWT YOKSA KULLANICIYI UYAR & YENİLE)
+   ========================================================================== */
+function ensureLiveBackendSessionBanner() {
+    const existing = document.getElementById("codplus-offline-session-banner");
+    const hasJwt = !!(typeof getCodPlusJwtToken === "function" && getCodPlusJwtToken());
+    if (hasJwt || !userProfile || !userProfile.isLoggedIn) {
+        if (existing) existing.remove();
+        return;
+    }
+    if (existing) return;
+
+    const banner = document.createElement("div");
+    banner.id = "codplus-offline-session-banner";
+    banner.style.cssText = [
+        "position:fixed",
+        "bottom:14px",
+        "left:50%",
+        "transform:translateX(-50%)",
+        "z-index:99999",
+        "max-width:94vw",
+        "width:640px",
+        "background:linear-gradient(135deg, rgba(127,29,29,0.96), rgba(153,27,27,0.96))",
+        "border:1px solid rgba(248,113,113,0.7)",
+        "color:#fef2f2",
+        "padding:12px 16px",
+        "border-radius:14px",
+        "box-shadow:0 14px 36px rgba(0,0,0,0.45)",
+        "display:flex",
+        "align-items:center",
+        "justify-content:space-between",
+        "gap:12px",
+        "flex-wrap:wrap",
+        "font-size:13px"
+    ].join(";");
+    banner.innerHTML = `
+        <div style="flex:1; min-width:220px; line-height:1.4;">
+            <strong>⚠️ Çevrimdışı / Eski Oturum Algılandı:</strong> Canlı sunucu anahtarı (JWT) eksik olduğu için arkadaş ekleme, mesajlaşma ve grup kodları veritabanına gitmiyor.
+        </div>
+        <button type="button" onclick="reconnectLiveBackendSession()" style="background:#ffffff; color:#991b1b; border:none; padding:8px 14px; border-radius:10px; font-weight:700; font-size:12.5px; cursor:pointer; white-space:nowrap;">
+            🔄 Canlı Oturuma Geç (Tekrar Giriş Yap)
+        </button>
+    `;
+    document.body.appendChild(banner);
+}
+
+function reconnectLiveBackendSession() {
+    const banner = document.getElementById("codplus-offline-session-banner");
+    if (banner) banner.remove();
+    if (typeof setCodPlusJwtToken === "function") setCodPlusJwtToken("");
+    if (typeof logoutUser === "function") {
+        logoutUser();
+    } else {
+        try { localStorage.removeItem("codplus_user_profile"); } catch (_) {}
+        window.location.reload();
     }
 }
