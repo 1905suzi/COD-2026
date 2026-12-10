@@ -260,24 +260,31 @@ router.post('/lessons/complete', authenticateToken, async (req, res, next) => {
       }
 
       if (code && String(code).trim() && hasTable(schemaMeta, 'code_logs')) {
-        const logCols = ['user_id', 'code'];
-        const logVals = [req.user.id, String(code)];
-        if (hasColumn(schemaMeta, 'code_logs', 'lesson_id')) {
-          logCols.push('lesson_id');
-          logVals.push(numericLessonId);
-        } else if (activity_id && hasColumn(schemaMeta, 'code_logs', 'activity_id')) {
-          logCols.push('activity_id');
-          logVals.push(Number(activity_id));
+        try {
+          await client.query('SAVEPOINT sp_code_logs');
+          const logCols = ['user_id', 'code'];
+          const logVals = [req.user.id, String(code)];
+          if (hasColumn(schemaMeta, 'code_logs', 'lesson_id')) {
+            logCols.push('lesson_id');
+            logVals.push(numericLessonId);
+          } else if (activity_id && hasColumn(schemaMeta, 'code_logs', 'activity_id')) {
+            logCols.push('activity_id');
+            logVals.push(Number(activity_id));
+          }
+          if (hasColumn(schemaMeta, 'code_logs', 'lang_key')) {
+            logCols.push('lang_key');
+            logVals.push(langKey);
+          }
+          const ph = logVals.map((_, idx) => `$${idx + 1}`).join(', ');
+          await client.query(
+            `INSERT INTO code_logs (${logCols.join(', ')}) VALUES (${ph})`,
+            logVals
+          );
+          await client.query('RELEASE SAVEPOINT sp_code_logs');
+        } catch (logErr) {
+          await client.query('ROLLBACK TO SAVEPOINT sp_code_logs').catch(() => {});
+          console.warn('⚠️ code_logs insert skipped:', logErr.message);
         }
-        if (hasColumn(schemaMeta, 'code_logs', 'lang_key')) {
-          logCols.push('lang_key');
-          logVals.push(langKey);
-        }
-        const ph = logVals.map((_, idx) => `$${idx + 1}`).join(', ');
-        await client.query(
-          `INSERT INTO code_logs (${logCols.join(', ')}) VALUES (${ph})`,
-          logVals
-        );
       }
 
       const miniProj =
