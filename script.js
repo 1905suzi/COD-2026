@@ -989,7 +989,7 @@ function toggleMentorRegistrationFields(prefix) {
 
 function applyRoleUI(role) {
     const isMentor = (role === 'danisman');
-    const studentNavIds = ["nav-btn-map", "nav-btn-ide", "nav-btn-book", "nav-btn-duel", "chat-invite-duel-btn"];
+    const studentNavIds = ["nav-btn-map", "nav-btn-ide", "nav-btn-book", "nav-btn-practice", "nav-btn-duel", "chat-invite-duel-btn"];
     const studentOnlyEls = document.querySelectorAll(".nav-student-only");
     
     if (isMentor) {
@@ -23523,7 +23523,7 @@ function initPracticeHub() {
 }
 
 function switchPracticeMode(mode) {
-    ["quiz", "match", "tools"].forEach((m) => {
+    ["quiz", "match", "tools", "duel"].forEach((m) => {
         const btn = document.getElementById(`ptab-${m}`);
         const panel = document.getElementById(`practice-panel-${m}`);
         if (btn) btn.classList.toggle("active", m === mode);

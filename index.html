@@ -19,7 +19,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
     
-    <link rel="stylesheet" href="style.css?v=110" />
+    <link rel="stylesheet" href="style.css?v=112" />
 </head>
 <body>
 
@@ -1021,8 +1021,7 @@
                 <a href="#" class="nav-item" id="nav-btn-tasks" title="Görev & Sprint Panosu" onclick="switchView('tasks')"><i class="fa-solid fa-list-check" style="color:#f59e0b;"></i><span id="tasks-nav-badge" class="nav-badge-dot" style="display:none; background:#f59e0b;"></span></a>
                 <a href="#" class="nav-item" id="nav-btn-friends" title="Arkadaşlar & Ağım" onclick="openFriendsModal()"><i class="fa-solid fa-user-group" style="color:#10b981;"></i><span id="friends-nav-badge" class="nav-badge-dot"></span></a>
                 <a href="#" class="nav-item" id="nav-btn-chat" title="Sohbet / Mesajlar" onclick="openChatMessengerModal()"><i class="fa-solid fa-comments" style="color:#a855f7;"></i><span id="chat-nav-badge" class="nav-badge-dot"></span></a>
-                <a href="#" class="nav-item nav-student-only" id="nav-btn-practice" title="Alıştırma &amp; Pratik Merkezi (Quiz, Eşleştirme, Araçlar)" onclick="switchView('practice')"><i class="fa-solid fa-dumbbell" style="color:#34d399;"></i></a>
-                <a href="#" class="nav-item nav-student-only" id="nav-btn-duel" title="1v1 Akran Düellosu" onclick="openDuelModal()"><i class="fa-solid fa-bolt" style="color:#f59e0b;"></i></a>
+                <a href="#" class="nav-item nav-student-only" id="nav-btn-practice" title="Oyun &amp; Alıştırma Arenası (1v1 Düello, Quiz, Eşleştirme, Araçlar)" onclick="switchView('practice')"><i class="fa-solid fa-gamepad" style="color:#34d399;"></i></a>
                 <a href="#" class="nav-item nav-student-only" id="nav-btn-shop" title="COD+ Mağaza &amp; Güçlendiriciler" onclick="openShopModal()"><i class="fa-solid fa-store" style="color:#ec4899;"></i></a>
                 <a href="#" class="nav-item" id="nav-btn-leaderboard" title="Liderlik Tablosu &amp; Ligler" onclick="openLeaderboardModal()"><i class="fa-solid fa-trophy" style="color:#f59e0b;"></i></a>
                 <a href="#" class="nav-item" id="nav-btn-profile" title="Profil & Ayarlar" onclick="openProfileModal()"><i class="fa-solid fa-user"></i></a>
@@ -1688,11 +1687,11 @@
 
                     <div>
                         <h1 style="font-size:23px; margin:0 0 6px; display:flex; align-items:center; gap:10px;">
-                            <i class="fa-solid fa-dumbbell" style="color:#34d399;"></i>
-                            <span>COD+ Alıştırma &amp; Pratik Merkezi</span>
+                            <i class="fa-solid fa-gamepad" style="color:#34d399;"></i>
+                            <span>COD+ Oyun &amp; Alıştırma Arenası</span>
                         </h1>
                         <p style="margin:0; font-size:13.5px; color:var(--text-muted);">
-                            Düello beklemeden kendi seviyene göre hızlı quiz çöz, kod-anlam eşleştirmesi yap ve hangi yazılım dili / editörün ne işe yaradığını pekiştir (+15 XP &amp; +5 💎).
+                            İstediğin oyun veya alıştırma modunu seç: 1v1 Akran Düellosu, Seviyeye Göre Quiz, Kod-Anlam Eşleştirme veya Yazılım Kültürü (+XP &amp; 💎 Elmas).
                         </p>
                     </div>
 
@@ -1706,6 +1705,9 @@
                         <button type="button" class="practice-tab-btn" id="ptab-tools" onclick="switchPracticeMode('tools')">
                             <i class="fa-solid fa-screwdriver-wrench"></i> Dil &amp; Editör Kültürü
                         </button>
+                        <button type="button" class="practice-tab-btn" id="ptab-duel" onclick="switchPracticeMode('duel')" style="border-color:rgba(245,158,11,0.45); color:#fde68a;">
+                            <i class="fa-solid fa-bolt" style="color:#f59e0b;"></i> 1v1 Akran Düellosu
+                        </button>
                     </div>
 
                     <!-- Mod 1: Seviyeye Göre Hızlı Quiz -->
@@ -1716,6 +1718,20 @@
 
                     <!-- Mod 3: Hangi Dil & Editör Ne İşe Yarar? -->
                     <div id="practice-panel-tools" class="practice-panel hidden"></div>
+
+                    <!-- Mod 4: 1v1 Akran Düellosu -->
+                    <div id="practice-panel-duel" class="practice-panel hidden">
+                        <div style="text-align:center; padding:32px 16px; max-width:520px; margin:0 auto;">
+                            <div style="font-size:48px; margin-bottom:10px;">⚡</div>
+                            <h2 style="margin:0 0 8px; color:#f8fafc; font-size:22px;">1v1 Akran Kodlama Düellosu</h2>
+                            <p style="margin:0 0 20px; color:#94a3b8; font-size:13.5px; line-height:1.6;">
+                                Gerçek zamanlı hız ve bilgi yarışında rakibinle kapış! Soruları daha hızlı ve doğru çözerek ekstra XP, Elmas ve Lig puanı kazan.
+                            </p>
+                            <button type="button" class="btn-primary" onclick="openDuelModal()" style="width:auto; padding:12px 28px; border-radius:14px; font-size:14.5px; background:linear-gradient(135deg,#f59e0b,#ef4444);">
+                                <i class="fa-solid fa-bolt"></i> 1v1 Düelloyu Başlat
+                            </button>
+                        </div>
+                    </div>
                 </div>
             </div>
 
@@ -3236,7 +3252,7 @@
     <script src="courseData.js?v=102"></script>
     <script src="bookData.js?v=102"></script>
     <script src="quizBankData.js?v=102"></script>
-    <script src="script.js?v=111"></script>
+    <script src="script.js?v=112"></script>
 
     <!-- ===== LIDERLIK TABLOSU & LIG MODAL ===== -->
     <div id="leaderboard-modal" class="codplus-modal-overlay" style="display:none; z-index:9800;" onclick="if(event.target===this) closeLeaderboardModal()">
