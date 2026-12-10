@@ -19,7 +19,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
     
-    <link rel="stylesheet" href="style.css?v=107" />
+    <link rel="stylesheet" href="style.css?v=110" />
 </head>
 <body>
 
@@ -1021,6 +1021,7 @@
                 <a href="#" class="nav-item" id="nav-btn-tasks" title="Görev & Sprint Panosu" onclick="switchView('tasks')"><i class="fa-solid fa-list-check" style="color:#f59e0b;"></i><span id="tasks-nav-badge" class="nav-badge-dot" style="display:none; background:#f59e0b;"></span></a>
                 <a href="#" class="nav-item" id="nav-btn-friends" title="Arkadaşlar & Ağım" onclick="openFriendsModal()"><i class="fa-solid fa-user-group" style="color:#10b981;"></i><span id="friends-nav-badge" class="nav-badge-dot"></span></a>
                 <a href="#" class="nav-item" id="nav-btn-chat" title="Sohbet / Mesajlar" onclick="openChatMessengerModal()"><i class="fa-solid fa-comments" style="color:#a855f7;"></i><span id="chat-nav-badge" class="nav-badge-dot"></span></a>
+                <a href="#" class="nav-item nav-student-only" id="nav-btn-practice" title="Alıştırma &amp; Pratik Merkezi (Quiz, Eşleştirme, Araçlar)" onclick="switchView('practice')"><i class="fa-solid fa-dumbbell" style="color:#34d399;"></i></a>
                 <a href="#" class="nav-item nav-student-only" id="nav-btn-duel" title="1v1 Akran Düellosu" onclick="openDuelModal()"><i class="fa-solid fa-bolt" style="color:#f59e0b;"></i></a>
                 <a href="#" class="nav-item nav-student-only" id="nav-btn-shop" title="COD+ Mağaza &amp; Güçlendiriciler" onclick="openShopModal()"><i class="fa-solid fa-store" style="color:#ec4899;"></i></a>
                 <a href="#" class="nav-item" id="nav-btn-leaderboard" title="Liderlik Tablosu &amp; Ligler" onclick="openLeaderboardModal()"><i class="fa-solid fa-trophy" style="color:#f59e0b;"></i></a>
@@ -1673,6 +1674,51 @@
             </div>
 
             <!-- View Projects & Team Management -->
+            <!-- ALIŞTIRMA & PRATİK MERKEZİ (Düello Dışı Seviye Bazlı Quiz, Kod-Anlam Eşleştirme & Yazılım Araçları) -->
+            <div id="view-practice" class="view-panel hidden">
+                <div class="glass-card full-height" style="min-height:580px; display:flex; flex-direction:column; gap:16px;">
+                    <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                        <button type="button" class="back-btn" onclick="switchView('map')" style="display:inline-flex; align-items:center; gap:6px; padding:6px 14px; border-radius:12px; font-size:12.5px; font-weight:600; background:rgba(255,255,255,0.06); border:1px solid var(--glass-border); color:#cbd5e1; cursor:pointer;">
+                            <i class="fa-solid fa-arrow-left"></i> Haritaya Dön
+                        </button>
+                        <div id="practice-level-badge" style="font-size:12px; font-weight:700; padding:5px 12px; border-radius:999px; background:rgba(52,211,153,0.14); border:1px solid rgba(52,211,153,0.4); color:#6ee7b7;">
+                            🎯 Aktif Dil: HTML · Seviye: Başlangıç
+                        </div>
+                    </div>
+
+                    <div>
+                        <h1 style="font-size:23px; margin:0 0 6px; display:flex; align-items:center; gap:10px;">
+                            <i class="fa-solid fa-dumbbell" style="color:#34d399;"></i>
+                            <span>COD+ Alıştırma &amp; Pratik Merkezi</span>
+                        </h1>
+                        <p style="margin:0; font-size:13.5px; color:var(--text-muted);">
+                            Düello beklemeden kendi seviyene göre hızlı quiz çöz, kod-anlam eşleştirmesi yap ve hangi yazılım dili / editörün ne işe yaradığını pekiştir (+15 XP &amp; +5 💎).
+                        </p>
+                    </div>
+
+                    <div class="practice-mode-tabs">
+                        <button type="button" class="practice-tab-btn active" id="ptab-quiz" onclick="switchPracticeMode('quiz')">
+                            <i class="fa-solid fa-circle-question"></i> Seviyeye Göre Quiz
+                        </button>
+                        <button type="button" class="practice-tab-btn" id="ptab-match" onclick="switchPracticeMode('match')">
+                            <i class="fa-solid fa-puzzle-piece"></i> Kod &amp; Anlam Eşleştirme
+                        </button>
+                        <button type="button" class="practice-tab-btn" id="ptab-tools" onclick="switchPracticeMode('tools')">
+                            <i class="fa-solid fa-screwdriver-wrench"></i> Dil &amp; Editör Kültürü
+                        </button>
+                    </div>
+
+                    <!-- Mod 1: Seviyeye Göre Hızlı Quiz -->
+                    <div id="practice-panel-quiz" class="practice-panel"></div>
+
+                    <!-- Mod 2: Kod & Anlam Eşleştirme -->
+                    <div id="practice-panel-match" class="practice-panel hidden"></div>
+
+                    <!-- Mod 3: Hangi Dil & Editör Ne İşe Yarar? -->
+                    <div id="practice-panel-tools" class="practice-panel hidden"></div>
+                </div>
+            </div>
+
             <div id="view-projects" class="view-panel hidden">
                 <div class="glass-card full-height" style="min-height:580px; display:flex; flex-direction:column;">
                     <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
@@ -3190,7 +3236,7 @@
     <script src="courseData.js?v=102"></script>
     <script src="bookData.js?v=102"></script>
     <script src="quizBankData.js?v=102"></script>
-    <script src="script.js?v=109"></script>
+    <script src="script.js?v=110"></script>
 
     <!-- ===== LIDERLIK TABLOSU & LIG MODAL ===== -->
     <div id="leaderboard-modal" class="codplus-modal-overlay" style="display:none; z-index:9800;" onclick="if(event.target===this) closeLeaderboardModal()">

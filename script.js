@@ -1966,7 +1966,7 @@ let previousActiveView = 'map';
 
 function switchView(viewName) {
     // Danışman modundayken öğrenci ekranlarına (harita, lesson, ide, el kitabı) girilmesini engelle
-    if (userProfile && userProfile.role === 'danisman' && (viewName === 'map' || viewName === 'lesson' || viewName === 'ide' || viewName === 'ide-sandbox' || viewName === 'book')) {
+    if (userProfile && userProfile.role === 'danisman' && (viewName === 'map' || viewName === 'lesson' || viewName === 'ide' || viewName === 'ide-sandbox' || viewName === 'book' || viewName === 'practice')) {
         viewName = 'projects';
     }
 
@@ -2021,6 +2021,10 @@ function switchView(viewName) {
         applyResponsiveIdeLayout(false);
     } else if (viewName === 'lesson') {
         applyResponsiveIdeLayout(true);
+    } else if (viewName === 'practice') {
+        if (typeof initPracticeHub === 'function') {
+            initPracticeHub();
+        }
     } else if (viewName === 'map') {
         const currentLangKey = getLanguageKey(selectedLang || (userProfile && userProfile.selectedLanguage) || 'html');
         if (typeof setCourseDataForLang === 'function') {
@@ -2754,6 +2758,14 @@ function startLesson(id) {
     }
 
     // Mini Test Kutusu: Mini projelerde test sorusu GÖSTERİLMEZ!
+    // Tekrar Modu (daha önce tamamlanmış ders): Seviyeye uygun FARKLI soru + farklı senaryo + "Yeni Varyant Getir"
+    window.activeLessonQuizOverride = null;
+    const isReviewMode = !isMiniProject && (Number(lesson.id) < Number(unlockedLevel || 1) || !!window._forceLessonReviewMode);
+    if (isReviewMode && typeof applySmartReviewVariantToLesson === "function") {
+        applySmartReviewVariantToLesson(lesson, langKey);
+    }
+
+    const activeQuizObj = window.activeLessonQuizOverride || lesson.quiz;
     const quizBox = document.querySelector("#view-lesson .quiz-box") || document.querySelector(".quiz-box");
     if (isMiniProject) {
         if (quizBox) quizBox.style.display = "none";
@@ -2761,13 +2773,13 @@ function startLesson(id) {
         if (quizBox) {
             quizBox.style.display = "block";
             const qQuestion = document.getElementById("quiz-question");
-            if (qQuestion) qQuestion.innerText = (lesson.quiz && lesson.quiz.question) ? lesson.quiz.question : "Bu dersteki kuralı anladınız mı?";
+            if (qQuestion) qQuestion.innerText = (activeQuizObj && activeQuizObj.question) ? activeQuizObj.question : "Bu dersteki kuralı anladınız mı?";
             
             const optsContainer = document.getElementById("quiz-options-container");
             if (optsContainer) {
                 optsContainer.innerHTML = "";
-                if (lesson.quiz && lesson.quiz.options) {
-                    lesson.quiz.options.forEach((opt, idx) => {
+                if (activeQuizObj && activeQuizObj.options) {
+                    activeQuizObj.options.forEach((opt, idx) => {
                         optsContainer.innerHTML += `
                             <label class="quiz-opt" style="display:flex; align-items:center; gap:8px; padding:6px 10px; margin-bottom:0; border-radius:8px; font-size:12px; cursor:pointer;">
                                 <input type="radio" name="quiz_answer" value="${idx}" style="width:14px; height:14px; flex-shrink:0;">
@@ -12386,8 +12398,9 @@ function completeCurrentLesson() {
         ? `\n\n💔 3 yanlış yaptığın için -1 Can gitti! (Kalan Can: ${hRes.heartsLeft}/${MAX_HEARTS})`
         : `\n\n❤️ Can korundu (Hata Sayacı: ${hRes.mistakesUsed}/${MISTAKES_PER_HEART})`;
 
-    // 1. Sınav Kontrolü (Mini test sorusu varsa)
-    if (!isMiniProject && lesson.quiz && lesson.quiz.options && lesson.quiz.options.length > 0) {
+    // 1. Sınav Kontrolü (Mini test sorusu varsa — Tekrar Modu varyantını da destekler)
+    const activeLessonQuiz = window.activeLessonQuizOverride || lesson.quiz;
+    if (!isMiniProject && activeLessonQuiz && activeLessonQuiz.options && activeLessonQuiz.options.length > 0) {
         const selected = document.querySelector('input[name="quiz_answer"]:checked');
         if (!selected) {
             showCodPlusDialog("", {
@@ -12400,10 +12413,10 @@ function completeCurrentLesson() {
             return;
         }
         
-        if (parseInt(selected.value) !== lesson.quiz.correctIndex) {
+        if (parseInt(selected.value) !== activeLessonQuiz.correctIndex) {
             currentLessonAttempts++;
             const hRes = registerHeartMistake(lesson);
-            const selectedOpt = (lesson.quiz.options[parseInt(selected.value)] || "");
+            const selectedOpt = (activeLessonQuiz.options[parseInt(selected.value)] || "");
             showCodPlusDialog("", {
                 source: "COD+ IDE · Sistem Doğrulama",
                 kind: "error",
@@ -12412,7 +12425,7 @@ function completeCurrentLesson() {
                 body: "Doğru seçeneği işaretleyip yeniden deneyebilirsiniz.",
                 meta: formatHeartFeedback(hRes).trim(),
                 metaLost: !!hRes.lostHeart,
-                aiHintPrompt: `"${lesson.title}" dersindeki "${lesson.quiz.question}" sorusunda "${selectedOpt}" seçeneğini seçtim ama yanlış çıktı. Cevabı direkt vermeden mantığını ipucuyla açıklar mısın?`,
+                aiHintPrompt: `"${lesson.title}" dersindeki "${activeLessonQuiz.question}" sorusunda "${selectedOpt}" seçeneğini seçtim ama yanlış çıktı. Cevabı direkt vermeden mantığını ipucuyla açıklar mısın?`,
                 onClose: () => {
                     if (userHearts <= 0) {
                         openHeartsModal("💔 3 yanlış sonucu son canın da tükendi! 3 hızlı soruyu doğru çözerek hemen +1 ❤️ can kazanabilirsin.");
@@ -23234,4 +23247,510 @@ async function submitForgotPasswordReset() {
     } finally {
         if (btn) { btn.disabled = false; btn.innerHTML = `<i class="fa-solid fa-unlock-keyhole"></i> Şifreyi Yenile ve Giriş Yap`; }
     }
+}
+
+
+/* ==========================================================================
+   1. AKILLI TEKRAR MODU (DİNAMİK VARYANT & SEVİYEYE GÖRE FARKLI SORU)
+   ========================================================================== */
+const REVIEW_SCENARIO_THEMES = [
+    { name: "Kişisel Portföy Sayfası", tip: "Kendi adını, bölümünü ve hedef pozisyonunu kullanarak uygula." },
+    { name: "E-Ticaret Ürün Kartı", tip: "Bir ürün adı, fiyat bilgisi veya kampanya mesajı senaryosuyla uygula." },
+    { name: "Üniversite Yazılım Kulübü", tip: "Kulüp duyurusu, etkinlik başlığı veya üye listesi kurgusuyla uygula." },
+    { name: "Akıllı Hava Durumu Paneli", tip: "Şehir adı, sıcaklık değeri ve durum mesajı verileriyle uygula." },
+    { name: "Mini Blog & Makale Alanı", tip: "Kısa bir teknik yazı başlığı ve özet paragrafı senaryosuyla uygula." }
+];
+
+window.activeReviewVariantCounter = 0;
+
+function getDifficultyForLessonLevel(levelNum) {
+    const lv = Number(levelNum || 1);
+    if (lv >= 33) return "zor";
+    if (lv >= 16) return "orta";
+    return "kolay";
+}
+
+function getQuizBankPoolForLang(langKey) {
+    if (typeof quizBank === "undefined" || !quizBank) return [];
+    const k = String(langKey || "html").toLowerCase();
+    if (Array.isArray(quizBank[k])) return quizBank[k];
+    if (k === "javascript" && Array.isArray(quizBank.js)) return quizBank.js;
+    return Array.isArray(quizBank.html) ? quizBank.html : [];
+}
+
+function pickDifferentLevelQuiz(langKey, lessonId, originalQuestionText, variantIdx) {
+    const pool = getQuizBankPoolForLang(langKey);
+    if (!pool.length) return null;
+    const targetDiff = getDifficultyForLessonLevel(lessonId);
+    const origNorm = String(originalQuestionText || "").trim().toLowerCase();
+
+    let candidates = pool.filter((q) =>
+        q && q.question && Array.isArray(q.options) && q.options.length >= 2 &&
+        String(q.question).trim().toLowerCase() !== origNorm &&
+        String(q.difficulty || "kolay").toLowerCase() === targetDiff
+    );
+    if (!candidates.length) {
+        candidates = pool.filter((q) =>
+            q && q.question && Array.isArray(q.options) && q.options.length >= 2 &&
+            String(q.question).trim().toLowerCase() !== origNorm
+        );
+    }
+    if (!candidates.length) return null;
+    const pick = candidates[(Number(lessonId || 1) * 3 + Number(variantIdx || 0)) % candidates.length];
+    return {
+        question: pick.question,
+        options: pick.options,
+        correctIndex: pick.correctIndex,
+        difficulty: pick.difficulty || targetDiff
+    };
+}
+
+function applySmartReviewVariantToLesson(lesson, langKey) {
+    if (!lesson) return;
+    const variantNo = (window.activeReviewVariantCounter || 0) + 1;
+    const theme = REVIEW_SCENARIO_THEMES[(Number(lesson.id || 1) + variantNo) % REVIEW_SCENARIO_THEMES.length];
+    const diffLabel = getDifficultyForLessonLevel(lesson.id).toUpperCase();
+
+    const altQuiz = pickDifferentLevelQuiz(
+        langKey,
+        lesson.id,
+        lesson.quiz && lesson.quiz.question,
+        variantNo
+    );
+    if (altQuiz) {
+        window.activeLessonQuizOverride = altQuiz;
+    }
+
+    const textEl = document.getElementById("theory-text");
+    if (textEl) {
+        const bannerHtml = `
+            <div class="smart-review-banner">
+                <div class="smart-review-top">
+                    <span class="smart-review-pill">🔄 Tekrar Modu · Varyant #${variantNo} (${diffLabel})</span>
+                    <button type="button" class="smart-review-refresh-btn" onclick="cycleLessonReviewVariant()">
+                        <i class="fa-solid fa-arrows-rotate"></i> Yeni Varyant Getir
+                    </button>
+                </div>
+                <div style="font-size:12px; color:#e2e8f0; line-height:1.45;">
+                    <strong>Yeni Senaryo (${escapeHtml(theme.name)}):</strong> ${escapeHtml(theme.tip)} Mini test sorusu seviyene uygun farklı bir soruyla yenilendi!
+                </div>
+            </div>
+        `;
+        textEl.innerHTML = bannerHtml + `<p style="margin:0;">${formatLessonProseHtml(lesson.theory)}</p>`;
+    }
+}
+
+function cycleLessonReviewVariant() {
+    window.activeReviewVariantCounter = (window.activeReviewVariantCounter || 0) + 1;
+    window._forceLessonReviewMode = true;
+    try {
+        if (currentLessonId) startLesson(currentLessonId);
+    } finally {
+        window._forceLessonReviewMode = false;
+    }
+}
+
+/* ==========================================================================
+   2. COD+ ALIŞTIRMA & PRATİK MERKEZİ (SEVİYEYE GÖRE QUİZ, KOD-ANLAM, ARAÇLAR)
+   ========================================================================== */
+const CODE_MATCH_BANK = {
+    html: [
+        { code: "<!DOCTYPE html>", meaning: "Tarayıcıya belgenin HTML5 olduğunu bildirir" },
+        { code: "<a href=\"...\">", meaning: "Başka bir sayfaya veya adrese tıklanabilir bağlantı oluşturur" },
+        { code: "<img src=\"...\" alt=\"...\">", meaning: "Sayfaya görsel ekler ve erişilebilirlik metni tanımlar" },
+        { code: "<ul><li>...</li></ul>", meaning: "Sırasız (madde işaretli) liste oluşturur" },
+        { code: "<form action=\"...\">", meaning: "Kullanıcıdan veri toplayan form kapsayıcısı açar" },
+        { code: "<meta charset=\"UTF-8\">", meaning: "Türkçe karakterlerin (ş, ğ, ç, İ) düzgün görünmesini sağlar" }
+    ],
+    css: [
+        { code: "display: flex;", meaning: "Elemanları esnek satır veya sütun düzeninde hizalar" },
+        { code: "border-radius: 12px;", meaning: "Kutunun köşelerini yumuşatıp yuvarlar" },
+        { code: "margin: 0 auto;", meaning: "Blok elemanı yatay eksende ortalar" },
+        { code: "@media (max-width: 768px)", meaning: "Mobil/tablet ekran genişliğine özel stil yazar" },
+        { code: "z-index: 100;", meaning: "Üst üste binen katmanların görünme sırasını belirler" },
+        { code: "gap: 12px;", meaning: "Flex veya Grid elemanları arasında eşit boşluk bırakır" }
+    ],
+    js: [
+        { code: "const x = 10;", meaning: "Sonradan yeniden atanamayan sabit değişken tanımlar" },
+        { code: "document.querySelector('#id')", meaning: "DOM içinden CSS seçiciyle eşleşen ilk elemanı seçer" },
+        { code: "arr.map(x => x * 2)", meaning: "Dizideki her elemanı dönüştürüp yeni bir dizi döndürür" },
+        { code: "async / await", meaning: "Asenkron API isteklerini okunaklı ve sıralı yönetir" },
+        { code: "addEventListener('click', fn)", meaning: "Kullanıcı tıklama olayını dinleyip fonksiyon çalıştırır" },
+        { code: "JSON.parse(str)", meaning: "JSON metnini JavaScript nesnesine dönüştürür" }
+    ],
+    python: [
+        { code: "def hesapla(x):", meaning: "Yeniden kullanılabilir Python fonksiyonu tanımlar" },
+        { code: "for i in range(5):", meaning: "0'dan 4'e kadar 5 kez dönen döngü başlatır" },
+        { code: "len(liste)", meaning: "Liste, metin veya sözlüğün eleman sayısını döndürür" },
+        { code: "try / except", meaning: "Çalışma zamanı hatalarını yakalayıp programı korur" },
+        { code: "dict = {'ad': 'Ali'}", meaning: "Anahtar-değer (key-value) çiftlerinden oluşan sözlük kurar" },
+        { code: "f\"Merhaba {ad}\"", meaning: "Metin içine değişken değerini doğrudan yerleştirir (f-string)" }
+    ],
+    sql: [
+        { code: "SELECT * FROM users;", meaning: "users tablosundaki tüm kayıtları ve sütunları getirir" },
+        { code: "WHERE yas >= 18", meaning: "Sorgu sonuçlarını belirli bir koşula göre filtreler" },
+        { code: "ORDER BY xp DESC", meaning: "Sonuçları XP sütununa göre büyükten küçüğe sıralar" },
+        { code: "INNER JOIN", meaning: "İki tabloyu ortak anahtar sütun üzerinden birleştirir" },
+        { code: "GROUP BY bolum", meaning: "Kayıtları aynı değere göre gruplayıp özet hesaplar" },
+        { code: "INSERT INTO ... VALUES", meaning: "Veritabanı tablosuna yeni bir satır ekler" }
+    ],
+    csharp: [
+        { code: "Console.WriteLine()", meaning: "Konsol ekranına satır sonlu çıktı yazar" },
+        { code: "List<string>", meaning: "Dinamik boyutlu metin koleksiyonu oluşturur" },
+        { code: "public class Ogrenci", meaning: "Nesne yönelimli programlamada yeni bir sınıf tanımlar" },
+        { code: "foreach (var x in arr)", meaning: "Koleksiyondaki tüm elemanlar üzerinde sırayla gezer" },
+        { code: "async Task<int>", meaning: "Asenkron olarak tam sayı döndüren metot imzasıdır" },
+        { code: "using System;", meaning: "Temel .NET ad alanını dosyaya dahil eder" }
+    ],
+    cpp: [
+        { code: "std::cout << \"Hi\";", meaning: "Standart çıkış akışına (konsola) metin yazdırır" },
+        { code: "std::vector<int>", meaning: "Belleği otomatik yönetilen dinamik tam sayı dizisidir" },
+        { code: "int* ptr = &x;", meaning: "Değişkenin bellek adresini tutan işaretçi (pointer) tanımlar" },
+        { code: "#include <iostream>", meaning: "Giriş/çıkış kütüphanesini derleme öncesi ekler" },
+        { code: "for (int i=0; i<n; i++)", meaning: "Sayaç kontrollü klasik C++ döngüsü kurar" },
+        { code: "return 0;", meaning: "main fonksiyonunun hatasız sonlandığını işletim sistemine bildirir" }
+    ]
+};
+
+const SOFTWARE_TOOLS_QUIZ = [
+    {
+        q: "Visual Studio Code (VS Code) yazılım geliştirmede temel olarak ne için kullanılır?",
+        options: [
+            "Sadece veritabanı sunucusu çalıştırmak için",
+            "Kod yazma, hata ayıklama (debugging), eklenti ve Git yönetimi sunan modern kod editörüdür",
+            "Sadece 3D oyun animasyonu çizmek için",
+            "İnternet tarayıcısı olarak kullanılır"
+        ],
+        correct: 1,
+        explain: "VS Code, eklenti ekosistemi, yerleşik terminal ve Git entegrasyonuyla en yaygın kod editörüdür."
+    },
+    {
+        q: "Git ve GitHub arasındaki temel fark nedir?",
+        options: [
+            "İkisi de aynı programlama dilidir",
+            "Git yerel sürüm kontrol aracıdır; GitHub ise Git depolarını bulutta barındıran işbirliği platformudur",
+            "Git sadece Python içindir, GitHub sadece HTML içindir",
+            "GitHub kod çalıştıran bir işletim sistemidir"
+        ],
+        correct: 1,
+        explain: "Git bilgisayarında değişiklik geçmişini (commit) tutar; GitHub bu kodları ekiple paylaşıp yönetmeni sağlar."
+    },
+    {
+        q: "Veri bilimi, yapay zekâ ve hızlı otomasyon projelerinde en çok tercih edilen dil hangisidir?",
+        options: ["HTML", "CSS", "Python", "SQL"],
+        correct: 2,
+        explain: "Python, okunaklı sözdizimi ve Pandas/PyTorch/Scikit-Learn gibi güçlü kütüphaneleriyle AI ve veri biliminde liderdir."
+    },
+    {
+        q: "Bir REST API'nin uç noktalarını (GET, POST, JWT token) tarayıcı arayüzü yazmadan test etmek için en yaygın araç hangisidir?",
+        options: ["Figma", "Postman", "Photoshop", "Excel"],
+        correct: 1,
+        explain: "Postman (veya Insomnia/Thunder Client) backend API isteklerini ve JSON yanıtlarını hızlıca test etmek için kullanılır."
+    },
+    {
+        q: "Figma yazılım ekiplerinde hangi amaçla kullanılır?",
+        options: [
+            "SQL tablolarını indekslemek için",
+            "Web ve mobil uygulamaların UI/UX arayüz tasarımlarını ve prototiplerini hazırlamak için",
+            "C++ kodunu makine diline derlemek için",
+            "Sunucu loglarını silmek için"
+        ],
+        correct: 1,
+        explain: "Figma, geliştiriciler koda başlamadan önce ekran tasarımlarını ve kullanıcı akışlarını ortaklaşa tasarlamak için kullanılır."
+    },
+    {
+        q: "İlişkisel veritabanlarında (PostgreSQL, Supabase, MySQL) veri sorgulamak ve yönetmek için hangi dil kullanılır?",
+        options: ["CSS", "SQL", "Markdown", "Bash"],
+        correct: 1,
+        explain: "SQL (Structured Query Language), tablo oluşturma, veri ekleme, birleştirme (JOIN) ve sorgulama dilidir."
+    },
+    {
+        q: "Yüksek performanslı oyun motorları (Unreal Engine), gömülü sistemler ve işletim sistemleri için en çok kullanılan dil hangisidir?",
+        options: ["C++", "HTML", "CSS", "JSON"],
+        correct: 0,
+        explain: "C++ doğrudan bellek yönetimi ve çok yüksek çalışma hızı sayesinde oyun motorları ve sistem yazılımlarında tercih edilir."
+    },
+    {
+        q: "Tarayıcıda etkileşimli web uygulamaları (tıklama, animasyon, API çağrısı) çalıştıran temel dil hangisidir?",
+        options: ["JavaScript", "SQL", "C", "YAML"],
+        correct: 0,
+        explain: "JavaScript tüm modern web tarayıcılarında doğal olarak çalışan, hem frontend hem (Node.js ile) backend geliştirilebilen dildir."
+    }
+];
+
+let practiceQuizState = { questions: [], index: 0, score: 0, answered: false };
+let practiceMatchState = { pairs: [], selectedCode: null, matchedCount: 0, mistakes: 0 };
+let practiceToolsState = { questions: [], index: 0, score: 0, answered: false };
+
+function awardPracticeHubReward(label) {
+    userXp = (Number(userXp) || 0) + 15;
+    userGems = (Number(userGems) || 0) + 5;
+    if (userProfile) {
+        userProfile.xp = userXp;
+        userProfile.gems = userGems;
+        saveUserProfileToStorage();
+    }
+    if (typeof updateCodPlusStats === "function") updateCodPlusStats();
+    return `${label} tamamlandı! +15 XP ve +5 💎 Elmas kazandın!`;
+}
+
+function initPracticeHub() {
+    const langKey = typeof getLanguageKey === "function"
+        ? getLanguageKey(selectedLang || (userProfile && userProfile.selectedLanguage) || "html")
+        : "html";
+    const diff = getDifficultyForLessonLevel(unlockedLevel || 1);
+    const diffText = diff === "zor" ? "İleri" : diff === "orta" ? "Orta" : "Başlangıç";
+    const badge = document.getElementById("practice-level-badge");
+    if (badge) {
+        badge.innerText = `🎯 Aktif Dil: ${langKey.toUpperCase()} · Seviye: ${diffText} (Ders ${unlockedLevel || 1})`;
+    }
+    switchPracticeMode("quiz");
+}
+
+function switchPracticeMode(mode) {
+    ["quiz", "match", "tools"].forEach((m) => {
+        const btn = document.getElementById(`ptab-${m}`);
+        const panel = document.getElementById(`practice-panel-${m}`);
+        if (btn) btn.classList.toggle("active", m === mode);
+        if (panel) panel.classList.toggle("hidden", m !== mode);
+    });
+    if (mode === "quiz") startAdaptivePracticeQuiz();
+    else if (mode === "match") startCodeMatchPractice();
+    else if (mode === "tools") startSoftwareToolsQuiz();
+}
+
+function startAdaptivePracticeQuiz() {
+    const langKey = typeof getLanguageKey === "function"
+        ? getLanguageKey(selectedLang || (userProfile && userProfile.selectedLanguage) || "html")
+        : "html";
+    const diff = getDifficultyForLessonLevel(unlockedLevel || 1);
+    const pool = getQuizBankPoolForLang(langKey);
+    let filtered = pool.filter((q) => String(q.difficulty || "kolay").toLowerCase() === diff);
+    if (filtered.length < 5) filtered = pool.slice();
+    const shuffled = filtered.slice().sort(() => Math.random() - 0.5).slice(0, 5);
+    practiceQuizState = { questions: shuffled, index: 0, score: 0, answered: false, langKey, diff };
+    renderAdaptivePracticeQuiz();
+}
+
+function renderAdaptivePracticeQuiz() {
+    const panel = document.getElementById("practice-panel-quiz");
+    if (!panel) return;
+    const st = practiceQuizState;
+    if (!st.questions.length) {
+        panel.innerHTML = `<p style="color:#94a3b8;">Bu dil için soru havuzu yüklenemedi.</p>`;
+        return;
+    }
+    if (st.index >= st.questions.length) {
+        const rewardMsg = st.score >= 3 ? awardPracticeHubReward("Seviyeye Göre Hızlı Quiz") : "Tekrar deneyerek 3+ doğruyla ödül kazanabilirsin!";
+        panel.innerHTML = `
+            <div style="text-align:center; padding:24px 12px;">
+                <div style="font-size:42px; margin-bottom:8px;">${st.score >= 4 ? "🏆" : st.score >= 3 ? "🎉" : "💪"}</div>
+                <h2 style="margin:0 0 8px; color:#f8fafc;">Tur Tamamlandı: ${st.score} / ${st.questions.length} Doğru</h2>
+                <p style="color:#6ee7b7; font-size:14px; margin-bottom:18px;">${escapeHtml(rewardMsg)}</p>
+                <button type="button" class="btn-primary" onclick="startAdaptivePracticeQuiz()" style="width:auto; padding:10px 22px; border-radius:12px;">
+                    <i class="fa-solid fa-rotate"></i> Yeni 5 Soru Getir
+                </button>
+            </div>
+        `;
+        return;
+    }
+    const q = st.questions[st.index];
+    panel.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; font-size:12.5px; color:#94a3b8;">
+            <span>Soru <strong>${st.index + 1} / ${st.questions.length}</strong> (${escapeHtml(st.langKey.toUpperCase())} · ${escapeHtml(String(q.difficulty || st.diff).toUpperCase())})</span>
+            <span style="color:#34d399; font-weight:700;">Doğru: ${st.score}</span>
+        </div>
+        <div class="practice-q-card">
+            <div style="font-size:15px; font-weight:700; color:#f8fafc; line-height:1.5; margin-bottom:10px;">${escapeHtml(q.question)}</div>
+            <div id="practice-quiz-opts">
+                ${q.options.map((opt, idx) => `<button type="button" class="practice-opt-btn" id="pq-opt-${idx}" onclick="answerAdaptivePracticeQuiz(${idx})">${escapeHtml(opt)}</button>`).join("")}
+            </div>
+            <div id="practice-quiz-next-wrap" style="margin-top:14px; display:none; text-align:right;">
+                <button type="button" class="btn-primary" onclick="nextAdaptivePracticeQuiz()" style="width:auto; padding:9px 20px; border-radius:11px; font-size:13px;">Sonraki Soru →</button>
+            </div>
+        </div>
+    `;
+}
+
+function answerAdaptivePracticeQuiz(choiceIdx) {
+    const st = practiceQuizState;
+    if (st.answered) return;
+    st.answered = true;
+    const q = st.questions[st.index];
+    const isCorrect = Number(choiceIdx) === Number(q.correctIndex);
+    if (isCorrect) st.score++;
+    q.options.forEach((_, idx) => {
+        const b = document.getElementById(`pq-opt-${idx}`);
+        if (!b) return;
+        b.disabled = true;
+        if (idx === q.correctIndex) b.classList.add("correct");
+        else if (idx === choiceIdx) b.classList.add("wrong");
+    });
+    const nextWrap = document.getElementById("practice-quiz-next-wrap");
+    if (nextWrap) nextWrap.style.display = "block";
+}
+
+function nextAdaptivePracticeQuiz() {
+    practiceQuizState.index++;
+    practiceQuizState.answered = false;
+    renderAdaptivePracticeQuiz();
+}
+
+function startCodeMatchPractice() {
+    const langKey = typeof getLanguageKey === "function"
+        ? getLanguageKey(selectedLang || (userProfile && userProfile.selectedLanguage) || "html")
+        : "html";
+    const bank = CODE_MATCH_BANK[langKey] || CODE_MATCH_BANK.html;
+    const picked = bank.slice().sort(() => Math.random() - 0.5).slice(0, 5).map((p, idx) => ({ ...p, id: idx, matched: false }));
+    practiceMatchState = {
+        langKey,
+        pairs: picked,
+        shuffledMeanings: picked.slice().sort(() => Math.random() - 0.5),
+        selectedCodeId: null,
+        matchedCount: 0,
+        mistakes: 0
+    };
+    renderCodeMatchPractice();
+}
+
+function renderCodeMatchPractice() {
+    const panel = document.getElementById("practice-panel-match");
+    if (!panel) return;
+    const st = practiceMatchState;
+    if (st.matchedCount >= st.pairs.length) {
+        const rewardMsg = awardPracticeHubReward("Kod & Anlam Eşleştirme");
+        panel.innerHTML = `
+            <div style="text-align:center; padding:24px 12px;">
+                <div style="font-size:42px; margin-bottom:8px;">🧩</div>
+                <h2 style="margin:0 0 8px; color:#f8fafc;">Tüm Eşleştirmeler Doğru!</h2>
+                <p style="color:#6ee7b7; font-size:14px; margin-bottom:6px;">${escapeHtml(rewardMsg)}</p>
+                <p style="color:#94a3b8; font-size:12.5px; margin-bottom:18px;">Hatalı deneme sayısı: ${st.mistakes}</p>
+                <button type="button" class="btn-primary" onclick="startCodeMatchPractice()" style="width:auto; padding:10px 22px; border-radius:12px;">
+                    <i class="fa-solid fa-rotate"></i> Yeni Eşleştirme Turu
+                </button>
+            </div>
+        `;
+        return;
+    }
+    panel.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; flex-wrap:wrap; gap:8px;">
+            <span style="font-size:13px; color:#cbd5e1;">Soldan bir <strong>${escapeHtml(st.langKey.toUpperCase())} kodunu</strong> seç, sağdan doğru anlamıyla eşleştir!</span>
+            <span style="font-size:12.5px; color:#34d399; font-weight:700;">Eşleşen: ${st.matchedCount} / ${st.pairs.length}</span>
+        </div>
+        <div class="match-grid">
+            <div>
+                <div class="match-col-title">Kod Parçası</div>
+                ${st.pairs.map((p) => `
+                    <button type="button" class="match-card code-card ${p.matched ? "matched" : ""} ${st.selectedCodeId === p.id ? "selected" : ""}" ${p.matched ? "disabled" : ""} onclick="selectMatchCode(${p.id})">
+                        ${escapeHtml(p.code)}
+                    </button>
+                `).join("")}
+            </div>
+            <div>
+                <div class="match-col-title">Görevi / Anlamı</div>
+                ${st.shuffledMeanings.map((m) => `
+                    <button type="button" id="match-meaning-${m.id}" class="match-card ${m.matched ? "matched" : ""}" ${m.matched ? "disabled" : ""} onclick="selectMatchMeaning(${m.id})">
+                        ${escapeHtml(m.meaning)}
+                    </button>
+                `).join("")}
+            </div>
+        </div>
+    `;
+}
+
+function selectMatchCode(id) {
+    practiceMatchState.selectedCodeId = id;
+    renderCodeMatchPractice();
+}
+
+function selectMatchMeaning(id) {
+    const st = practiceMatchState;
+    if (st.selectedCodeId === null) return;
+    if (Number(st.selectedCodeId) === Number(id)) {
+        const p = st.pairs.find((x) => x.id === id);
+        const m = st.shuffledMeanings.find((x) => x.id === id);
+        if (p) p.matched = true;
+        if (m) m.matched = true;
+        st.matchedCount++;
+        st.selectedCodeId = null;
+        renderCodeMatchPractice();
+    } else {
+        st.mistakes++;
+        const el = document.getElementById(`match-meaning-${id}`);
+        if (el) {
+            el.classList.add("wrong-flash");
+            setTimeout(() => el.classList.remove("wrong-flash"), 450);
+        }
+    }
+}
+
+function startSoftwareToolsQuiz() {
+    const picked = SOFTWARE_TOOLS_QUIZ.slice().sort(() => Math.random() - 0.5).slice(0, 5);
+    practiceToolsState = { questions: picked, index: 0, score: 0, answered: false };
+    renderSoftwareToolsQuiz();
+}
+
+function renderSoftwareToolsQuiz() {
+    const panel = document.getElementById("practice-panel-tools");
+    if (!panel) return;
+    const st = practiceToolsState;
+    if (st.index >= st.questions.length) {
+        const rewardMsg = st.score >= 3 ? awardPracticeHubReward("Yazılım Kültürü & Araçlar") : "Tekrar oynayarak 3+ doğruyla ödül kazanabilirsin!";
+        panel.innerHTML = `
+            <div style="text-align:center; padding:24px 12px;">
+                <div style="font-size:42px; margin-bottom:8px;">🛠️</div>
+                <h2 style="margin:0 0 8px; color:#f8fafc;">Yazılım Kültürü Skoru: ${st.score} / ${st.questions.length}</h2>
+                <p style="color:#6ee7b7; font-size:14px; margin-bottom:18px;">${escapeHtml(rewardMsg)}</p>
+                <button type="button" class="btn-primary" onclick="startSoftwareToolsQuiz()" style="width:auto; padding:10px 22px; border-radius:12px;">
+                    <i class="fa-solid fa-rotate"></i> Yeni Tur Başlat
+                </button>
+            </div>
+        `;
+        return;
+    }
+    const item = st.questions[st.index];
+    panel.innerHTML = `
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px; font-size:12.5px; color:#94a3b8;">
+            <span>Soru <strong>${st.index + 1} / ${st.questions.length}</strong> (Editörler, Diller &amp; Araçlar)</span>
+            <span style="color:#34d399; font-weight:700;">Doğru: ${st.score}</span>
+        </div>
+        <div class="practice-q-card">
+            <div style="font-size:15px; font-weight:700; color:#f8fafc; line-height:1.5; margin-bottom:10px;">${escapeHtml(item.q)}</div>
+            <div>
+                ${item.options.map((opt, idx) => `<button type="button" class="practice-opt-btn" id="pt-opt-${idx}" onclick="answerSoftwareToolsQuiz(${idx})">${escapeHtml(opt)}</button>`).join("")}
+            </div>
+            <div id="practice-tools-explain" style="display:none; margin-top:12px; padding:10px 12px; border-radius:10px; background:rgba(56,189,248,0.12); border:1px solid rgba(56,189,248,0.35); color:#e0f2fe; font-size:12.5px;"></div>
+            <div id="practice-tools-next-wrap" style="margin-top:12px; display:none; text-align:right;">
+                <button type="button" class="btn-primary" onclick="nextSoftwareToolsQuiz()" style="width:auto; padding:9px 20px; border-radius:11px; font-size:13px;">Sonraki Soru →</button>
+            </div>
+        </div>
+    `;
+}
+
+function answerSoftwareToolsQuiz(choiceIdx) {
+    const st = practiceToolsState;
+    if (st.answered) return;
+    st.answered = true;
+    const item = st.questions[st.index];
+    if (Number(choiceIdx) === Number(item.correct)) st.score++;
+    item.options.forEach((_, idx) => {
+        const b = document.getElementById(`pt-opt-${idx}`);
+        if (!b) return;
+        b.disabled = true;
+        if (idx === item.correct) b.classList.add("correct");
+        else if (idx === choiceIdx) b.classList.add("wrong");
+    });
+    const exp = document.getElementById("practice-tools-explain");
+    if (exp) {
+        exp.innerHTML = `<strong>💡 Bilgi:</strong> ${escapeHtml(item.explain)}`;
+        exp.style.display = "block";
+    }
+    const nextWrap = document.getElementById("practice-tools-next-wrap");
+    if (nextWrap) nextWrap.style.display = "block";
+}
+
+function nextSoftwareToolsQuiz() {
+    practiceToolsState.index++;
+    practiceToolsState.answered = false;
+    renderSoftwareToolsQuiz();
 }
