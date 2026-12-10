@@ -48,37 +48,53 @@ async function codplusApiFetch(path, options = {}) {
     }
 
     const timeoutMs = options.timeoutMs || 65000;
-    const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+    const maxAttempts = options.noRetry ? 1 : 3;
 
-    try {
-        const response = await fetch(url, {
-            method: options.method || "GET",
-            headers,
-            body: options.body && typeof options.body !== "string" && !(options.body instanceof FormData)
-                ? JSON.stringify(options.body)
-                : options.body,
-            signal: controller ? controller.signal : undefined
-        });
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), timeoutMs) : null;
+        try {
+            const response = await fetch(url, {
+                method: options.method || "GET",
+                headers,
+                body: options.body && typeof options.body !== "string" && !(options.body instanceof FormData)
+                    ? JSON.stringify(options.body)
+                    : options.body,
+                signal: controller ? controller.signal : undefined
+            });
 
-        let data = null;
-        const ct = response.headers.get("content-type") || "";
-        if (ct.includes("application/json")) {
-            data = await response.json().catch(() => null);
-        } else {
-            const text = await response.text().catch(() => "");
-            try { data = text ? JSON.parse(text) : null; } catch (e) { data = { message: text }; }
-        }
+            let data = null;
+            const ct = response.headers.get("content-type") || "";
+            if (ct.includes("application/json")) {
+                data = await response.json().catch(() => null);
+            } else {
+                const text = await response.text().catch(() => "");
+                try { data = text ? JSON.parse(text) : null; } catch (e) { data = { message: text }; }
+            }
 
-        if (!response.ok) {
-            const err = new Error((data && (data.error || data.message)) || `HTTP ${response.status}`);
-            err.status = response.status;
-            err.data = data;
+            if (!response.ok) {
+                const err = new Error((data && (data.error || data.message)) || `HTTP ${response.status}`);
+                err.status = response.status;
+                err.data = data;
+                if (response.status >= 502 && response.status <= 504 && attempt < maxAttempts) {
+                    if (timer) clearTimeout(timer);
+                    await new Promise(r => setTimeout(r, 2500));
+                    continue;
+                }
+                throw err;
+            }
+            return data;
+        } catch (err) {
+            if (timer) clearTimeout(timer);
+            const isNetworkErr = !err || !err.status;
+            if (isNetworkErr && attempt < maxAttempts) {
+                await new Promise(r => setTimeout(r, 2500));
+                continue;
+            }
             throw err;
+        } finally {
+            if (timer) clearTimeout(timer);
         }
-        return data;
-    } finally {
-        if (timer) clearTimeout(timer);
     }
 }
 

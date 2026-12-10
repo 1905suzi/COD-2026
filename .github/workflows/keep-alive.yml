@@ -1,0 +1,16 @@
+name: Keep Render Backend & AI Awake (24/7 Free)
+
+on:
+  schedule:
+    # Her 10 dakikada bir ping atar (Render ucretsiz plan 15 dk bosta kalinca uyur)
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ping COD+ Backend API
+        run: curl -fsS --max-time 30 https://codplus-2026-api.onrender.com/api/health || true
+      - name: Ping COD+ Socratic AI
+        run: curl -fsS --max-time 30 https://cod2026-socratic-ai.onrender.com/api/ai/health || true
