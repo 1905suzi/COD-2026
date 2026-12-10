@@ -1064,6 +1064,8 @@ function updateMentorQuickToggleBtn() {
     const mapToggleBtn = document.getElementById("map-mentor-toggle-btn");
     const projToggleBtn = document.getElementById("projects-student-toggle-btn");
     const projPreviewBtn = document.getElementById("projects-student-preview-btn");
+    const projSurveyExportBtn = document.getElementById("projects-survey-export-btn");
+    const isOwnerAccount = !!(userProfile && String(userProfile.email || "").toLowerCase() === "szn.ozer1905@gmail.com");
     const modalRoleBtn = document.getElementById("modal-role-toggle-btn");
     const modalRoleText = document.getElementById("modal-role-toggle-text");
     const modalRoleBadge = document.getElementById("modal-profile-role-badge");
@@ -1093,11 +1095,15 @@ function updateMentorQuickToggleBtn() {
         if (projPreviewBtn) {
             projPreviewBtn.style.display = (!isCurrentlyStudent) ? "inline-flex" : "none";
         }
+        if (projSurveyExportBtn) {
+            projSurveyExportBtn.style.display = (!isCurrentlyStudent || isOwnerAccount) ? "inline-flex" : "none";
+        }
     } else {
         if (previewAlertBar) previewAlertBar.style.display = "none";
         if (mapToggleBtn) mapToggleBtn.style.display = "none";
         if (projToggleBtn) projToggleBtn.style.display = "none";
         if (projPreviewBtn) projPreviewBtn.style.display = "none";
+        if (projSurveyExportBtn) projSurveyExportBtn.style.display = isOwnerAccount ? "inline-flex" : "none";
         if (modalRoleBtn) modalRoleBtn.style.display = "none";
     }
 }
@@ -1822,6 +1828,9 @@ function startApp() {
     
     updateActiveLanguageBadge();
     renderRoadmap();
+    if (typeof maybeOpenPreTestSurvey === 'function') {
+        setTimeout(() => maybeOpenPreTestSurvey(), 650);
+    }
 }
 
 
@@ -12543,6 +12552,9 @@ function completeCurrentLesson() {
         ? `Tüm temelleri ustalıkla tamamladın! (+${earnedXp} XP, +${earnedGems} Elmas)`
         : `"${lesson.title}" dersini başarıyla tamamladın. +${earnedXp} XP ve +${earnedGems} Elmas kazandın!`;
     showCodPlusCelebration(title, baseDesc + (streakNote ? ` ${streakNote}` : ""));
+    if (typeof maybeQueuePostTestSurvey === 'function') {
+        maybeQueuePostTestSurvey(currentLessonId, isMiniProject);
+    }
 }
 
 function showCodPlusCelebration(title, desc) {
@@ -14271,6 +14283,9 @@ function openProfileModal() {
     if (document.getElementById("profile-languages")) document.getElementById("profile-languages").value = userProfile.languages || "";
     if (document.getElementById("profile-projects")) document.getElementById("profile-projects").value = userProfile.projects || "";
     if (document.getElementById("profile-bio")) document.getElementById("profile-bio").value = userProfile.bio || "";
+    if (typeof renderProfileMotivationCard === 'function') {
+        renderProfileMotivationCard();
+    }
     
     // Avatar + Çerçeve & Unvan
     const avatarDisplay = document.getElementById("modal-avatar-display");
@@ -22568,5 +22583,456 @@ if (typeof document !== "undefined") {
     } else {
         initIdeVsCodeEditor();
         initLessonVsCodeEditor();
+    }
+}
+
+
+/* ==========================================================================
+   MOTİVASYON & ÖZ-YETERLİLİK 5'Lİ LİKERT ÖLÇEĞİ (TÜBİTAK 2209-A)
+   Kuramsal Dayanak:
+   1. İçsel Motivasyon (Öz Belirleme Kuramı — Deci & Ryan, 2000; Sailer et al., 2017)
+   2. Programlama Öz-Yeterliliği (Kutlucan, 2026; Yazar, 2026)
+   3. Dersi Anlama & Sokratik Öğrenme / Bilişsel Yük (Sweller, 2011; Becker et al., 2019)
+   ========================================================================== */
+const MOTIVATION_SURVEY_STORAGE_KEY = "codplus_motivation_surveys_v1";
+const MOTIVATION_LIKERT_LABELS = [
+    { val: 1, short: "Hiç Katılmıyorum" },
+    { val: 2, short: "Katılmıyorum" },
+    { val: 3, short: "Kararsızım" },
+    { val: 4, short: "Katılıyorum" },
+    { val: 5, short: "Tamamen" }
+];
+
+const MOTIVATION_SURVEY_SECTIONS = [
+    {
+        id: "motivation",
+        title: "1. İçsel Motivasyon (Öz Belirleme Kuramı)",
+        icon: "fa-fire",
+        items: [
+            { key: "m1", text: "Web programlama ve kodlama öğrenmek benim için ilgi çekici ve keyiflidir." },
+            { key: "m2", text: "Bu dersi dışsal bir zorunluluktan ziyade kendimi geliştirmek istediğim için öğreniyorum." },
+            { key: "m3", text: "Oyunlaştırma görevleri ve yapay zekâ desteği, kodlama çalışmaya devam etme isteğimi artırır." }
+        ]
+    },
+    {
+        id: "self_efficacy",
+        title: "2. Programlama Öz-Yeterliliği",
+        icon: "fa-bolt",
+        items: [
+            { key: "se1", text: "Temel düzeyde bir kodlama veya web geliştirme görevini kendi başıma yazabileceğime güveniyorum." },
+            { key: "se2", text: "Kodumda bir hata çıktığında sorunun kaynağını analiz edip düzeltebileceğime inanıyorum." },
+            { key: "se3", text: "Adım adım ilerlediğimde bir mini web projesini baştan sona tamamlayabileceğimi düşünüyorum." }
+        ]
+    },
+    {
+        id: "comprehension",
+        title: "3. Dersi Anlama & Sokratik Öğrenme Algısı",
+        icon: "fa-brain",
+        items: [
+            { key: "c1", text: "Yeni programlama kavramlarını ve sözdizimi kurallarını mantığıyla anlayabiliyorum." },
+            { key: "c2", text: "Hazır cevap yerine yönlendirici ipuçları (Sokratik geri bildirim) almak konuyu daha kalıcı anlamamı sağlar." },
+            { key: "c3", text: "Kodlama derslerinde karşılaştığım yeni bilgileri zihinsel olarak bunalmadan takip edebiliyorum." }
+        ]
+    }
+];
+
+let activeMotivationSurveyPhase = "pre_test";
+let activeMotivationAnswers = {};
+let motivationSurveyDismissedThisSession = false;
+let motivationPostTestQueued = false;
+
+function getMotivationSurveyStoreKey() {
+    const email = (userProfile && userProfile.email) ? String(userProfile.email).trim().toLowerCase() : "guest";
+    return email || "guest";
+}
+
+function getLocalMotivationSurveys() {
+    try {
+        const all = JSON.parse(localStorage.getItem(MOTIVATION_SURVEY_STORAGE_KEY) || "{}");
+        return all[getMotivationSurveyStoreKey()] || { pre_test: null, post_test: null };
+    } catch (_) {
+        return { pre_test: null, post_test: null };
+    }
+}
+
+function saveLocalMotivationSurvey(phase, record) {
+    try {
+        const all = JSON.parse(localStorage.getItem(MOTIVATION_SURVEY_STORAGE_KEY) || "{}");
+        const k = getMotivationSurveyStoreKey();
+        if (!all[k]) all[k] = { pre_test: null, post_test: null };
+        all[k][phase] = record;
+        localStorage.setItem(MOTIVATION_SURVEY_STORAGE_KEY, JSON.stringify(all));
+    } catch (_) {}
+    if (userProfile && record) {
+        userProfile.motivationScore = Number(record.motivation_score || 0);
+        userProfile.selfEfficacyScore = Number(record.self_efficacy_score || 0);
+        userProfile.comprehensionScore = Number(record.comprehension_score || 0);
+        if (typeof saveUserProfileToStorage === "function") {
+            saveUserProfileToStorage();
+        }
+    }
+}
+
+function computeLocalSurveyScores(answers) {
+    const avg = (keys) => {
+        const vals = keys.map((k) => Number(answers[k] || 0)).filter((v) => v >= 1 && v <= 5);
+        if (!vals.length) return 0;
+        return Number((vals.reduce((a, b) => a + b, 0) / vals.length).toFixed(2));
+    };
+    const m = avg(["m1", "m2", "m3"]);
+    const se = avg(["se1", "se2", "se3"]);
+    const c = avg(["c1", "c2", "c3"]);
+    const overall = Number(((m + se + c) / 3).toFixed(2));
+    return {
+        motivation_score: m,
+        self_efficacy_score: se,
+        comprehension_score: c,
+        overall_score: overall
+    };
+}
+
+function computeSurveyDeltaClient(preRec, postRec) {
+    if (!preRec || !postRec) return null;
+    const pct = (pre, post) => {
+        const p = Number(pre || 0);
+        const q = Number(post || 0);
+        if (!p) return 0;
+        return Number((((q - p) / p) * 100).toFixed(1));
+    };
+    return {
+        motivationPct: pct(preRec.motivation_score, postRec.motivation_score),
+        selfEfficacyPct: pct(preRec.self_efficacy_score, postRec.self_efficacy_score),
+        comprehensionPct: pct(preRec.comprehension_score, postRec.comprehension_score),
+        overallPct: pct(preRec.overall_score, postRec.overall_score)
+    };
+}
+
+function renderMotivationSurveyQuestions() {
+    const container = document.getElementById("motivation-survey-questions");
+    if (!container) return;
+    let html = "";
+    let idx = 1;
+    for (const sec of MOTIVATION_SURVEY_SECTIONS) {
+        html += `<div class="motivation-survey-section">
+            <div class="motivation-section-title"><i class="fa-solid ${sec.icon}"></i> ${sec.title}</div>`;
+        for (const item of sec.items) {
+            const currentVal = activeMotivationAnswers[item.key] || 0;
+            html += `<div class="motivation-item-row">
+                <div class="motivation-item-text"><strong>${idx}.</strong> ${item.text}</div>
+                <div class="motivation-likert-group">`;
+            for (const opt of MOTIVATION_LIKERT_LABELS) {
+                const sel = currentVal === opt.val ? " selected" : "";
+                html += `<button type="button" class="motivation-likert-btn${sel}" data-qkey="${item.key}" data-qval="${opt.val}" onclick="selectMotivationLikert('${item.key}', ${opt.val})">
+                    <strong>${opt.val}</strong>
+                    <span>${opt.short}</span>
+                </button>`;
+            }
+            html += `</div></div>`;
+            idx++;
+        }
+        html += `</div>`;
+    }
+    container.innerHTML = html;
+    updateMotivationProgressUI();
+}
+
+function updateMotivationProgressUI() {
+    const answeredCount = Object.keys(activeMotivationAnswers).filter((k) => activeMotivationAnswers[k] >= 1 && activeMotivationAnswers[k] <= 5).length;
+    const pct = Math.round((answeredCount / 9) * 100);
+    const textEl = document.getElementById("motivation-progress-text");
+    const fillEl = document.getElementById("motivation-progress-fill");
+    if (textEl) textEl.innerText = `${answeredCount} / 9 madde yanıtlandı`;
+    if (fillEl) fillEl.style.width = `${pct}%`;
+}
+
+function selectMotivationLikert(key, val) {
+    activeMotivationAnswers[key] = Number(val);
+    const btns = document.querySelectorAll(`.motivation-likert-btn[data-qkey="${key}"]`);
+    btns.forEach((btn) => {
+        btn.classList.toggle("selected", Number(btn.getAttribute("data-qval")) === Number(val));
+    });
+    const errEl = document.getElementById("motivation-survey-error");
+    if (errEl) errEl.classList.add("hidden");
+    updateMotivationProgressUI();
+}
+
+function openMotivationSurveyModal(phase = "pre_test") {
+    const modal = document.getElementById("motivation-survey-modal");
+    if (!modal) return;
+    activeMotivationSurveyPhase = phase === "post_test" ? "post_test" : "pre_test";
+    activeMotivationAnswers = {};
+
+    const badge = document.getElementById("motivation-survey-phase-badge");
+    const title = document.getElementById("motivation-survey-title");
+    const subtitle = document.getElementById("motivation-survey-subtitle");
+    const formWrap = document.getElementById("motivation-survey-form-wrap");
+    const resultWrap = document.getElementById("motivation-survey-result");
+    const errEl = document.getElementById("motivation-survey-error");
+
+    if (badge) {
+        badge.classList.toggle("post-phase", activeMotivationSurveyPhase === "post_test");
+        badge.innerText = activeMotivationSurveyPhase === "post_test"
+            ? "Son Değerlendirme · Gelişim Ölçeği (Post-Test)"
+            : "Ön Değerlendirme · Giriş Ölçeği (Pre-Test)";
+    }
+    if (title) {
+        title.innerHTML = `<i class="fa-solid fa-clipboard-check" style="color:#38bdf8;"></i> ${
+            activeMotivationSurveyPhase === "post_test"
+                ? "Öğrenme Gelişimi & Öz-Yeterlilik Son-Testi"
+                : "Motivasyon & Öz-Yeterlilik Giriş Ölçeği"
+        }`;
+    }
+    if (subtitle) {
+        subtitle.innerText = activeMotivationSurveyPhase === "post_test"
+            ? "İlk derslerini ve mini projeni tamamladın! Ön-test puanlarınla karşılaştırmalı gelişimini görmek için 9 maddelik 5'li Likert ölçeğini yanıtla."
+            : "Derslere başlamadan önce mevcut öğrenme motivasyonunu ve programlama öz-yeterliliğini ölçen 9 maddelik 5'li Likert ölçeği (~1 dk).";
+    }
+    if (formWrap) formWrap.classList.remove("hidden");
+    if (resultWrap) {
+        resultWrap.classList.add("hidden");
+        resultWrap.innerHTML = "";
+    }
+    if (errEl) errEl.classList.add("hidden");
+
+    renderMotivationSurveyQuestions();
+    modal.classList.remove("hidden");
+}
+
+function closeMotivationSurveyModal(markDismissed = false) {
+    const modal = document.getElementById("motivation-survey-modal");
+    if (modal) modal.classList.add("hidden");
+    if (markDismissed) {
+        motivationSurveyDismissedThisSession = true;
+    }
+}
+
+async function submitMotivationSurvey() {
+    const errEl = document.getElementById("motivation-survey-error");
+    const submitBtn = document.getElementById("motivation-survey-submit-btn");
+    const requiredKeys = ["m1", "m2", "m3", "se1", "se2", "se3", "c1", "c2", "c3"];
+    const missing = requiredKeys.filter((k) => !activeMotivationAnswers[k]);
+
+    if (missing.length > 0) {
+        if (errEl) {
+            errEl.innerText = `Lütfen tüm maddeleri yanıtlayın (${missing.length} madde boş kaldı).`;
+            errEl.classList.remove("hidden");
+        }
+        return;
+    }
+
+    const langKey = typeof getLanguageKey === "function"
+        ? getLanguageKey(selectedLang || (userProfile && userProfile.selectedLanguage) || "html")
+        : "html";
+    const localScores = computeLocalSurveyScores(activeMotivationAnswers);
+    let savedRecord = {
+        phase: activeMotivationSurveyPhase,
+        language: langKey,
+        answers: { ...activeMotivationAnswers },
+        ...localScores,
+        created_at: new Date().toISOString()
+    };
+    let delta = null;
+
+    if (submitBtn) {
+        submitBtn.disabled = true;
+        submitBtn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Kaydediliyor...`;
+    }
+
+    try {
+        if (typeof codplusApiFetch === "function") {
+            const resp = await codplusApiFetch("/api/surveys/motivation", {
+                method: "POST",
+                body: {
+                    phase: activeMotivationSurveyPhase,
+                    language: langKey,
+                    email: (userProfile && userProfile.email) || null,
+                    username: (userProfile && (userProfile.username || userProfile.name)) || null,
+                    answers: activeMotivationAnswers
+                }
+            });
+            if (resp && resp.survey) {
+                savedRecord = resp.survey;
+            }
+            if (resp && resp.delta) {
+                delta = resp.delta;
+            }
+        }
+    } catch (_) {
+        // Offline / local fallback continues seamlessly
+    } finally {
+        if (submitBtn) {
+            submitBtn.disabled = false;
+            submitBtn.innerHTML = `<i class="fa-solid fa-paper-plane"></i> Ölçeği Tamamla ve Kaydet`;
+        }
+    }
+
+    saveLocalMotivationSurvey(activeMotivationSurveyPhase, savedRecord);
+    const localAll = getLocalMotivationSurveys();
+    if (!delta && activeMotivationSurveyPhase === "post_test" && localAll.pre_test) {
+        delta = computeSurveyDeltaClient(localAll.pre_test, savedRecord);
+    }
+
+    renderMotivationSurveyResult(savedRecord, delta);
+    renderProfileMotivationCard();
+}
+
+function renderMotivationSurveyResult(rec, delta) {
+    const formWrap = document.getElementById("motivation-survey-form-wrap");
+    const resultWrap = document.getElementById("motivation-survey-result");
+    if (formWrap) formWrap.classList.add("hidden");
+    if (!resultWrap) return;
+
+    const fmtDelta = (pct) => {
+        if (pct === null || pct === undefined) return "";
+        const sign = pct > 0 ? "+" : "";
+        return `<div class="score-delta">${sign}${pct}% değişim</div>`;
+    };
+
+    resultWrap.innerHTML = `
+        <div style="text-align:center; padding:8px 0 4px;">
+            <div style="font-size:34px; margin-bottom:6px;">🎯</div>
+            <h3 style="margin:0 0 6px; color:#f8fafc; font-size:18px;">Ölçek Başarıyla Kaydedildi!</h3>
+            <p style="margin:0; font-size:13px; color:#94a3b8;">
+                Genel Ortalama Puanın: <strong style="color:#38bdf8;">${Number(rec.overall_score).toFixed(2)} / 5.00</strong>
+                ${delta ? ` (<span style="color:#34d399; font-weight:700;">${delta.overallPct >= 0 ? "+" : ""}${delta.overallPct}%</span> Ön-Test'e göre)` : ""}
+            </p>
+        </div>
+        <div class="motivation-result-grid">
+            <div class="motivation-score-box">
+                <div class="score-val">${Number(rec.motivation_score).toFixed(2)}</div>
+                <div class="score-lbl">İçsel Motivasyon</div>
+                ${delta ? fmtDelta(delta.motivationPct) : ""}
+            </div>
+            <div class="motivation-score-box">
+                <div class="score-val" style="color:#a78bfa;">${Number(rec.self_efficacy_score).toFixed(2)}</div>
+                <div class="score-lbl">Programlama Öz-Yeterliliği</div>
+                ${delta ? fmtDelta(delta.selfEfficacyPct) : ""}
+            </div>
+            <div class="motivation-score-box">
+                <div class="score-val" style="color:#34d399;">${Number(rec.comprehension_score).toFixed(2)}</div>
+                <div class="score-lbl">Dersi Anlama &amp; Sokratik</div>
+                ${delta ? fmtDelta(delta.comprehensionPct) : ""}
+            </div>
+        </div>
+        <p style="font-size:12px; color:#94a3b8; text-align:center; margin:8px 0 16px;">
+            COD+ AI Mentör, geri bildirim düzeyini bu profile göre uyarlayacaktır. Sonuçlarını istediğin zaman Profilinden inceleyebilirsin.
+        </p>
+        <div style="display:flex; justify-content:center;">
+            <button type="button" class="btn-primary" onclick="closeMotivationSurveyModal(false)" style="width:auto; padding:10px 26px; border-radius:12px; font-size:14px;">
+                <i class="fa-solid fa-rocket"></i> Derslere Devam Et
+            </button>
+        </div>
+    `;
+    resultWrap.classList.remove("hidden");
+}
+
+function maybeOpenPreTestSurvey() {
+    if (motivationSurveyDismissedThisSession) return;
+    if (!userProfile || !userProfile.isLoggedIn) return;
+    if (userProfile.role === "danisman") return;
+    const localAll = getLocalMotivationSurveys();
+    if (localAll && localAll.pre_test) return;
+
+    // Sync from backend first if logged in with JWT, otherwise open pre-test immediately
+    if (typeof getCodPlusJwtToken === "function" && getCodPlusJwtToken() && typeof codplusApiFetch === "function") {
+        codplusApiFetch("/api/surveys/motivation/me")
+            .then((res) => {
+                if (res && res.preTest) {
+                    saveLocalMotivationSurvey("pre_test", res.preTest);
+                    if (res.postTest) saveLocalMotivationSurvey("post_test", res.postTest);
+                    renderProfileMotivationCard();
+                    return;
+                }
+                if (!motivationSurveyDismissedThisSession) {
+                    openMotivationSurveyModal("pre_test");
+                }
+            })
+            .catch(() => {
+                if (!motivationSurveyDismissedThisSession) {
+                    openMotivationSurveyModal("pre_test");
+                }
+            });
+    } else {
+        openMotivationSurveyModal("pre_test");
+    }
+}
+
+function maybeQueuePostTestSurvey(lessonId, isMiniProject) {
+    if (!userProfile || userProfile.role === "danisman") return;
+    if (!isMiniProject && Number(lessonId || 0) < 10) return;
+    const localAll = getLocalMotivationSurveys();
+    if (localAll && localAll.post_test) return;
+    if (motivationPostTestQueued) return;
+    motivationPostTestQueued = true;
+    setTimeout(() => {
+        const celebModal = document.getElementById("codplus-modal");
+        if (celebModal && !celebModal.classList.contains("hidden")) {
+            const onCloseCheck = setInterval(() => {
+                if (celebModal.classList.contains("hidden")) {
+                    clearInterval(onCloseCheck);
+                    openMotivationSurveyModal("post_test");
+                }
+            }, 600);
+            setTimeout(() => clearInterval(onCloseCheck), 60000);
+        } else {
+            openMotivationSurveyModal("post_test");
+        }
+    }, 900);
+}
+
+function renderProfileMotivationCard() {
+    const summaryEl = document.getElementById("profile-motivation-summary");
+    if (!summaryEl) return;
+    const data = getLocalMotivationSurveys();
+    const pre = data.pre_test;
+    const post = data.post_test;
+
+    if (!pre && !post) {
+        summaryEl.innerHTML = "Henüz ölçek doldurulmadı. Öğrenme gelişimini takip etmek için 1 dakikalık 5'li Likert ölçeğini doldurabilirsin.";
+        return;
+    }
+
+    const parts = [];
+    if (pre) {
+        parts.push(`<div style="margin-bottom:4px;"><strong style="color:#7dd3fc;">Ön-Test:</strong> Motivasyon <b>${Number(pre.motivation_score).toFixed(2)}</b> · Öz-Yeterlilik <b>${Number(pre.self_efficacy_score).toFixed(2)}</b> · Anlama <b>${Number(pre.comprehension_score).toFixed(2)}</b></div>`);
+    }
+    if (post) {
+        const d = pre ? computeSurveyDeltaClient(pre, post) : null;
+        const deltaStr = d ? ` <span style="color:#34d399; font-weight:700;">(${d.overallPct >= 0 ? "+" : ""}${d.overallPct}%)</span>` : "";
+        parts.push(`<div><strong style="color:#e9d5ff;">Son-Test:</strong> Motivasyon <b>${Number(post.motivation_score).toFixed(2)}</b> · Öz-Yeterlilik <b>${Number(post.self_efficacy_score).toFixed(2)}</b> · Anlama <b>${Number(post.comprehension_score).toFixed(2)}</b>${deltaStr}</div>`);
+    }
+    summaryEl.innerHTML = parts.join("");
+}
+
+async function exportMotivationSurveysCsv() {
+    const token = typeof getCodPlusJwtToken === "function" ? getCodPlusJwtToken() : null;
+    if (!token) {
+        alert("CSV dışa aktarma için canlı oturum (JWT) gereklidir. Lütfen hesabınızla giriş yapın.");
+        return;
+    }
+    const baseUrl = (typeof CODPLUS_BACKEND_URL === "string" && CODPLUS_BACKEND_URL)
+        ? CODPLUS_BACKEND_URL.replace(/\/+$/, "")
+        : "https://cod2026-backend.onrender.com";
+    try {
+        const res = await fetch(`${baseUrl}/api/surveys/motivation/export?format=csv`, {
+            method: "GET",
+            headers: { Authorization: `Bearer ${token}` }
+        });
+        if (!res.ok) {
+            const errJson = await res.json().catch(() => ({}));
+            alert(errJson.error || `Dışa aktarma başarısız (HTTP ${res.status}).`);
+            return;
+        }
+        const blob = await res.blob();
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = "codplus_motivasyon_ozyeterlilik.csv";
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+    } catch (err) {
+        alert("Ölçek CSV dosyası indirilemedi: " + (err && err.message ? err.message : "Bağlantı hatası"));
     }
 }

@@ -21,6 +21,7 @@ const mentorAiRoutes = require('./src/routes/mentorsAi');
 const socialRoutes = require('./src/routes/social');
 const githubRoutes = require('./src/routes/github');
 const advisorRoutes = require('./src/routes/advisor');
+const surveyRoutes = require('./src/routes/surveys');
 
 const app = express();
 const PORT = Number(process.env.PORT || 5000);
@@ -125,6 +126,8 @@ app.get('/api/health', async (_req, res) => {
       missingItems.push('column:public.tasks.commit_url');
     if (hasTable(schemaMeta, 'tasks') && !hasColumn(schemaMeta, 'tasks', 'preview_url'))
       missingItems.push('column:public.tasks.preview_url');
+    if (!hasTable(schemaMeta, 'motivation_surveys'))
+      missingItems.push('table:public.motivation_surveys');
 
     return res.json({
       ok: true,
@@ -167,6 +170,7 @@ app.use('/api', mentorAiRoutes);
 app.use('/api', socialRoutes);
 app.use('/api', githubRoutes);
 app.use('/api', advisorRoutes);
+app.use('/api', surveyRoutes);
 
 // 404 handler
 app.use('/api', (req, res) => {
