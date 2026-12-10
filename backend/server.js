@@ -23,6 +23,7 @@ const githubRoutes = require('./src/routes/github');
 const advisorRoutes = require('./src/routes/advisor');
 const surveyRoutes = require('./src/routes/surveys');
 const emailRoutes = require('./src/routes/emails');
+const duelRoutes = require('./src/routes/duels');
 
 const app = express();
 const PORT = Number(process.env.PORT || 5000);
@@ -173,6 +174,7 @@ app.use('/api', githubRoutes);
 app.use('/api', advisorRoutes);
 app.use('/api', surveyRoutes);
 app.use('/api', emailRoutes);
+app.use('/api', duelRoutes);
 
 // 404 handler
 app.use('/api', (req, res) => {

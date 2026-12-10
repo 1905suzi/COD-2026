@@ -23551,6 +23551,9 @@ function showArenaStage(stageName) {
 
 function arenaHandleBack() {
     stopArenaTimers();
+    if (typeof cancelOnlineDuelMatchmaking === "function") {
+        cancelOnlineDuelMatchmaking(true);
+    }
     if (arenaState.inPlay) {
         showArenaStage("lobby");
     } else {
@@ -23625,6 +23628,12 @@ function startSelectedArenaGame(nextStageOverride = null) {
         arenaState.stage = 1;
     }
 
+    // 1v1 Düello: Direkt başlamaz! Önce çevrimiçi gerçek rakip arar, bulunca 3-2-1 geri sayımla başlar.
+    if (arenaState.selectedGame === "duel") {
+        startOnlineDuelMatchmaking();
+        return;
+    }
+
     const gameNames = {
         quiz: "🎯 Seviye Quizi",
         match: "🧩 Kod & Anlam Eşleştirme",
@@ -23656,14 +23665,8 @@ function startSelectedArenaGame(nextStageOverride = null) {
 
 function launchArenaGamePlay() {
     const game = arenaState.selectedGame;
-    if (game === "duel") {
-        window.codplusDuelTimedMode = arenaState.isTimed;
-        showArenaStage("lobby");
-        if (typeof openDuelModal === "function") openDuelModal();
-        return;
-    }
     showArenaStage("play");
-    ["quiz", "match", "tools"].forEach((m) => {
+    ["quiz", "match", "tools", "duel-live"].forEach((m) => {
         const panel = document.getElementById(`practice-panel-${m}`);
         if (panel) panel.classList.toggle("hidden", m !== game);
     });
@@ -23973,4 +23976,381 @@ function nextSoftwareToolsQuiz() {
     practiceToolsState.index++;
     practiceToolsState.answered = false;
     renderSoftwareToolsQuiz();
+}
+
+
+/* ==========================================================================
+   3. GERÇEK ÇEVRİMİÇİ 1v1 AKRAN DÜELLOSU (CANLI EŞLEŞTİRME + SENKRON SKOR)
+   ========================================================================== */
+let onlineDuelState = {
+    matchId: null,
+    match: null,
+    pollTimer: null,
+    searchSeconds: 0,
+    questions: [],
+    index: 0,
+    myScore: 0,
+    oppScore: 0,
+    oppName: "Rakip",
+    answered: false,
+    finished: false,
+    timedOut: false
+};
+
+function stopOnlineDuelPoll() {
+    if (onlineDuelState.pollTimer) {
+        clearInterval(onlineDuelState.pollTimer);
+        onlineDuelState.pollTimer = null;
+    }
+}
+
+function seededPickQuestions(pool, seed, count = 5) {
+    let s = Number(seed || 12345) >>> 0;
+    const rand = () => {
+        s = (s * 1664525 + 1013904223) >>> 0;
+        return s / 4294967296;
+    };
+    const arr = pool.slice();
+    for (let i = arr.length - 1; i > 0; i--) {
+        const j = Math.floor(rand() * (i + 1));
+        const tmp = arr[i];
+        arr[i] = arr[j];
+        arr[j] = tmp;
+    }
+    return arr.slice(0, count);
+}
+
+async function cancelOnlineDuelMatchmaking(silent = false) {
+    stopOnlineDuelPoll();
+    stopArenaTimers();
+    const mid = onlineDuelState.matchId;
+    onlineDuelState.matchId = null;
+    if (mid && getCodPlusJwtToken()) {
+        codplusApiFetch(`/api/duels/${mid}/cancel`, { method: "POST" }).catch(() => {});
+    }
+    if (!silent) {
+        showArenaStage("lobby");
+    }
+}
+
+async function startOnlineDuelMatchmaking() {
+    stopOnlineDuelPoll();
+    stopArenaTimers();
+    showArenaStage("play");
+    const hud = document.getElementById("arena-hud-bar");
+    if (hud) hud.classList.add("hidden");
+    ["quiz", "match", "tools"].forEach((m) => {
+        const el = document.getElementById(`practice-panel-${m}`);
+        if (el) el.classList.add("hidden");
+    });
+    const panel = document.getElementById("practice-panel-duel-live");
+    if (!panel) return;
+    panel.classList.remove("hidden");
+
+    if (!getCodPlusJwtToken()) {
+        panel.innerHTML = `
+            <div style="text-align:center; padding:32px 16px;">
+                <div style="font-size:44px; margin-bottom:10px;">🔒</div>
+                <h2 style="margin:0 0 8px; color:#f8fafc;">Çevrimiçi Oturum Gerekli</h2>
+                <p style="color:#94a3b8; font-size:13.5px; margin-bottom:18px;">
+                    Gerçek kullanıcılarla 1v1 çevrimiçi düello yapabilmek için canlı hesabınla giriş yapmış olmalısın.
+                </p>
+                <button type="button" class="btn-primary" onclick="showArenaStage('lobby')" style="width:auto; padding:10px 22px; border-radius:12px;">Geri Dön</button>
+            </div>
+        `;
+        return;
+    }
+
+    const langKey = typeof getLanguageKey === "function"
+        ? getLanguageKey(selectedLang || (userProfile && userProfile.selectedLanguage) || "html")
+        : "html";
+
+    onlineDuelState = {
+        matchId: null,
+        match: null,
+        pollTimer: null,
+        searchSeconds: 0,
+        questions: [],
+        index: 0,
+        myScore: 0,
+        oppScore: 0,
+        oppName: "Rakip",
+        answered: false,
+        finished: false,
+        timedOut: false
+    };
+
+    const renderSearching = (sec) => {
+        panel.innerHTML = `
+            <div style="text-align:center; padding:34px 16px;">
+                <div style="font-size:52px; margin-bottom:10px; animation:arenaPulse 1.2s ease infinite;">📡</div>
+                <h2 style="margin:0 0 8px; color:#f8fafc; font-size:21px;">Çevrimiçi Rakip Aranıyor...</h2>
+                <p style="color:#94a3b8; font-size:13.5px; margin:0 0 12px; line-height:1.55;">
+                    Gerçek bir COD+ kullanıcısı <strong>1v1 Düello</strong>'ya katıldığında eşleşme anında başlayacaktır.
+                </p>
+                <div style="display:inline-block; padding:6px 14px; border-radius:999px; background:rgba(56,189,248,0.14); border:1px solid rgba(56,189,248,0.4); color:#7dd3fc; font-size:12.5px; font-weight:700; margin-bottom:20px;">
+                    ⏱️ Bekleme süresi: ${sec}s / 45s · ${escapeHtml(langKey.toUpperCase())} (${arenaState.isTimed ? "Zamanlı" : "Zamansız"})
+                </div>
+                <div>
+                    <button type="button" onclick="cancelOnlineDuelMatchmaking(false)" style="padding:10px 20px; border-radius:12px; background:rgba(239,68,68,0.16); border:1px solid rgba(239,68,68,0.45); color:#fca5a5; font-weight:700; cursor:pointer;">
+                        <i class="fa-solid fa-xmark"></i> Eşleşmeyi İptal Et
+                    </button>
+                </div>
+            </div>
+        `;
+    };
+
+    renderSearching(0);
+
+    try {
+        const res = await codplusApiFetch("/api/duels/queue", {
+            method: "POST",
+            body: { language: langKey, isTimed: arenaState.isTimed }
+        });
+        if (!res || !res.match) throw new Error("Eşleştirme başlatılamadı.");
+
+        onlineDuelState.matchId = res.match.id;
+        onlineDuelState.match = res.match;
+
+        if (res.matched && res.match.status === "active") {
+            startMatchedOnlineDuelCountdown(res.match);
+            return;
+        }
+
+        // 2 saniyede bir gerçek rakip geldi mi diye kontrol et (45 sn bekle)
+        onlineDuelState.pollTimer = setInterval(async () => {
+            onlineDuelState.searchSeconds += 2;
+            if (onlineDuelState.searchSeconds >= 45) {
+                await cancelOnlineDuelMatchmaking(true);
+                panel.innerHTML = `
+                    <div style="text-align:center; padding:32px 16px;">
+                        <div style="font-size:46px; margin-bottom:10px;">😔</div>
+                        <h2 style="margin:0 0 8px; color:#f8fafc;">Şu An Çevrimiçi Rakip Bulunamadı</h2>
+                        <p style="color:#94a3b8; font-size:13.5px; margin:0 0 18px; line-height:1.55;">
+                            Şu anda kuyrukta başka aktif oyuncu yok. Bir arkadaşın aynı anda <strong>1v1 Düello</strong>'ya bastığında anında eşleşirsiniz!
+                        </p>
+                        <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
+                            <button type="button" class="arena-start-btn" onclick="startOnlineDuelMatchmaking()" style="padding:10px 22px; font-size:14px;">
+                                <i class="fa-solid fa-rotate"></i> Tekrar Ara
+                            </button>
+                            <button type="button" class="arena-back-pill" onclick="showArenaStage('lobby')">Oyun Seçimine Dön</button>
+                        </div>
+                    </div>
+                `;
+                return;
+            }
+            renderSearching(onlineDuelState.searchSeconds);
+            try {
+                const stRes = await codplusApiFetch(`/api/duels/${onlineDuelState.matchId}/status`);
+                if (stRes && stRes.match && stRes.match.status === "active" && stRes.match.player2_id) {
+                    stopOnlineDuelPoll();
+                    startMatchedOnlineDuelCountdown(stRes.match);
+                }
+            } catch (_) {}
+        }, 2000);
+    } catch (err) {
+        panel.innerHTML = `
+            <div style="text-align:center; padding:32px 16px;">
+                <div style="font-size:42px; margin-bottom:10px;">⚠️</div>
+                <h2 style="margin:0 0 8px; color:#f8fafc;">Eşleştirme Sunucusuna Ulaşılamadı</h2>
+                <p style="color:#fca5a5; font-size:13px; margin-bottom:18px;">${escapeHtml((err && err.message) || "Bağlantı hatası")}</p>
+                <button type="button" class="btn-primary" onclick="startOnlineDuelMatchmaking()" style="width:auto; padding:10px 22px; border-radius:12px;">Tekrar Dene</button>
+            </div>
+        `;
+    }
+}
+
+function startMatchedOnlineDuelCountdown(match) {
+    onlineDuelState.match = match;
+    const myId = userProfile && userProfile.id;
+    const isP1 = Number(match.player1_id) === Number(myId);
+    onlineDuelState.oppName = isP1 ? (match.player2_name || "Rakip") : (match.player1_name || "Rakip");
+
+    const pool = getQuizBankPoolForLang(match.language || "html");
+    onlineDuelState.questions = seededPickQuestions(pool, match.question_seed || match.id, 5);
+    onlineDuelState.index = 0;
+    onlineDuelState.myScore = 0;
+    onlineDuelState.oppScore = 0;
+    onlineDuelState.answered = false;
+    onlineDuelState.finished = false;
+    onlineDuelState.timedOut = false;
+
+    const subEl = document.getElementById("arena-countdown-subtitle");
+    const numEl = document.getElementById("arena-countdown-num");
+    if (subEl) subEl.innerText = `⚡ RAKİP BULUNDU: ${onlineDuelState.oppName}!`;
+    showArenaStage("countdown");
+
+    const steps = ["3", "2", "1", "BAŞLA!"];
+    let idx = 0;
+    function tick() {
+        if (numEl) numEl.innerText = steps[idx];
+        idx++;
+        if (idx < steps.length) {
+            arenaState.countdownTimeout = setTimeout(tick, 700);
+        } else {
+            arenaState.countdownTimeout = setTimeout(() => {
+                beginLiveOnlineDuel();
+            }, 450);
+        }
+    }
+    tick();
+}
+
+function beginLiveOnlineDuel() {
+    showArenaStage("play");
+    ["quiz", "match", "tools"].forEach((m) => {
+        const el = document.getElementById(`practice-panel-${m}`);
+        if (el) el.classList.add("hidden");
+    });
+    const panel = document.getElementById("practice-panel-duel-live");
+    if (panel) panel.classList.remove("hidden");
+
+    const hud = document.getElementById("arena-hud-bar");
+    if (hud) hud.classList.remove("hidden");
+
+    if (arenaState.isTimed) {
+        startArenaGameTimer(() => {
+            onlineDuelState.timedOut = true;
+            onlineDuelState.finished = true;
+            syncOnlineDuelScore(true);
+            renderOnlineDuelPlay();
+        });
+    }
+
+    stopOnlineDuelPoll();
+    onlineDuelState.pollTimer = setInterval(async () => {
+        if (!onlineDuelState.matchId) return;
+        try {
+            const stRes = await codplusApiFetch(`/api/duels/${onlineDuelState.matchId}/status`);
+            if (stRes && stRes.match) {
+                onlineDuelState.match = stRes.match;
+                const myId = userProfile && userProfile.id;
+                const isP1 = Number(stRes.match.player1_id) === Number(myId);
+                onlineDuelState.oppScore = isP1 ? Number(stRes.match.player2_score || 0) : Number(stRes.match.player1_score || 0);
+                updateOnlineDuelHud();
+                if (onlineDuelState.finished && stRes.match.status === "finished") {
+                    stopOnlineDuelPoll();
+                    renderOnlineDuelPlay();
+                }
+            }
+        } catch (_) {}
+    }, 2000);
+
+    renderOnlineDuelPlay();
+}
+
+function updateOnlineDuelHud() {
+    const stageEl = document.getElementById("arena-hud-stage");
+    const timerEl = document.getElementById("arena-hud-timer");
+    const scoreEl = document.getElementById("arena-hud-score");
+    if (stageEl) stageEl.innerText = `⚡ Sen vs ${onlineDuelState.oppName}`;
+    if (timerEl) {
+        timerEl.innerText = arenaState.isTimed ? `⏱️ ${arenaState.secondsLeft}s` : "♾️ Zamansız";
+    }
+    if (scoreEl) scoreEl.innerText = `Sen: ${onlineDuelState.myScore} · ${onlineDuelState.oppName}: ${onlineDuelState.oppScore}`;
+}
+
+function syncOnlineDuelScore(isFinished) {
+    if (!onlineDuelState.matchId) return;
+    codplusApiFetch(`/api/duels/${onlineDuelState.matchId}/score`, {
+        method: "POST",
+        body: { score: onlineDuelState.myScore, finished: !!isFinished }
+    }).then((res) => {
+        if (res && res.match) {
+            onlineDuelState.match = res.match;
+            const myId = userProfile && userProfile.id;
+            const isP1 = Number(res.match.player1_id) === Number(myId);
+            onlineDuelState.oppScore = isP1 ? Number(res.match.player2_score || 0) : Number(res.match.player1_score || 0);
+            updateOnlineDuelHud();
+        }
+    }).catch(() => {});
+}
+
+function renderOnlineDuelPlay() {
+    const panel = document.getElementById("practice-panel-duel-live");
+    if (!panel) return;
+    const st = onlineDuelState;
+    updateOnlineDuelHud();
+
+    if (st.finished || st.index >= st.questions.length || st.timedOut) {
+        stopArenaTimers();
+        if (!st.finished) {
+            st.finished = true;
+            syncOnlineDuelScore(true);
+        }
+        const m = st.match || {};
+        const bothDone = m.status === "finished" || (m.player1_finished && m.player2_finished);
+        const won = st.myScore > st.oppScore;
+        const draw = st.myScore === st.oppScore;
+        const title = !bothDone
+            ? "Tebrikler, Sorularını Bitirdin!"
+            : won ? "🏆 Çevrimiçi Düelloyu Kazandın!" : draw ? "🤝 Berabere Bitti!" : "💪 Güzel Mücadeleydi!";
+        if (bothDone) {
+            stopOnlineDuelPoll();
+        }
+        panel.innerHTML = `
+            <div style="text-align:center; padding:26px 12px;">
+                <div style="font-size:48px; margin-bottom:10px;">${!bothDone ? "⏳" : won ? "🏆" : draw ? "🤝" : "⚡"}</div>
+                <h2 style="margin:0 0 8px; color:#f8fafc;">${title}</h2>
+                <p style="font-size:15px; color:#7dd3fc; font-weight:700; margin-bottom:8px;">
+                    Sen: ${st.myScore} — ${escapeHtml(st.oppName)}: ${st.oppScore}
+                </p>
+                <p style="color:#94a3b8; font-size:13px; margin-bottom:18px;">
+                    ${!bothDone ? `${escapeHtml(st.oppName)} henüz son sorularını çözüyor, skor otomatik güncelleniyor...` : (won ? awardPracticeHubReward("Çevrimiçi 1v1 Düello Galibiyeti") : "Yeni bir çevrimiçi rakiple rövanş yapabilirsin!")}
+                </p>
+                <div style="display:flex; justify-content:center; gap:10px; flex-wrap:wrap;">
+                    <button type="button" class="arena-start-btn" onclick="startOnlineDuelMatchmaking()" style="padding:10px 22px; font-size:14px;">
+                        <i class="fa-solid fa-bolt"></i> Yeni Rakip Bul
+                    </button>
+                    <button type="button" class="arena-back-pill" onclick="showArenaStage('lobby')">Oyun Seçimine Dön</button>
+                </div>
+            </div>
+        `;
+        return;
+    }
+
+    const q = st.questions[st.index];
+    const letters = ["A", "B", "C", "D"];
+    panel.innerHTML = `
+        <div class="practice-q-card">
+            <div style="font-size:11.5px; color:#fde68a; font-weight:700; margin-bottom:6px; letter-spacing:0.5px;">
+                CANLI 1v1 · SORU ${st.index + 1} / ${st.questions.length}
+            </div>
+            <div style="font-size:15.5px; font-weight:700; color:#f8fafc; line-height:1.5; margin-bottom:12px;">${escapeHtml(q.question)}</div>
+            <div>
+                ${q.options.map((opt, idx) => `<button type="button" class="practice-opt-btn" id="od-opt-${idx}" onclick="answerOnlineDuelQuestion(${idx})"><strong style="color:#f59e0b; margin-right:8px;">${letters[idx] || idx + 1})</strong>${escapeHtml(opt)}</button>`).join("")}
+            </div>
+            <div id="od-next-wrap" style="margin-top:14px; display:none; text-align:right;">
+                <button type="button" class="btn-primary" onclick="nextOnlineDuelQuestion()" style="width:auto; padding:9px 20px; border-radius:11px; font-size:13px;">Sonraki Soru →</button>
+            </div>
+        </div>
+    `;
+}
+
+function answerOnlineDuelQuestion(choiceIdx) {
+    const st = onlineDuelState;
+    if (st.answered) return;
+    st.answered = true;
+    const q = st.questions[st.index];
+    if (Number(choiceIdx) === Number(q.correctIndex)) {
+        st.myScore++;
+    }
+    q.options.forEach((_, idx) => {
+        const b = document.getElementById(`od-opt-${idx}`);
+        if (!b) return;
+        b.disabled = true;
+        if (idx === q.correctIndex) b.classList.add("correct");
+        else if (idx === choiceIdx) b.classList.add("wrong");
+    });
+    const isLast = st.index + 1 >= st.questions.length;
+    syncOnlineDuelScore(isLast);
+    updateOnlineDuelHud();
+    const nextWrap = document.getElementById("od-next-wrap");
+    if (nextWrap) nextWrap.style.display = "block";
+}
+
+function nextOnlineDuelQuestion() {
+    onlineDuelState.index++;
+    onlineDuelState.answered = false;
+    renderOnlineDuelPlay();
 }
