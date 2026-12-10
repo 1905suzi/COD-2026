@@ -1894,11 +1894,8 @@ async function handleLogin(e) {
         }
     } catch (err) {
         if (err && (err.status === 400 || err.status === 401)) {
-            const localFallback = getUserByEmail(enteredEmail);
-            if (!(localFallback && localFallback.password && enteredPass && localFallback.password === enteredPass)) {
-                alert("❌ " + (err.message || "E-posta veya şifre hatalı!"));
-                return;
-            }
+            alert("❌ " + (err.message || "E-posta veya şifre hatalı!"));
+            return;
         } else {
             if (typeof navigator !== "undefined" && navigator.onLine === false) {
                 const offlineUser = getUserByEmail(enteredEmail);
