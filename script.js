@@ -23307,7 +23307,9 @@ function pickDifferentLevelQuiz(langKey, lessonId, originalQuestionText, variant
 
 function applySmartReviewVariantToLesson(lesson, langKey) {
     if (!lesson) return;
-    const variantNo = (window.activeReviewVariantCounter || 0) + 1;
+    // Her tekrar girişte otomatik olarak bir sonraki varyanta geç (AI olmadan da!)
+    window.activeReviewVariantCounter = (window.activeReviewVariantCounter || 0) + 1;
+    const variantNo = window.activeReviewVariantCounter;
     const theme = REVIEW_SCENARIO_THEMES[(Number(lesson.id || 1) + variantNo) % REVIEW_SCENARIO_THEMES.length];
     const diffLabel = getDifficultyForLessonLevel(lesson.id).toUpperCase();
 
@@ -23332,16 +23334,29 @@ function applySmartReviewVariantToLesson(lesson, langKey) {
                     </button>
                 </div>
                 <div style="font-size:12px; color:#e2e8f0; line-height:1.45;">
-                    <strong>Yeni Senaryo (${escapeHtml(theme.name)}):</strong> ${escapeHtml(theme.tip)} Mini test sorusu seviyene uygun farklı bir soruyla yenilendi!
+                    <strong>Farklılaştırılmış Tekrar (${escapeHtml(theme.name)}):</strong> Aynı konu ve seviye, yeni senaryo ve yeni mini test sorusu!
                 </div>
             </div>
         `;
         textEl.innerHTML = bannerHtml + `<p style="margin:0;">${formatLessonProseHtml(lesson.theory)}</p>`;
     }
+
+    // Görev metnini de aynı konuyu koruyarak yeni senaryoyla farklılaştır
+    const taskText = document.getElementById("lesson-task-text");
+    if (taskText) {
+        const baseTask = lesson.task
+            ? formatLessonProseHtml(lesson.task)
+            : `<strong>${escapeHtml(lesson.desc || lesson.title)}</strong> konusunu uygula.`;
+        taskText.innerHTML = `
+            <div style="margin-bottom:6px; padding:6px 9px; border-radius:8px; background:rgba(168,85,247,0.14); border-left:3px solid #a855f7; font-size:12px; color:#e9d5ff;">
+                <strong>🔄 Yeni Tekrar Senaryosu — ${escapeHtml(theme.name)}:</strong> ${escapeHtml(theme.tip)}
+            </div>
+            <div>${baseTask}</div>
+        `;
+    }
 }
 
 function cycleLessonReviewVariant() {
-    window.activeReviewVariantCounter = (window.activeReviewVariantCounter || 0) + 1;
     window._forceLessonReviewMode = true;
     try {
         if (currentLessonId) startLesson(currentLessonId);
