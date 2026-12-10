@@ -183,9 +183,25 @@ async function logEmailEvent({ userId = null, email, emailType, subject, status,
   } catch (_) {}
 }
 
+function stripHtmlToPlainText(html) {
+  return String(html || '')
+    .replace(/<style[\s\S]*?<\/style>/gi, '')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<\/(p|div|h2|h3|li|tr)>/gi, '\n')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/&nbsp;/g, ' ')
+    .replace(/&amp;/g, '&')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/[ \t]+/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim();
+}
+
 /**
- * Core email dispatcher: prefers Gmail/SMTP (sends to ANY student email for free),
- * falls back to Resend API if configured.
+ * Core email dispatcher: prefers Brevo/Apps Script HTTPS (Render-safe),
+ * falls back to Resend / SMTP. Sends multipart HTML + plain text for better inbox delivery.
  */
 async function sendEmail({ to, subject, html, emailType = 'general', userId = null }) {
   const recipient = String(to || '').trim();
@@ -193,6 +209,7 @@ async function sendEmail({ to, subject, html, emailType = 'general', userId = nu
     return { sent: false, reason: 'invalid_recipient' };
   }
 
+  const plainText = stripHtmlToPlainText(html);
   const transportInfo = getEmailTransportInfo();
   if (transportInfo.mode === 'none') {
     await logEmailEvent({
@@ -222,6 +239,7 @@ async function sendEmail({ to, subject, html, emailType = 'general', userId = nu
           to: [{ email: recipient }],
           subject,
           htmlContent: html,
+          textContent: plainText,
         }),
       });
       if (!resp.ok) {
@@ -239,7 +257,7 @@ async function sendEmail({ to, subject, html, emailType = 'general', userId = nu
       const resp = await fetch(gasUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ secret, to: recipient, subject, html }),
+        body: JSON.stringify({ secret, to: recipient, subject, html, text: plainText }),
         redirect: 'follow',
       });
       const text = await resp.text().catch(() => '');
@@ -264,6 +282,7 @@ async function sendEmail({ to, subject, html, emailType = 'general', userId = nu
           to: [recipient],
           subject,
           html,
+          text: plainText,
         }),
       });
       if (!resp.ok) {
@@ -281,6 +300,7 @@ async function sendEmail({ to, subject, html, emailType = 'general', userId = nu
       to: recipient,
       subject,
       html,
+      text: plainText,
     });
     await logEmailEvent({ userId, email: recipient, emailType, subject, status: 'sent' });
     return { sent: true, provider: transportInfo.mode };
@@ -302,7 +322,7 @@ async function sendEmail({ to, subject, html, emailType = 'general', userId = nu
 async function sendWelcomeEmail({ to, username, role = 'ogrenci', userId = null }) {
   const safeName = escapeHtml(username || 'Geliştirici');
   const isMentor = String(role).toLowerCase() === 'danisman';
-  const subject = "COD+'a Hoş Geldin! Kodlama Yolculuğun Başladı 🚀";
+  const subject = 'COD+ 2026 - Hesabın Oluşturuldu, Hoş Geldin';
   const body = `
     <p style="margin:0 0 12px;">Merhaba <strong style="color:#f8fafc;">${safeName}</strong>,</p>
     <p style="margin:0 0 16px;"><strong style="color:#7dd3fc;">COD+ 2026</strong> hesabın başarıyla oluşturuldu! ${
@@ -336,7 +356,7 @@ async function sendWelcomeEmail({ to, username, role = 'ogrenci', userId = null 
 async function sendPasswordResetCodeEmail({ to, username, code, userId = null }) {
   const safeName = escapeHtml(username || 'Kullanıcı');
   const safeCode = escapeHtml(code);
-  const subject = `🔐 COD+ Tek Kullanımlık Şifre Yenileme Kodun: ${safeCode}`;
+  const subject = `COD+ 2026 - Tek Kullanımlık Şifre Yenileme Kodun: ${safeCode}`;
   const body = `
     <p style="margin:0 0 12px;">Merhaba <strong style="color:#f8fafc;">${safeName}</strong>,</p>
     <p style="margin:0 0 18px;">COD+ hesabın için şifre yenileme talebi aldık. Aşağıdaki <strong style="color:#fde68a;">tek kullanımlık 6 haneli kodu</strong> ekrana girerek hemen yeni şifreni belirleyebilirsin:</p>
@@ -360,7 +380,7 @@ const PLAYFUL_NUDGE_TEMPLATES = [
   {
     theme: 'nudge_violet',
     btnBg: 'linear-gradient(135deg,#9333ea,#ec4899)',
-    subject: '👀 Kodların seni soruyor... Neredesin?',
+    subject: 'COD+ 2026 - Kodların seni özledi, neredesin?',
     title: 'İki satır kod yazmaya üşendin mi yoksa? 😏',
     body: (name, days) =>
       `<p style="margin:0 0 12px;">Selam <strong style="color:#f8fafc;">${name}</strong>,</p><p style="margin:0 0 16px;">Tam <strong style="color:#e9d5ff;">${days} gündür</strong> ortalarda yoksun! HTML etiketlerin kendi kendine kapanmaya çalışıyor, CSS'in ortalanamıyor diye ağlıyor. Gel de şu 5 dakikalık dersi bitir, arkadaşların seni XP sıralamasında geçti bile! 🔥</p>`,
@@ -369,7 +389,7 @@ const PLAYFUL_NUDGE_TEMPLATES = [
   {
     theme: 'nudge_coral',
     btnBg: 'linear-gradient(135deg,#e11d48,#f97316)',
-    subject: '💀 Serin eriyor, elmasların bavulunu topladı!',
+    subject: 'COD+ 2026 - Serin eriyor, 1 dersle sahalara dön',
     title: 'Böyle mi anlaşmıştık şampiyon? 🤨',
     body: (name, days) =>
       `<p style="margin:0 0 12px;">Hey <strong style="color:#f8fafc;">${name}</strong>,</p><p style="margin:0 0 16px;"><strong style="color:#fecdd3;">${days} gündür</strong> COD+'a uğramadın. Bu gidişle "Kod Yazacağım" sözün pazartesi başlanan diyetlere dönecek! 😅 Hadi bahane yok, sadece 1 ders çözüp elmaslarını topla.</p>`,
@@ -378,7 +398,7 @@ const PLAYFUL_NUDGE_TEMPLATES = [
   {
     theme: 'nudge_teal',
     btnBg: 'linear-gradient(135deg,#0d9488,#0284c7)',
-    subject: '🤖 COD+ AI Mentör kapıda bekliyor (biraz trip atıyor)',
+    subject: 'COD+ 2026 - AI Mentör ders için seni bekliyor',
     title: 'Bizi unuttun mu yoksa? 🥺',
     body: (name, days) =>
       `<p style="margin:0 0 12px;">Merhaba <strong style="color:#f8fafc;">${name}</strong>,</p><p style="margin:0 0 16px;"><strong style="color:#99f6e4;">${days} gündür</strong> bana hiç hata sormadın, kendimi işsiz hissediyorum! Gel de birlikte bir ders çözelim, söz cevabı hemen söylemeyeceğim ama çok güzel ipuçları vereceğim 😉</p>`,
@@ -387,7 +407,7 @@ const PLAYFUL_NUDGE_TEMPLATES = [
   {
     theme: 'nudge_coral',
     btnBg: 'linear-gradient(135deg,#f43f5e,#fb923c)',
-    subject: '🚨 Acil Durum: Bugün de kod yazmazsan klavyen küsecek!',
+    subject: 'COD+ 2026 - Kısa bir mola dedik, kaldığın yerden devam et',
     title: 'Kısa bir mola dedik, tatile çıktın! 🏖️',
     body: (name, days) =>
       `<p style="margin:0 0 12px;">Selam <strong style="color:#f8fafc;">${name}</strong>,</p><p style="margin:0 0 16px;">Tam <strong style="color:#fecdd3;">${days} gündür</strong> tek satır kod yazmadın. Her gün sadece 5 dakika ayırmak bile seni rakiplerinin önüne geçirir. Kahveni al, tek tıkla kaldığın yerden devam et!</p>`,
@@ -396,7 +416,7 @@ const PLAYFUL_NUDGE_TEMPLATES = [
   {
     theme: 'nudge_violet',
     btnBg: 'linear-gradient(135deg,#7c3aed,#ec4899)',
-    subject: '🏆 Rakiplerin lig atlıyor, sen hâlâ izliyor musun?',
+    subject: 'COD+ 2026 - Liderlik tablosunda yerini koru',
     title: 'Liderlik tablosu seni özledi! 🔥',
     body: (name, days) =>
       `<p style="margin:0 0 12px;">Hey <strong style="color:#f8fafc;">${name}</strong>,</p><p style="margin:0 0 16px;"><strong style="color:#e9d5ff;">${days} günlük</strong> sessizliği bozma vakti geldi. Küçük bir ders + 1 mini test ile hem +50 XP hem +10 Elmas cebinde. Haydi göster kendini!</p>`,
@@ -441,7 +461,7 @@ async function sendTaskAssignedEmail({
   const dueLine = dueDate
     ? `<div style="margin-top:8px;font-size:12.5px;color:#93c5fd;">📅 Teslim Tarihi: <strong>${escapeHtml(String(dueDate).slice(0, 10))}</strong></div>`
     : '';
-  const subject = `📌 Yeni Görev Atandı: ${taskTitle} (${projectTitle})`;
+  const subject = `COD+ 2026 - Yeni Görev Atandı: ${taskTitle} (${projectTitle})`;
   const body = `
     <p style="margin:0 0 12px;">Merhaba <strong style="color:#f8fafc;">${safeAssignee}</strong>,</p>
     <p style="margin:0 0 14px;"><strong style="color:#bae6fd;">${safeAssigner}</strong> tarafından <strong style="color:#f8fafc;">"${safeProject}"</strong> projesinde sana yeni bir görev atandı:</p>
@@ -544,7 +564,7 @@ async function sendTaskCompletedEmails({
 
       const res = await sendEmail({
         to: r.email,
-        subject: `✅ Görev Güncellemesi: ${taskTitle} (${proj.title})`,
+        subject: `COD+ 2026 - Görev Güncellemesi: ${taskTitle} (${proj.title})`,
         html: wrapEmailLayout('Ekip Görevi Tamamlandı! 🎉', body, 'task_completed'),
         emailType: 'task_completed',
         userId: r.id,
