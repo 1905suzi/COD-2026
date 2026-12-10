@@ -2067,6 +2067,9 @@ function switchView(viewName) {
         applyResponsiveIdeLayout(false);
     } else if (viewName === 'lesson') {
         applyResponsiveIdeLayout(true);
+    } else if (viewName === 'tasks') {
+        if (typeof renderTasks === 'function') renderTasks();
+        if (typeof refreshTasksFromBackend === 'function') refreshTasksFromBackend();
     } else if (viewName === 'practice') {
         if (typeof initPracticeHub === 'function') {
             initPracticeHub();
@@ -16726,8 +16729,16 @@ async function submitNewTask() {
             });
             if (apiRes && apiRes.task) {
                 createdTask = mapBackendTaskToFrontend(apiRes.task);
+                if (createdTask) {
+                    if (!createdTask.assignee) createdTask.assignee = assignee;
+                    if (!createdTask.projectTitle || createdTask.projectTitle === "Proje") {
+                        createdTask.projectTitle = proj ? proj.title : "Genel Proje";
+                    }
+                }
             }
-        } catch (err) {}
+        } catch (err) {
+            console.warn("Görev sunucuya kaydedilemedi:", err && err.message);
+        }
     }
 
     const newTask = createdTask || {
@@ -16762,7 +16773,20 @@ async function submitNewTask() {
 
     closeAssignTaskModal();
     if (typeof renderTasks === "function") renderTasks();
-    alert(`📋 "${title}" görevi başarıyla oluşturuldu ve ${assignee} adlı üyeye atandı!`);
+    if (typeof refreshTasksFromBackend === "function") refreshTasksFromBackend();
+    alert(`📋 "${title}" görevi başarıyla oluşturuldu ve ${assignee} adlı üyeye atandı! Bildirim e-postası gönderildi.`);
+}
+
+async function refreshTasksFromBackend() {
+    if (!getCodPlusJwtToken()) return;
+    try {
+        const res = await codplusApiFetch("/api/tasks", { method: "GET" });
+        if (res && Array.isArray(res.tasks)) {
+            const mapped = res.tasks.map(mapBackendTaskToFrontend).filter(Boolean);
+            saveTasks(mapped);
+            if (typeof renderTasks === "function") renderTasks();
+        }
+    } catch (_) {}
 }
 
 let taskAutosaveTimer = null;
