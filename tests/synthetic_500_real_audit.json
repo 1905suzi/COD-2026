@@ -1,0 +1,321 @@
+{
+  "generatedAt": "2026-12-10T13:33:47.164Z",
+  "durationMs": 4015,
+  "curriculum": {
+    "totalLessons": 290,
+    "byLanguage": {
+      "html": {
+        "lessons": 30,
+        "defects": 0
+      },
+      "css": {
+        "lessons": 40,
+        "defects": 0
+      },
+      "js": {
+        "lessons": 30,
+        "defects": 0
+      },
+      "python": {
+        "lessons": 40,
+        "defects": 0
+      },
+      "sql": {
+        "lessons": 50,
+        "defects": 0
+      },
+      "csharp": {
+        "lessons": 50,
+        "defects": 0
+      },
+      "cpp": {
+        "lessons": 50,
+        "defects": 0
+      }
+    },
+    "missingQuizCount": 0,
+    "invalidQuizIndexCount": 0,
+    "missingSolutionCount": 290,
+    "starterEqualsSolutionExploitCount": 0,
+    "emptyStarterCount": 290,
+    "duplicateIds": [],
+    "mobileTokenizerIssues": [],
+    "sampleDefects": [
+      {
+        "type": "MISSING_SOLUTION_FIELD",
+        "lang": "html",
+        "id": 1,
+        "title": "1. HTML Nedir & İlk Paragraf (<p>)"
+      },
+      {
+        "type": "MISSING_SOLUTION_FIELD",
+        "lang": "html",
+        "id": 2,
+        "title": "2. Tam HTML5 Belge İskeleti"
+      },
+      {
+        "type": "MISSING_SOLUTION_FIELD",
+        "lang": "html",
+        "id": 3,
+        "title": "3. Meta Etiketleri: UTF-8 & Viewport"
+      },
+      {
+        "type": "MISSING_SOLUTION_FIELD",
+        "lang": "html",
+        "id": 4,
+        "title": "4. Başlık Hiyerarşisi (h1 - h6)"
+      },
+      {
+        "type": "MISSING_SOLUTION_FIELD",
+        "lang": "html",
+        "id": 5,
+        "title": "5. Satır Atlatma, Ayırıcı & Pre (br, hr, pre)"
+      },
+      {
+        "type": "MISSING_SOLUTION_FIELD",
+        "lang": "html",
+        "id": 6,
+        "title": "6. Anlamsal Metin Vurguları"
+      },
+      {
+        "type": "MISSING_SOLUTION_FIELD",
+        "lang": "html",
+        "id": 7,
+        "title": "7. Bağlantılar & Sayfa İçi Atlama (<a>)"
+      },
+      {
+        "type": "MISSING_SOLUTION_FIELD",
+        "lang": "html",
+        "id": 8,
+        "title": "8. Sırasız, Sıralı & Tanım Listeleri"
+      },
+      {
+        "type": "MISSING_SOLUTION_FIELD",
+        "lang": "html",
+        "id": 9,
+        "title": "9. Görseller, Alt Metin & Figure"
+      },
+      {
+        "type": "MISSING_SOLUTION_FIELD",
+        "lang": "html",
+        "id": 10,
+        "title": "10. MİNİ PROJE: Tam İskeletli Kişisel Tanıtım Sayfası"
+      },
+      {
+        "type": "MISSING_SOLUTION_FIELD",
+        "lang": "html",
+        "id": 11,
+        "title": "11. Kapsayıcılar: Div, Span, ID & Class"
+      },
+      {
+        "type": "MISSING_SOLUTION_FIELD",
+        "lang": "html",
+        "id": 12,
+        "title": "12. Temel Tablo Yapısı (table, tr, th, td)"
+      },
+      {
+        "type": "MISSING_SOLUTION_FIELD",
+        "lang": "html",
+        "id": 13,
+        "title": "13. Anlamsal Tablolar (caption, thead, tbody, tfoot)"
+      },
+      {
+        "type": "MISSING_SOLUTION_FIELD",
+        "lang": "html",
+        "id": 14,
+        "title": "14. Hücre Birleştirme (colspan & rowspan)"
+      },
+      {
+        "type": "MISSING_SOLUTION_FIELD",
+        "lang": "html",
+        "id": 15,
+        "title": "15. Formlar & Erişilebilir Etiketler (form, label)"
+      }
+    ]
+  },
+  "security": {
+    "total": 11,
+    "passed": 10,
+    "failed": [
+      {
+        "name": "html_onclick_handlers_exist",
+        "passed": false,
+        "detail": "Missing: if"
+      }
+    ],
+    "tests": [
+      {
+        "name": "xss_script_tag_escaped",
+        "passed": true
+      },
+      {
+        "name": "xss_img_onerror_escaped",
+        "passed": true
+      },
+      {
+        "name": "xss_quote_escaped",
+        "passed": true
+      },
+      {
+        "name": "url_block_javascript_scheme",
+        "passed": true
+      },
+      {
+        "name": "url_block_data_html",
+        "passed": true
+      },
+      {
+        "name": "url_allow_https_github",
+        "passed": true
+      },
+      {
+        "name": "comment_only_html_stripped",
+        "passed": true
+      },
+      {
+        "name": "comment_only_python_stripped",
+        "passed": true
+      },
+      {
+        "name": "comment_only_js_stripped",
+        "passed": true
+      },
+      {
+        "name": "comment_only_sql_stripped",
+        "passed": true
+      },
+      {
+        "name": "html_onclick_handlers_exist",
+        "passed": false,
+        "detail": "Missing: if"
+      }
+    ]
+  },
+  "sim500": {
+    "totalPlayers": 500,
+    "totalSessions": 7444,
+    "completedAllTargetPct": 94.8,
+    "dropoutCount": 26,
+    "dropoutRatePct": 5.2,
+    "totalZeroHeartEvents": 114,
+    "totalHeartRecoveries": 88,
+    "totalExploitAttempts": 1382,
+    "totalExploitBlocked": 1382,
+    "totalExploitSlipped": 0,
+    "postCohortCount": 425,
+    "preMotivationAvg": 3.02,
+    "postMotivationAvg": 3.68,
+    "preSelfEfficacyAvg": 2.48,
+    "postSelfEfficacyAvg": 3.23,
+    "positiveMotivationDeltas": 413,
+    "negativeMotivationDeltas": 12,
+    "byLanguage": {
+      "html": {
+        "total": 72,
+        "dropped": 0,
+        "avgCompleted": 14.4,
+        "dropoutPct": 0
+      },
+      "css": {
+        "total": 72,
+        "dropped": 1,
+        "avgCompleted": 14.7,
+        "dropoutPct": 1.4
+      },
+      "js": {
+        "total": 72,
+        "dropped": 2,
+        "avgCompleted": 15,
+        "dropoutPct": 2.8
+      },
+      "python": {
+        "total": 71,
+        "dropped": 9,
+        "avgCompleted": 14.6,
+        "dropoutPct": 12.7
+      },
+      "sql": {
+        "total": 71,
+        "dropped": 4,
+        "avgCompleted": 14.6,
+        "dropoutPct": 5.6
+      },
+      "csharp": {
+        "total": 71,
+        "dropped": 7,
+        "avgCompleted": 14.9,
+        "dropoutPct": 9.9
+      },
+      "cpp": {
+        "total": 71,
+        "dropped": 3,
+        "avgCompleted": 13.6,
+        "dropoutPct": 4.2
+      }
+    }
+  },
+  "liveBackend": {
+    "total": 6,
+    "passed": 6,
+    "checks": [
+      {
+        "name": "live_health_online",
+        "status": 200,
+        "expected": [
+          200
+        ],
+        "passed": true,
+        "note": "online"
+      },
+      {
+        "name": "live_friends_rejects_unauth",
+        "status": 401,
+        "expected": [
+          401
+        ],
+        "passed": true,
+        "note": "Yetkilendirme basarisiz: Bearer token gerekli."
+      },
+      {
+        "name": "live_login_rejects_bad_password",
+        "status": 401,
+        "expected": [
+          401
+        ],
+        "passed": true,
+        "note": "E-posta veya sifre hatali."
+      },
+      {
+        "name": "live_survey_rejects_invalid_likert_6",
+        "status": 400,
+        "expected": [
+          400
+        ],
+        "passed": true,
+        "note": "Gecersiz anket cevabi (m1): 1 ile 5 arasinda tam sayi olmalidir."
+      },
+      {
+        "name": "live_export_rejects_unauth",
+        "status": 401,
+        "expected": [
+          401
+        ],
+        "passed": true,
+        "note": "Yetkilendirme basarisiz: Bearer token gerekli."
+      },
+      {
+        "name": "live_email_service_configured",
+        "status": 200,
+        "expected": [
+          200
+        ],
+        "passed": true,
+        "note": "resend"
+      }
+    ]
+  },
+  "realFindings": [
+    "⚠️ Müfredatta 290/310 derste açık 'solution/expectedCode' alanı bulunmuyor (doğrulama yalnızca sözdizimi/anahtar kelime ile yapılıyor).",
+    "📊 500 sentetik öğrencide 0-can nedeniyle tahmini terk (dropout) oranı: %5.2 (26 oyuncu); zorlanan acemi öğrencilerde ilk 5 derste ek Sokratik ipucu önerilir."
+  ]
+}
