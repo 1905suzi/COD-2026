@@ -14,6 +14,10 @@ const {
   awardUserProgressAndStreak,
 } = require('../utils/userQueries');
 const { recordMentorBehaviorEvent } = require('../utils/mentorEvents');
+const {
+  sendTaskAssignedEmail,
+  sendTaskCompletedEmails,
+} = require('../utils/emailService');
 
 const router = express.Router();
 
@@ -695,10 +699,30 @@ async function handleCreateTask(req, res, next) {
         metadata: { project_title: proj.title, task_title: cleanTitle },
       });
 
-      return createdTask;
+      return { createdTask, projectTitle: proj.title, resolvedAssigneeId };
     });
 
-    return res.status(201).json({ success: true, task });
+    // Asenkron: Görev atanan kişiye bildirim maili gönder
+    if (task.resolvedAssigneeId) {
+      query('SELECT id, username, email FROM public.users WHERE id = $1 LIMIT 1', [task.resolvedAssigneeId])
+        .then((uRes) => {
+          const assignee = uRes.rows[0];
+          if (assignee && assignee.email) {
+            return sendTaskAssignedEmail({
+              to: assignee.email,
+              assigneeName: assignee.username,
+              assignerName: req.user.username || 'Proje Yöneticisi / Danışman',
+              projectTitle: task.projectTitle,
+              taskTitle: task.createdTask.title,
+              dueDate: req.body?.due_date || req.body?.dueDate || null,
+              userId: assignee.id,
+            });
+          }
+        })
+        .catch(() => {});
+    }
+
+    return res.status(201).json({ success: true, task: task.createdTask });
   } catch (err) {
     return next(err);
   }
@@ -767,7 +791,18 @@ async function handleSubmitTask(req, res, next) {
     if (rows.length === 0) {
       return res.status(404).json({ error: 'Gorev bulunamadi.' });
     }
-    return res.json({ success: true, task: rows[0] });
+    const submittedTask = rows[0];
+    // Asenkron: Görev incelemeye gönderildiğinde danışman, proje yöneticisi ve diğer ekip üyelerine mail
+    sendTaskCompletedEmails({
+      projectId: submittedTask.project_id,
+      taskTitle: submittedTask.title,
+      completedByUserId: req.user.id,
+      completedByName: req.user.username || 'Ekip Üyesi',
+      commitUrl: submittedTask.commit_url || cleanCommitUrl || null,
+      previewUrl: submittedTask.preview_url || cleanPreviewUrl || null,
+      statusLabel: 'tamamlayıp incelemeye gönderdi',
+    }).catch(() => {});
+    return res.json({ success: true, task: submittedTask });
   } catch (err) {
     return next(err);
   }
@@ -1084,6 +1119,17 @@ router.patch('/tasks/:id', authenticateToken, async (req, res, next) => {
           feedback: String(feedback || '').trim(),
         })
       );
+      if (outcome && outcome.task && ['completed', 'manager_approved'].includes(outcome.task.status)) {
+        sendTaskCompletedEmails({
+          projectId: outcome.task.project_id,
+          taskTitle: outcome.task.title,
+          completedByUserId: req.user.id,
+          completedByName: req.user.username || 'Ekip Üyesi',
+          commitUrl: outcome.task.commit_url || null,
+          previewUrl: outcome.task.preview_url || null,
+          statusLabel: outcome.task.status === 'completed' ? 'tamamladı (onaylandı)' : 'yönetici onayıyla ilerletti',
+        }).catch(() => {});
+      }
       return res.json({ success: true, ...outcome });
     }
 
@@ -1153,7 +1199,18 @@ router.patch('/tasks/:id', authenticateToken, async (req, res, next) => {
     if (rows.length === 0) {
       return res.status(404).json({ error: 'Gorev bulunamadi.' });
     }
-    return res.json({ success: true, task: rows[0] });
+    const submittedTask = rows[0];
+    // Asenkron: Görev incelemeye gönderildiğinde danışman, proje yöneticisi ve diğer ekip üyelerine mail
+    sendTaskCompletedEmails({
+      projectId: submittedTask.project_id,
+      taskTitle: submittedTask.title,
+      completedByUserId: req.user.id,
+      completedByName: req.user.username || 'Ekip Üyesi',
+      commitUrl: submittedTask.commit_url || cleanCommitUrl || null,
+      previewUrl: submittedTask.preview_url || cleanPreviewUrl || null,
+      statusLabel: 'tamamlayıp incelemeye gönderdi',
+    }).catch(() => {});
+    return res.json({ success: true, task: submittedTask });
   } catch (err) {
     return next(err);
   }

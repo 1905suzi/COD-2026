@@ -23,77 +23,27 @@ const {
   syncUserEconomyState,
 } = require('../utils/userQueries');
 const lessonRoutes = require('./lessons');
+const {
+  sendWelcomeEmail,
+  sendPasswordResetCodeEmail,
+} = require('../utils/emailService');
 
 const router = express.Router();
 const BCRYPT_ROUNDS = 10;
 
-function escapeEmailHtml(val) {
-  return String(val || '')
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
-}
-
 /**
- * Asenkron, çökmez COD+ Hoş Geldin Maili (Resend API)
- * Kayıt yanıtını kesinlikle bekletmez; RESEND_API_KEY yoksa sessizce atlar.
+ * Asenkron, çökmez COD+ Hoş Geldin Maili (Gmail SMTP veya Resend)
  */
 function sendWelcomeEmailAsync(user) {
-  const apiKey = String(process.env.RESEND_API_KEY || '').trim();
-  const toEmail = String((user && user.email) || '').trim();
-  if (!apiKey || !toEmail) return;
-
-  const displayName = escapeEmailHtml((user && (user.username || user.name)) || 'Geliştirici');
-  const fromAddr = String(process.env.EMAIL_FROM || 'COD+ <onboarding@resend.dev>').trim();
-  const appUrl = 'https://1905suzi.github.io/COD-2026/';
-
-  const html = `
-    <div style="font-family:Arial,Helvetica,sans-serif;background:#0f172a;color:#e2e8f0;padding:28px 18px;border-radius:16px;max-width:560px;margin:0 auto;">
-      <div style="font-size:22px;font-weight:800;color:#38bdf8;margin-bottom:10px;">COD+ 2026</div>
-      <h2 style="margin:0 0 12px 0;color:#f8fafc;font-size:20px;">COD+'a Hoş Geldin, ${displayName}! 🚀</h2>
-      <p style="margin:0 0 14px 0;line-height:1.6;color:#cbd5e1;font-size:14.5px;">
-        Seni aramızda görmekten mutluluk duyuyoruz! Birlikte öğrenerek, kodlayarak ve gerçek projeler üreterek yeni projelere yelken açma zamanı.
-      </p>
-      <div style="background:#1e293b;border:1px solid #334155;border-radius:12px;padding:14px;margin-bottom:18px;font-size:13.5px;color:#e2e8f0;line-height:1.6;">
-        • 7 programlama dilinde 310 etkileşimli ders ve mini proje<br/>
-        • <strong>COD+ Asistan</strong> &amp; <strong>COD+ AI Mentör</strong> ile anlık kod rehberliği<br/>
-        • Ekip projeleri, GitHub canlı kod önizleme ve 1v1 düellolar
-      </div>
-      <a href="${appUrl}" style="display:inline-block;background:#0ea5e9;color:#ffffff;text-decoration:none;font-weight:700;padding:11px 22px;border-radius:10px;font-size:14px;">
-        Platforma Başla →
-      </a>
-      <p style="margin:20px 0 0 0;font-size:12px;color:#94a3b8;">COD+ 2026 Ekibi</p>
-    </div>
-  `;
-
-  (async () => {
-    try {
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 8000);
-      const res = await fetch('https://api.resend.com/emails', {
-        method: 'POST',
-        headers: {
-          Authorization: `Bearer ${apiKey}`,
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({
-          from: fromAddr,
-          to: [toEmail],
-          subject: "COD+'a Hoş Geldin! 🚀",
-          html,
-        }),
-        signal: controller.signal,
-      });
-      clearTimeout(timer);
-      if (!res.ok) {
-        const errText = await res.text().catch(() => '');
-        console.warn('[COD+ Welcome Email] Resend HTTP', res.status, errText.slice(0, 200));
-      }
-    } catch (err) {
-      console.warn('[COD+ Welcome Email] Gonderilemedi (kayit etkilenmedi):', err.message);
-    }
-  })();
+  if (!user || !user.email) return;
+  sendWelcomeEmail({
+    to: user.email,
+    username: user.username || user.name || 'Geliştirici',
+    role: user.role || 'ogrenci',
+    userId: user.id || null,
+  }).catch((err) => {
+    console.warn('[COD+ Welcome Email] Gonderilemedi (kayit etkilenmedi):', err && err.message);
+  });
 }
 
 async function ensureUniqueUsername(executor, baseName) {
@@ -766,5 +716,109 @@ async function handleUpdateProfile(req, res, next) {
 
 router.put('/users/me', authenticateToken, handleUpdateProfile);
 router.put('/users/profile', authenticateToken, handleUpdateProfile);
+
+/**
+ * POST /api/auth/forgot-password — Tek kullanımlık 6 haneli şifre yenileme kodu gönderir
+ */
+router.post('/auth/forgot-password', authLimiter, async (req, res, next) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    if (!email || !email.includes('@')) {
+      return res.status(400).json({ error: 'Lütfen geçerli bir e-posta adresi giriniz.' });
+    }
+
+    const user = await getUserByEmail(email);
+    if (!user) {
+      return res.status(404).json({ error: 'Bu e-posta adresine kayıtlı bir hesap bulunamadı.' });
+    }
+
+    const code = String(crypto.randomInt(100000, 999999));
+    const codeHash = crypto.createHash('sha256').update(code).digest('hex');
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+
+    await query(
+      `INSERT INTO public.password_reset_codes (user_id, email, code_hash, expires_at)
+       VALUES ($1, $2, $3, $4)`,
+      [user.id, email, codeHash, expiresAt.toISOString()]
+    );
+
+    const mailRes = await sendPasswordResetCodeEmail({
+      to: email,
+      username: user.username || 'Kullanıcı',
+      code,
+      userId: user.id,
+    });
+
+    if (!mailRes.sent) {
+      return res.status(503).json({
+        error:
+          'E-posta sunucusu henüz yapılandırılmamış veya yanıt veremedi. Lütfen Render ortam değişkenlerini (GMAIL_USER / GMAIL_APP_PASSWORD veya RESEND_API_KEY) kontrol edin.',
+        detail: mailRes.reason || 'email_not_sent',
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: '6 haneli tek kullanımlık şifre yenileme kodu e-posta adresinize gönderildi (15 dakika geçerli).',
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/auth/reset-password — 6 haneli tek kullanımlık kod ile şifreyi yeniler ve anında giriş yaptırır
+ */
+router.post('/auth/reset-password', authLimiter, async (req, res, next) => {
+  try {
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const code = String(req.body?.code || '').trim();
+    const newPassword = String(req.body?.newPassword || req.body?.password || '').trim();
+
+    if (!email || !code || newPassword.length < 6) {
+      return res.status(400).json({
+        error: 'E-posta, 6 haneli kod ve en az 6 karakterli yeni şifre gereklidir.',
+      });
+    }
+
+    const codeHash = crypto.createHash('sha256').update(code).digest('hex');
+    const recRes = await query(
+      `SELECT id, user_id, expires_at, used_at
+       FROM public.password_reset_codes
+       WHERE LOWER(email) = LOWER($1)
+         AND code_hash = $2
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [email, codeHash]
+    );
+
+    const record = recRes.rows[0];
+    if (!record) {
+      return res.status(400).json({ error: 'Girilen tek kullanımlık kod hatalı.' });
+    }
+    if (record.used_at) {
+      return res.status(400).json({ error: 'Bu kod daha önce kullanılmış. Yeni bir kod talep edin.' });
+    }
+    if (new Date(record.expires_at).getTime() < Date.now()) {
+      return res.status(400).json({ error: 'Kodun süresi dolmuş (15 dk). Yeni bir kod talep edin.' });
+    }
+
+    const hashedPwd = await bcrypt.hash(newPassword, BCRYPT_ROUNDS);
+    await query('UPDATE public.users SET pwd_hash = $1 WHERE id = $2', [hashedPwd, record.user_id]);
+    await query('UPDATE public.password_reset_codes SET used_at = NOW() WHERE id = $1', [record.id]);
+
+    const user = await getUserById(record.user_id);
+    const token = signToken(user);
+
+    return res.json({
+      success: true,
+      message: 'Şifreniz başarıyla yenilendi ve oturumunuz açıldı!',
+      token,
+      user: sanitizeUserRow(user),
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
 
 module.exports = router;

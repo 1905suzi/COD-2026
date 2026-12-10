@@ -22,6 +22,7 @@ const socialRoutes = require('./src/routes/social');
 const githubRoutes = require('./src/routes/github');
 const advisorRoutes = require('./src/routes/advisor');
 const surveyRoutes = require('./src/routes/surveys');
+const emailRoutes = require('./src/routes/emails');
 
 const app = express();
 const PORT = Number(process.env.PORT || 5000);
@@ -171,6 +172,7 @@ app.use('/api', socialRoutes);
 app.use('/api', githubRoutes);
 app.use('/api', advisorRoutes);
 app.use('/api', surveyRoutes);
+app.use('/api', emailRoutes);
 
 // 404 handler
 app.use('/api', (req, res) => {
@@ -196,6 +198,12 @@ if (require.main === module) {
     console.log(`🚀 COD+ 2026 Supabase API http://localhost:${PORT} adresinde aktif!`);
     console.log(`📡 Saglik Kontrolu: http://localhost:${PORT}/api/health`);
     console.log('====================================================');
+    // Otomatik günlük pasif kullanıcı motivasyon mail kontrolü (6 saatte bir)
+    setInterval(() => {
+      if (typeof emailRoutes.runInactivityNudgeSweep === 'function') {
+        emailRoutes.runInactivityNudgeSweep(2, 30).catch(() => {});
+      }
+    }, 6 * 60 * 60 * 1000);
   });
 }
 

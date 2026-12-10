@@ -23135,3 +23135,103 @@ function reconnectLiveBackendSession() {
         window.location.reload();
     }
 }
+
+
+/* ==========================================================================
+   ŞİFREMİ UNUTTUM — TEK KULLANIMLIK 6 HANELİ KOD İLE ANINDA ŞİFRE YENİLEME
+   ========================================================================== */
+function openForgotPasswordModal() {
+    const modal = document.getElementById("forgot-password-modal");
+    if (!modal) return;
+    const loginEmail = document.querySelector("#login-form input[type='email']");
+    const fpEmail = document.getElementById("fp-email-input");
+    if (fpEmail && loginEmail && loginEmail.value.trim()) {
+        fpEmail.value = loginEmail.value.trim();
+    }
+    const s1 = document.getElementById("fp-step-1");
+    const s2 = document.getElementById("fp-step-2");
+    const errBox = document.getElementById("fp-error-box");
+    if (s1) s1.classList.remove("hidden");
+    if (s2) s2.classList.add("hidden");
+    if (errBox) { errBox.classList.add("hidden"); errBox.innerText = ""; }
+    modal.classList.remove("hidden");
+}
+
+function closeForgotPasswordModal() {
+    const modal = document.getElementById("forgot-password-modal");
+    if (modal) modal.classList.add("hidden");
+}
+
+async function requestForgotPasswordOtp() {
+    const emailEl = document.getElementById("fp-email-input");
+    const btn = document.getElementById("fp-send-btn");
+    const errBox = document.getElementById("fp-error-box");
+    const email = emailEl ? emailEl.value.trim().toLowerCase() : "";
+
+    if (errBox) { errBox.classList.add("hidden"); errBox.innerText = ""; }
+    if (!email || !email.includes("@")) {
+        if (errBox) { errBox.innerText = "Lütfen geçerli bir e-posta adresi girin."; errBox.classList.remove("hidden"); }
+        return;
+    }
+
+    if (btn) { btn.disabled = true; btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Kod gönderiliyor...`; }
+    try {
+        await codplusApiFetch("/api/auth/forgot-password", {
+            method: "POST",
+            body: { email }
+        });
+        const s1 = document.getElementById("fp-step-1");
+        const s2 = document.getElementById("fp-step-2");
+        if (s1) s1.classList.add("hidden");
+        if (s2) s2.classList.remove("hidden");
+    } catch (err) {
+        if (errBox) {
+            errBox.innerText = (err && err.message) || "Kod gönderilemedi. Lütfen tekrar deneyin.";
+            errBox.classList.remove("hidden");
+        }
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = `<i class="fa-solid fa-paper-plane"></i> Tek Kullanımlık Kod Gönder`; }
+    }
+}
+
+async function submitForgotPasswordReset() {
+    const email = (document.getElementById("fp-email-input")?.value || "").trim().toLowerCase();
+    const code = (document.getElementById("fp-code-input")?.value || "").trim();
+    const newPassword = (document.getElementById("fp-newpass-input")?.value || "").trim();
+    const btn = document.getElementById("fp-reset-btn");
+    const errBox = document.getElementById("fp-error-box");
+
+    if (errBox) { errBox.classList.add("hidden"); errBox.innerText = ""; }
+    if (!code || code.length !== 6 || newPassword.length < 6) {
+        if (errBox) {
+            errBox.innerText = "Lütfen 6 haneli kodu ve en az 6 karakterli yeni şifrenizi girin.";
+            errBox.classList.remove("hidden");
+        }
+        return;
+    }
+
+    if (btn) { btn.disabled = true; btn.innerHTML = `<i class="fa-solid fa-spinner fa-spin"></i> Şifre yenileniyor...`; }
+    try {
+        const res = await codplusApiFetch("/api/auth/reset-password", {
+            method: "POST",
+            body: { email, code, newPassword }
+        });
+        if (res && res.token && res.user) {
+            setCodPlusJwtToken(res.token);
+            userProfile = createDefaultUserProfile();
+            applyBackendUserToLocalProfile(res.user);
+            syncBackendSessionData();
+            closeForgotPasswordModal();
+            alert("✅ Şifren başarıyla yenilendi ve oturumun açıldı!");
+            startApp();
+            return;
+        }
+    } catch (err) {
+        if (errBox) {
+            errBox.innerText = (err && err.message) || "Şifre yenilenemedi. Kodu kontrol edip tekrar deneyin.";
+            errBox.classList.remove("hidden");
+        }
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerHTML = `<i class="fa-solid fa-unlock-keyhole"></i> Şifreyi Yenile ve Giriş Yap`; }
+    }
+}
