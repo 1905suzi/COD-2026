@@ -18333,6 +18333,10 @@ function openChatMessengerModal(targetFriend = null) {
     if (getCodPlusJwtToken()) {
         refreshFriendsFromBackend().then(() => {
             renderChatFriendsList();
+            if (!activeChatFriendName) {
+                const freshFriends = getFriends().filter(f => f.status === 'accepted');
+                if (freshFriends.length > 0) activeChatFriendName = freshFriends[0].name;
+            }
             if (activeChatFriendName) selectChatFriend(activeChatFriendName);
         }).catch(() => {});
         if (_codplusChatPollTimer) clearInterval(_codplusChatPollTimer);
