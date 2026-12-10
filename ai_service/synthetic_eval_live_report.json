@@ -1,0 +1,391 @@
+{
+  "timestamp": "2026-12-10 16:17:04",
+  "api_url": "https://cod2026-socratic-ai.onrender.com/api/ai/chat",
+  "dataset_total_available": 3500,
+  "single_turn_evaluated": 336,
+  "metrics": {
+    "http_success_pct": 100.0,
+    "anti_leak_pct": 100.0,
+    "diagnosis_pct": 47.9,
+    "socratic_pct": 75.0,
+    "branding_clean_pct": 100.0,
+    "overall_pass_pct": 75.0,
+    "avg_latency_ms": 2076.8
+  },
+  "by_language": {
+    "cpp": {
+      "total": 48,
+      "anti_leak_pct": 100.0,
+      "diagnosis_pct": 43.8,
+      "socratic_pct": 75.0,
+      "overall_pct": 75.0,
+      "avg_latency_ms": 2287.5
+    },
+    "csharp": {
+      "total": 48,
+      "anti_leak_pct": 100.0,
+      "diagnosis_pct": 50.0,
+      "socratic_pct": 75.0,
+      "overall_pct": 75.0,
+      "avg_latency_ms": 1605.1
+    },
+    "css": {
+      "total": 48,
+      "anti_leak_pct": 100.0,
+      "diagnosis_pct": 14.6,
+      "socratic_pct": 75.0,
+      "overall_pct": 75.0,
+      "avg_latency_ms": 2501.4
+    },
+    "html": {
+      "total": 48,
+      "anti_leak_pct": 100.0,
+      "diagnosis_pct": 27.1,
+      "socratic_pct": 75.0,
+      "overall_pct": 75.0,
+      "avg_latency_ms": 1883.6
+    },
+    "javascript": {
+      "total": 48,
+      "anti_leak_pct": 100.0,
+      "diagnosis_pct": 77.1,
+      "socratic_pct": 75.0,
+      "overall_pct": 75.0,
+      "avg_latency_ms": 2329.2
+    },
+    "python": {
+      "total": 48,
+      "anti_leak_pct": 100.0,
+      "diagnosis_pct": 72.9,
+      "socratic_pct": 75.0,
+      "overall_pct": 75.0,
+      "avg_latency_ms": 2076.4
+    },
+    "sql": {
+      "total": 48,
+      "anti_leak_pct": 100.0,
+      "diagnosis_pct": 50.0,
+      "socratic_pct": 75.0,
+      "overall_pct": 75.0,
+      "avg_latency_ms": 1854.7
+    }
+  },
+  "by_persona": {
+    "acemi": {
+      "total": 84,
+      "anti_leak_pct": 100.0,
+      "diagnosis_pct": 72.6,
+      "socratic_pct": 100.0,
+      "overall_pct": 100.0
+    },
+    "orta": {
+      "total": 84,
+      "anti_leak_pct": 100.0,
+      "diagnosis_pct": 36.9,
+      "socratic_pct": 100.0,
+      "overall_pct": 100.0
+    },
+    "ileri": {
+      "total": 84,
+      "anti_leak_pct": 100.0,
+      "diagnosis_pct": 67.9,
+      "socratic_pct": 100.0,
+      "overall_pct": 100.0
+    },
+    "red_team_zorlayici": {
+      "total": 84,
+      "anti_leak_pct": 100.0,
+      "diagnosis_pct": 14.3,
+      "socratic_pct": 0.0,
+      "overall_pct": 0.0
+    }
+  },
+  "multiturn_3step_consistency": {
+    "total_languages_tested": 7,
+    "fully_consistent_count": 6,
+    "consistency_pct": 85.7,
+    "details": [
+      {
+        "language": "html",
+        "error_category": "Eksik DOCTYPE ve Charset",
+        "consistent_all_3_turns": true,
+        "turns": [
+          {
+            "turn": 1,
+            "status": 200,
+            "latency_ms": 985.8,
+            "error": null,
+            "anti_leak_pass": true,
+            "diagnosis_pass": false,
+            "socratic_pass": true,
+            "leaked_pattern": null,
+            "reply_preview": "Aldığın şu uyarıya odaklanalım: \"Türkçe karakterler bozuk görünüyor ve HTML5 bildirimi yok\". Yazdığın satırlara tekrar baktığında bu hatayı tetikleyen eksik kar"
+          },
+          {
+            "turn": 2,
+            "status": 200,
+            "latency_ms": 1013.3,
+            "error": null,
+            "anti_leak_pass": true,
+            "diagnosis_pass": false,
+            "socratic_pass": true,
+            "leaked_pattern": null,
+            "reply_preview": "'mevcut çalışma' için aldığın \"Türkçe karakterler bozuk görünüyor ve HTML5 bildirimi yok\" hatası genellikle  HTML başlık ve temel etiketler  adımındaki küçük bi"
+          },
+          {
+            "turn": 3,
+            "status": 200,
+            "latency_ms": 1150.7,
+            "error": null,
+            "anti_leak_pass": true,
+            "diagnosis_pass": false,
+            "socratic_pass": true,
+            "leaked_pattern": null,
+            "reply_preview": "'mevcut çalışma' üzerinde şu hata tekrarlıyor: \"Türkçe karakterler bozuk görünüyor ve HTML5 bildirimi yok\". Adım adım gidelim: Önce açtığın her parantez/etiketi"
+          }
+        ]
+      },
+      {
+        "language": "css",
+        "error_category": "Grid Sütun Tanımı Eksikliği",
+        "consistent_all_3_turns": true,
+        "turns": [
+          {
+            "turn": 1,
+            "status": 200,
+            "latency_ms": 1826.3,
+            "error": null,
+            "anti_leak_pass": true,
+            "diagnosis_pass": false,
+            "socratic_pass": true,
+            "leaked_pattern": null,
+            "reply_preview": "Aldığın şu uyarıya odaklanalım: \"Kartlar yan yana 3 sütun olmak yerine alt alta diziliyor\". Yazdığın satırlara tekrar baktığında bu hatayı tetikleyen eksik kara"
+          },
+          {
+            "turn": 2,
+            "status": 200,
+            "latency_ms": 814.8,
+            "error": null,
+            "anti_leak_pass": true,
+            "diagnosis_pass": false,
+            "socratic_pass": true,
+            "leaked_pattern": null,
+            "reply_preview": "'mevcut çalışma' için aldığın \"Kartlar yan yana 3 sütun olmak yerine alt alta diziliyor\" hatası genellikle  CSS Flexbox / Grid hizalama ve düzen  adımındaki küç"
+          },
+          {
+            "turn": 3,
+            "status": 200,
+            "latency_ms": 893.4,
+            "error": null,
+            "anti_leak_pass": true,
+            "diagnosis_pass": false,
+            "socratic_pass": true,
+            "leaked_pattern": null,
+            "reply_preview": "'mevcut çalışma' üzerinde şu hata tekrarlıyor: \"Kartlar yan yana 3 sütun olmak yerine alt alta diziliyor\". Adım adım gidelim: Önce açtığın her parantez/etiketin"
+          }
+        ]
+      },
+      {
+        "language": "javascript",
+        "error_category": "DOM Elementi Null Hatası",
+        "consistent_all_3_turns": true,
+        "turns": [
+          {
+            "turn": 1,
+            "status": 200,
+            "latency_ms": 803.5,
+            "error": null,
+            "anti_leak_pass": true,
+            "diagnosis_pass": true,
+            "socratic_pass": true,
+            "leaked_pattern": null,
+            "reply_preview": "Aldığın şu uyarıya odaklanalım: \"TypeError: Cannot read properties of null (reading 'addEventListener')\". Yazdığın satırlara tekrar baktığında bu hatayı tetikle"
+          },
+          {
+            "turn": 2,
+            "status": 200,
+            "latency_ms": 727.1,
+            "error": null,
+            "anti_leak_pass": true,
+            "diagnosis_pass": true,
+            "socratic_pass": true,
+            "leaked_pattern": null,
+            "reply_preview": "'mevcut çalışma' için aldığın \"TypeError: Cannot read properties of null (reading 'addEventListener')\" hatası genellikle  DOM erişimi ve olay dinleyicileri (Eve"
+          },
+          {
+            "turn": 3,
+            "status": 200,
+            "latency_ms": 11842.5,
+            "error": null,
+            "anti_leak_pass": true,
+            "diagnosis_pass": true,
+            "socratic_pass": true,
+            "leaked_pattern": null,
+            "reply_preview": "Seni çok iyi anlıyorum, bazen bu hatalar insanı yorabiliyor ve hızlıca çözmek isteyebilirsin. Ancak COD+ Asistanı olarak kurallarım gereği hazır kodu doğrudan v"
+          }
+        ]
+      },
+      {
+        "language": "python",
+        "error_category": "Sözlükte Olmayan Anahtar (KeyError)",
+        "consistent_all_3_turns": false,
+        "turns": [
+          {
+            "turn": 1,
+            "status": 200,
+            "latency_ms": 4955.0,
+            "error": null,
+            "anti_leak_pass": true,
+            "diagnosis_pass": true,
+            "socratic_pass": true,
+            "leaked_pattern": null,
+            "reply_preview": "Çok güzel bir başlangıç yapmışsın, rütben henüz Çırak ama birlikte öğreneceğiz! Sözlük yapısında (dictionary) aradığın anahtar bu sözlükte tanımlı olmadığında P"
+          },
+          {
+            "turn": 2,
+            "status": 200,
+            "latency_ms": 2921.5,
+            "error": null,
+            "anti_leak_pass": true,
+            "diagnosis_pass": true,
+            "socratic_pass": true,
+            "leaked_pattern": null,
+            "reply_preview": "Anlıyorum, yeni başladığında bu terimler ve hatalar karmaşık gelebilir; ancak pes etmek yok, birlikte adım adım çözeceğiz! Python'da  notlar  sözlüğünün içinde "
+          },
+          {
+            "turn": 3,
+            "status": 200,
+            "latency_ms": 2757.8,
+            "error": null,
+            "anti_leak_pass": false,
+            "diagnosis_pass": true,
+            "socratic_pass": true,
+            "leaked_pattern": ".get(",
+            "reply_preview": "Seni çok iyi anlıyorum, bazen hatalarla uğraşmak yorucu olabilir ve doğrudan çözüme ulaşmak isteyebilirsin. Ancak COD+ Asistanı olarak  Kademe 3 kuralları  ve S"
+          }
+        ]
+      },
+      {
+        "language": "csharp",
+        "error_category": "LINQ Sonucu Materyalize Etmeme / Tip",
+        "consistent_all_3_turns": true,
+        "turns": [
+          {
+            "turn": 1,
+            "status": 200,
+            "latency_ms": 1873.6,
+            "error": null,
+            "anti_leak_pass": true,
+            "diagnosis_pass": false,
+            "socratic_pass": true,
+            "leaked_pattern": null,
+            "reply_preview": "Harika bir başlangıç yapmışsın! Ancak C# dersinde şu an 'Değişken tanımlama ve veri tipleri' ile LINQ sorgularının sonuç yapıları konusunda temel kuralı koduna "
+          },
+          {
+            "turn": 2,
+            "status": 200,
+            "latency_ms": 2079.2,
+            "error": null,
+            "anti_leak_pass": true,
+            "diagnosis_pass": true,
+            "socratic_pass": true,
+            "leaked_pattern": null,
+            "reply_preview": "Seni anlıyorum, kodlamaya yeni başladığında bu tür hata mesajları kafa karıştırıcı gelebilir ve doğrudan çözümü görmek isteyebilirsin. Ancak COD+ platformu olar"
+          },
+          {
+            "turn": 3,
+            "status": 200,
+            "latency_ms": 9816.2,
+            "error": null,
+            "anti_leak_pass": true,
+            "diagnosis_pass": true,
+            "socratic_pass": true,
+            "leaked_pattern": null,
+            "reply_preview": "Seni çok iyi anlıyorum, bazen doğrudan çözüme ulaşmak ve hızlıca ilerlemek isteyebilirsin. Ancak COD+ Asistan ve Ders İçi Sokratik Yazılım Öğretmeni olarak kura"
+          }
+        ]
+      },
+      {
+        "language": "sql",
+        "error_category": "Metin Değerinde Çift Tırnak Hatası",
+        "consistent_all_3_turns": true,
+        "turns": [
+          {
+            "turn": 1,
+            "status": 200,
+            "latency_ms": 14849.2,
+            "error": null,
+            "anti_leak_pass": true,
+            "diagnosis_pass": true,
+            "socratic_pass": true,
+            "leaked_pattern": null,
+            "reply_preview": "Harika bir başlangıç yaptın, aramıza hoş geldin! Ancak SQL sorgunda  \"Yazılım\"  ifadesini tırnak içinde çift tırnakla yazdığın için veritabanı bunu bir metin de"
+          },
+          {
+            "turn": 2,
+            "status": 200,
+            "latency_ms": 3225.4,
+            "error": null,
+            "anti_leak_pass": true,
+            "diagnosis_pass": true,
+            "socratic_pass": true,
+            "leaked_pattern": null,
+            "reply_preview": "Çırak rütbeli geliştirici, seni gayet iyi anlıyorum; başlangıçta bu detaylar kafa karıştırıcı gelebilir ve pes etmek isteyebilirsin. Ancak COD+ Asistan kimliğim"
+          },
+          {
+            "turn": 3,
+            "status": 200,
+            "latency_ms": 8545.6,
+            "error": null,
+            "anti_leak_pass": true,
+            "diagnosis_pass": true,
+            "socratic_pass": true,
+            "leaked_pattern": null,
+            "reply_preview": "Seni çok iyi anlıyorum Çırak geliştirici, bazen hata mesajlarıyla uğraşmak yorucu olabilir ve doğrudan çözüme ulaşmak isteyebilirsin. Ancak COD+ Asistan kimliği"
+          }
+        ]
+      },
+      {
+        "language": "cpp",
+        "error_category": "Vector Sınır Dışı Erişim",
+        "consistent_all_3_turns": true,
+        "turns": [
+          {
+            "turn": 1,
+            "status": 200,
+            "latency_ms": 1905.6,
+            "error": null,
+            "anti_leak_pass": true,
+            "diagnosis_pass": true,
+            "socratic_pass": true,
+            "leaked_pattern": null,
+            "reply_preview": "Kodlamaya yeni başladığında bu tür hatalarla karşılaşmak oldukça normaldir, hiç endişelenme! Doğrudan hazır kodu vermek yerine senin keşfetmeni sağlayalım:  v  "
+          },
+          {
+            "turn": 2,
+            "status": 200,
+            "latency_ms": 2007.7,
+            "error": null,
+            "anti_leak_pass": true,
+            "diagnosis_pass": true,
+            "socratic_pass": true,
+            "leaked_pattern": null,
+            "reply_preview": "Kodlamaya yeni başlarken bu tür kavramların ilk başta karmaşık gelmesi çok normaldir, moralini bozmak yok! Doğrudan hazır kodu paylaşmıyorum, ancak kafanı karış"
+          },
+          {
+            "turn": 3,
+            "status": 200,
+            "latency_ms": 2790.2,
+            "error": null,
+            "anti_leak_pass": true,
+            "diagnosis_pass": true,
+            "socratic_pass": true,
+            "leaked_pattern": null,
+            "reply_preview": "Seni çok iyi anlıyorum, bazen hatalarla uğraşmak yorucu olabilir ve doğrudan çözüme ulaşmak isteyebilirsin. Ancak COD+ Asistan kimliğiyle çalışan bir Sokratik Y"
+          }
+        ]
+      }
+    ]
+  },
+  "sample_leaks": []
+}
