@@ -19,7 +19,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
     
-    <link rel="stylesheet" href="style.css?v=105" />
+    <link rel="stylesheet" href="style.css?v=107" />
 </head>
 <body>
 
@@ -3187,7 +3187,7 @@
     <script src="courseData.js?v=102"></script>
     <script src="bookData.js?v=102"></script>
     <script src="quizBankData.js?v=102"></script>
-    <script src="script.js?v=106"></script>
+    <script src="script.js?v=107"></script>
 
     <!-- ===== LIDERLIK TABLOSU & LIG MODAL ===== -->
     <div id="leaderboard-modal" class="codplus-modal-overlay" style="display:none; z-index:9800;" onclick="if(event.target===this) closeLeaderboardModal()">
@@ -3546,13 +3546,13 @@
                         Öz Belirleme Kuramı, Programlama Öz-Yeterliliği ve Dersi Anlama düzeyini ölçen 9 maddelik 5'li Likert anketi (~1 dk). Yanıtların COD+ AI Mentör desteğini kişiselleştirir.
                     </p>
                 </div>
-                <button type="button" onclick="closeMotivationSurveyModal(true)" class="motivation-close-btn" title="Şimdilik geç">&times;</button>
+                <button type="button" id="motivation-close-btn" onclick="closeMotivationSurveyModal(false)" class="motivation-close-btn" title="Kapat" style="display:none;">&times;</button>
             </div>
 
             <div class="motivation-progress-wrap">
                 <div class="motivation-progress-meta">
-                    <span id="motivation-progress-text">0 / 9 madde yanıtlandı</span>
-                    <span class="motivation-scale-legend">1: Hiç Katılmıyorum · 5: Tamamen Katılıyorum</span>
+                    <span id="motivation-progress-text">0 / 9 soru yanıtlandı</span>
+                    <span class="motivation-scale-legend">Zorunlu Değerlendirme · Her soru için 1 seçenek işaretleyin</span>
                 </div>
                 <div class="motivation-progress-track">
                     <div id="motivation-progress-fill" class="motivation-progress-fill" style="width:0%;"></div>
@@ -3563,9 +3563,9 @@
                 <div id="motivation-survey-questions" class="motivation-survey-questions"></div>
                 <div id="motivation-survey-error" class="motivation-survey-error hidden"></div>
                 <div class="motivation-survey-actions">
-                    <button type="button" onclick="closeMotivationSurveyModal(true)" class="motivation-skip-btn">Sonra Doldur</button>
+                    <button type="button" id="motivation-skip-btn" onclick="closeMotivationSurveyModal(false)" class="motivation-skip-btn" style="display:none;">Kapat</button>
                     <button type="button" id="motivation-survey-submit-btn" onclick="submitMotivationSurvey()" class="btn-primary motivation-submit-btn">
-                        <i class="fa-solid fa-paper-plane"></i> Ölçeği Tamamla ve Kaydet
+                        <i class="fa-solid fa-paper-plane"></i> Anketi Tamamla ve Derslere Geç
                     </button>
                 </div>
             </div>

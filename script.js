@@ -22629,11 +22629,11 @@ if (typeof document !== "undefined") {
    ========================================================================== */
 const MOTIVATION_SURVEY_STORAGE_KEY = "codplus_motivation_surveys_v1";
 const MOTIVATION_LIKERT_LABELS = [
-    { val: 1, short: "Hiç Katılmıyorum" },
-    { val: 2, short: "Katılmıyorum" },
-    { val: 3, short: "Kararsızım" },
-    { val: 4, short: "Katılıyorum" },
-    { val: 5, short: "Tamamen" }
+    { val: 1, label: "Hiç Katılmıyorum" },
+    { val: 2, label: "Katılmıyorum" },
+    { val: 3, label: "Kararsızım" },
+    { val: 4, label: "Katılıyorum" },
+    { val: 5, label: "Tamamen Katılıyorum" }
 ];
 
 const MOTIVATION_SURVEY_SECTIONS = [
@@ -22671,7 +22671,7 @@ const MOTIVATION_SURVEY_SECTIONS = [
 
 let activeMotivationSurveyPhase = "pre_test";
 let activeMotivationAnswers = {};
-let motivationSurveyDismissedThisSession = false;
+let activeMotivationSurveyMandatory = false;
 let motivationPostTestQueued = false;
 
 function getMotivationSurveyStoreKey() {
@@ -22754,11 +22754,11 @@ function renderMotivationSurveyQuestions() {
                 <div class="motivation-item-text"><strong>${idx}.</strong> ${item.text}</div>
                 <div class="motivation-likert-group">`;
             for (const opt of MOTIVATION_LIKERT_LABELS) {
-                const sel = currentVal === opt.val ? " selected" : "";
-                html += `<button type="button" class="motivation-likert-btn${sel}" data-qkey="${item.key}" data-qval="${opt.val}" onclick="selectMotivationLikert('${item.key}', ${opt.val})">
-                    <strong>${opt.val}</strong>
-                    <span>${opt.short}</span>
-                </button>`;
+                const isSel = currentVal === opt.val;
+                html += `<label class="motivation-radio-opt${isSel ? " selected" : ""}" data-qkey="${item.key}" data-qval="${opt.val}">
+                    <input type="radio" name="mot_q_${item.key}" value="${opt.val}" ${isSel ? "checked" : ""} onchange="selectMotivationLikert('${item.key}', ${opt.val})">
+                    <span>${opt.label}</span>
+                </label>`;
             }
             html += `</div></div>`;
             idx++;
@@ -22774,25 +22774,26 @@ function updateMotivationProgressUI() {
     const pct = Math.round((answeredCount / 9) * 100);
     const textEl = document.getElementById("motivation-progress-text");
     const fillEl = document.getElementById("motivation-progress-fill");
-    if (textEl) textEl.innerText = `${answeredCount} / 9 madde yanıtlandı`;
+    if (textEl) textEl.innerText = `${answeredCount} / 9 soru yanıtlandı`;
     if (fillEl) fillEl.style.width = `${pct}%`;
 }
 
 function selectMotivationLikert(key, val) {
     activeMotivationAnswers[key] = Number(val);
-    const btns = document.querySelectorAll(`.motivation-likert-btn[data-qkey="${key}"]`);
-    btns.forEach((btn) => {
-        btn.classList.toggle("selected", Number(btn.getAttribute("data-qval")) === Number(val));
+    const labels = document.querySelectorAll(`.motivation-radio-opt[data-qkey="${key}"]`);
+    labels.forEach((lbl) => {
+        lbl.classList.toggle("selected", Number(lbl.getAttribute("data-qval")) === Number(val));
     });
     const errEl = document.getElementById("motivation-survey-error");
     if (errEl) errEl.classList.add("hidden");
     updateMotivationProgressUI();
 }
 
-function openMotivationSurveyModal(phase = "pre_test") {
+function openMotivationSurveyModal(phase = "pre_test", mandatory = false) {
     const modal = document.getElementById("motivation-survey-modal");
     if (!modal) return;
     activeMotivationSurveyPhase = phase === "post_test" ? "post_test" : "pre_test";
+    activeMotivationSurveyMandatory = !!mandatory;
     activeMotivationAnswers = {};
 
     const badge = document.getElementById("motivation-survey-phase-badge");
@@ -22801,24 +22802,29 @@ function openMotivationSurveyModal(phase = "pre_test") {
     const formWrap = document.getElementById("motivation-survey-form-wrap");
     const resultWrap = document.getElementById("motivation-survey-result");
     const errEl = document.getElementById("motivation-survey-error");
+    const closeBtn = document.getElementById("motivation-close-btn");
+    const skipBtn = document.getElementById("motivation-skip-btn");
+
+    if (closeBtn) closeBtn.style.display = activeMotivationSurveyMandatory ? "none" : "inline-flex";
+    if (skipBtn) skipBtn.style.display = activeMotivationSurveyMandatory ? "none" : "inline-flex";
 
     if (badge) {
         badge.classList.toggle("post-phase", activeMotivationSurveyPhase === "post_test");
         badge.innerText = activeMotivationSurveyPhase === "post_test"
-            ? "Son Değerlendirme · Gelişim Ölçeği (Post-Test)"
-            : "Ön Değerlendirme · Giriş Ölçeği (Pre-Test)";
+            ? "Son Değerlendirme · Zorunlu Gelişim Anketi"
+            : "Ön Değerlendirme · Zorunlu Giriş Anketi";
     }
     if (title) {
         title.innerHTML = `<i class="fa-solid fa-clipboard-check" style="color:#38bdf8;"></i> ${
             activeMotivationSurveyPhase === "post_test"
-                ? "Öğrenme Gelişimi & Öz-Yeterlilik Son-Testi"
-                : "Motivasyon & Öz-Yeterlilik Giriş Ölçeği"
+                ? "Öğrenme Gelişimi & Öz-Yeterlilik Anketi"
+                : "Motivasyon & Öz-Yeterlilik Giriş Anketi"
         }`;
     }
     if (subtitle) {
         subtitle.innerText = activeMotivationSurveyPhase === "post_test"
-            ? "İlk derslerini ve mini projeni tamamladın! Ön-test puanlarınla karşılaştırmalı gelişimini görmek için 9 maddelik 5'li Likert ölçeğini yanıtla."
-            : "Derslere başlamadan önce mevcut öğrenme motivasyonunu ve programlama öz-yeterliliğini ölçen 9 maddelik 5'li Likert ölçeği (~1 dk).";
+            ? "İlk derslerini ve mini projeni tamamladın! Gelişimini ölçmek için aşağıdaki 9 anket sorusunu yanıtlayıp devam et."
+            : "Derslere başlamadan önce aşağıdaki 9 kısa anket sorusunu yanıtlaman gerekiyor. Her ifade için sana en uygun seçeneği işaretle.";
     }
     if (formWrap) formWrap.classList.remove("hidden");
     if (resultWrap) {
@@ -22831,12 +22837,18 @@ function openMotivationSurveyModal(phase = "pre_test") {
     modal.classList.remove("hidden");
 }
 
-function closeMotivationSurveyModal(markDismissed = false) {
+function closeMotivationSurveyModal(forceAllow = false) {
+    if (activeMotivationSurveyMandatory && !forceAllow) {
+        const errEl = document.getElementById("motivation-survey-error");
+        if (errEl) {
+            errEl.innerText = "Bu anket zorunludur. Devam etmek için lütfen tüm soruları yanıtlayıp gönderin.";
+            errEl.classList.remove("hidden");
+        }
+        return;
+    }
+    activeMotivationSurveyMandatory = false;
     const modal = document.getElementById("motivation-survey-modal");
     if (modal) modal.classList.add("hidden");
-    if (markDismissed) {
-        motivationSurveyDismissedThisSession = true;
-    }
 }
 
 async function submitMotivationSurvey() {
@@ -22951,7 +22963,7 @@ function renderMotivationSurveyResult(rec, delta) {
             COD+ AI Mentör, geri bildirim düzeyini bu profile göre uyarlayacaktır. Sonuçlarını istediğin zaman Profilinden inceleyebilirsin.
         </p>
         <div style="display:flex; justify-content:center;">
-            <button type="button" class="btn-primary" onclick="closeMotivationSurveyModal(false)" style="width:auto; padding:10px 26px; border-radius:12px; font-size:14px;">
+            <button type="button" class="btn-primary" onclick="closeMotivationSurveyModal(true)" style="width:auto; padding:10px 26px; border-radius:12px; font-size:14px;">
                 <i class="fa-solid fa-rocket"></i> Derslere Devam Et
             </button>
         </div>
@@ -22960,13 +22972,12 @@ function renderMotivationSurveyResult(rec, delta) {
 }
 
 function maybeOpenPreTestSurvey() {
-    if (motivationSurveyDismissedThisSession) return;
     if (!userProfile || !userProfile.isLoggedIn) return;
     if (userProfile.role === "danisman") return;
     const localAll = getLocalMotivationSurveys();
     if (localAll && localAll.pre_test) return;
 
-    // Sync from backend first if logged in with JWT, otherwise open pre-test immediately
+    // Sync from backend first if logged in with JWT, otherwise open mandatory pre-test immediately
     if (typeof getCodPlusJwtToken === "function" && getCodPlusJwtToken() && typeof codplusApiFetch === "function") {
         codplusApiFetch("/api/surveys/motivation/me")
             .then((res) => {
@@ -22976,17 +22987,13 @@ function maybeOpenPreTestSurvey() {
                     renderProfileMotivationCard();
                     return;
                 }
-                if (!motivationSurveyDismissedThisSession) {
-                    openMotivationSurveyModal("pre_test");
-                }
+                openMotivationSurveyModal("pre_test", true);
             })
             .catch(() => {
-                if (!motivationSurveyDismissedThisSession) {
-                    openMotivationSurveyModal("pre_test");
-                }
+                openMotivationSurveyModal("pre_test", true);
             });
     } else {
-        openMotivationSurveyModal("pre_test");
+        openMotivationSurveyModal("pre_test", true);
     }
 }
 
@@ -23003,12 +23010,12 @@ function maybeQueuePostTestSurvey(lessonId, isMiniProject) {
             const onCloseCheck = setInterval(() => {
                 if (celebModal.classList.contains("hidden")) {
                     clearInterval(onCloseCheck);
-                    openMotivationSurveyModal("post_test");
+                    openMotivationSurveyModal("post_test", true);
                 }
             }, 600);
             setTimeout(() => clearInterval(onCloseCheck), 60000);
         } else {
-            openMotivationSurveyModal("post_test");
+            openMotivationSurveyModal("post_test", true);
         }
     }, 900);
 }
