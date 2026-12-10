@@ -364,8 +364,9 @@ async function syncBackendSessionData() {
 
         if (projRes.status === "fulfilled" && projRes.value && Array.isArray(projRes.value.projects)) {
             const mappedProjects = projRes.value.projects.map(mapBackendProjectToFrontend).filter(Boolean);
-            if (mappedProjects.length > 0 && typeof saveProjects === "function") {
+            if (typeof saveProjects === "function") {
                 saveProjects(mappedProjects);
+                if (typeof renderProjects === "function") renderProjects();
             }
         }
 
@@ -2067,6 +2068,9 @@ function switchView(viewName) {
         applyResponsiveIdeLayout(false);
     } else if (viewName === 'lesson') {
         applyResponsiveIdeLayout(true);
+    } else if (viewName === 'projects') {
+        if (typeof renderProjects === 'function') renderProjects();
+        if (typeof refreshProjectsFromBackend === 'function') refreshProjectsFromBackend();
     } else if (viewName === 'tasks') {
         if (typeof renderTasks === 'function') renderTasks();
         if (typeof refreshTasksFromBackend === 'function') refreshTasksFromBackend();
@@ -2092,6 +2096,9 @@ function switchView(viewName) {
         }
     } else if (viewName === 'projects') {
         renderProjects();
+    } else if (viewName === 'projects') {
+        if (typeof renderProjects === 'function') renderProjects();
+        if (typeof refreshProjectsFromBackend === 'function') refreshProjectsFromBackend();
     } else if (viewName === 'tasks') {
         renderTasks();
     }
@@ -24763,4 +24770,17 @@ if (typeof window !== "undefined") {
             }
         }
     });
+}
+
+
+async function refreshProjectsFromBackend() {
+    if (!getCodPlusJwtToken()) return;
+    try {
+        const res = await codplusApiFetch("/api/projects", { method: "GET" });
+        if (res && Array.isArray(res.projects)) {
+            const mapped = res.projects.map(mapBackendProjectToFrontend).filter(Boolean);
+            saveProjects(mapped);
+            if (typeof renderProjects === "function") renderProjects();
+        }
+    } catch (_) {}
 }
