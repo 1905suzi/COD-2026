@@ -68,21 +68,106 @@ function getSmtpTransporter() {
   return _cachedTransporter;
 }
 
-function wrapEmailLayout(title, bodyHtml) {
+const EMAIL_THEMES = {
+  welcome: {
+    accent: '#38bdf8',
+    accent2: '#6366f1',
+    badgeBg: 'rgba(56,189,248,0.16)',
+    badgeBorder: 'rgba(56,189,248,0.45)',
+    badgeText: '#7dd3fc',
+    badgeLabel: '🚀 HOŞ GELDİN',
+    cardBg: '#0b1120',
+    border: '#1e293b',
+  },
+  otp: {
+    accent: '#f59e0b',
+    accent2: '#fbbf24',
+    badgeBg: 'rgba(245,158,11,0.16)',
+    badgeBorder: 'rgba(251,191,36,0.45)',
+    badgeText: '#fde68a',
+    badgeLabel: '🔐 GÜVENLİK DOĞRULAMA',
+    cardBg: '#12101a',
+    border: '#33291a',
+  },
+  nudge_violet: {
+    accent: '#a855f7',
+    accent2: '#ec4899',
+    badgeBg: 'rgba(168,85,247,0.18)',
+    badgeBorder: 'rgba(192,132,252,0.45)',
+    badgeText: '#e9d5ff',
+    badgeLabel: '🔥 SERİ HATIRLATMA',
+    cardBg: '#110d1f',
+    border: '#2e1f47',
+  },
+  nudge_coral: {
+    accent: '#f43f5e',
+    accent2: '#fb923c',
+    badgeBg: 'rgba(244,63,94,0.16)',
+    badgeBorder: 'rgba(251,113,133,0.45)',
+    badgeText: '#fecdd3',
+    badgeLabel: '⚡ ACİL KOD ÇAĞRISI',
+    cardBg: '#180d14',
+    border: '#3f1d2b',
+  },
+  nudge_teal: {
+    accent: '#14b8a6',
+    accent2: '#38bdf8',
+    badgeBg: 'rgba(20,184,166,0.16)',
+    badgeBorder: 'rgba(45,212,191,0.45)',
+    badgeText: '#99f6e4',
+    badgeLabel: '🤖 COD+ AI MENTÖR',
+    cardBg: '#09171a',
+    border: '#163a40',
+  },
+  task_assigned: {
+    accent: '#0ea5e9',
+    accent2: '#3b82f6',
+    badgeBg: 'rgba(14,165,233,0.16)',
+    badgeBorder: 'rgba(56,189,248,0.45)',
+    badgeText: '#bae6fd',
+    badgeLabel: '📌 YENİ GÖREV ATANDI',
+    cardBg: '#0a1426',
+    border: '#1d3557',
+  },
+  task_completed: {
+    accent: '#10b981',
+    accent2: '#34d399',
+    badgeBg: 'rgba(16,185,129,0.16)',
+    badgeBorder: 'rgba(52,211,153,0.45)',
+    badgeText: '#a7f3d0',
+    badgeLabel: '✅ GÖREV TAMAMLANDI',
+    cardBg: '#081a15',
+    border: '#164236',
+  },
+};
+
+function wrapEmailLayout(title, bodyHtml, themeKey = 'welcome') {
+  const t = EMAIL_THEMES[themeKey] || EMAIL_THEMES.welcome;
   return `
-    <div style="font-family:'Segoe UI',Arial,sans-serif;max-width:580px;margin:0 auto;padding:26px;background:#0f172a;color:#f8fafc;border-radius:18px;border:1px solid #1e293b;">
-      <div style="display:flex;align-items:center;gap:8px;margin-bottom:14px;">
-        <span style="display:inline-block;background:linear-gradient(135deg,#0284c7,#6366f1);color:#fff;font-weight:800;font-size:13px;padding:4px 11px;border-radius:999px;">COD+ 2026</span>
+    <div style="background:#050814;padding:24px 12px;font-family:'Segoe UI',Inter,Arial,sans-serif;">
+      <div style="max-width:580px;margin:0 auto;background:${t.cardBg};color:#f8fafc;border-radius:20px;border:1px solid ${t.border};overflow:hidden;box-shadow:0 18px 44px rgba(0,0,0,0.45);">
+        <div style="height:5px;background:linear-gradient(90deg,${t.accent},${t.accent2});"></div>
+        <div style="padding:26px 26px 22px;">
+          <table width="100%" cellpadding="0" cellspacing="0" style="margin-bottom:16px;">
+            <tr>
+              <td style="vertical-align:middle;">
+                <span style="display:inline-block;background:linear-gradient(135deg,${t.accent},${t.accent2});color:#ffffff;font-weight:800;font-size:12.5px;padding:5px 12px;border-radius:999px;letter-spacing:0.4px;">&lt;/&gt; COD+ 2026</span>
+              </td>
+              <td align="right" style="vertical-align:middle;">
+                <span style="display:inline-block;background:${t.badgeBg};border:1px solid ${t.badgeBorder};color:${t.badgeText};font-weight:700;font-size:11px;padding:4px 10px;border-radius:999px;">${t.badgeLabel}</span>
+              </td>
+            </tr>
+          </table>
+          <h2 style="color:#f8fafc;margin:0 0 14px;font-size:21px;line-height:1.35;font-weight:800;">${title}</h2>
+          <div style="font-size:14.5px;line-height:1.7;color:#cbd5e1;">
+            ${bodyHtml}
+          </div>
+          <div style="margin-top:24px;padding-top:16px;border-top:1px solid ${t.border};font-size:12px;color:#64748b;">
+            <strong style="color:#94a3b8;">COD+ 2026</strong> · Oyunlaştırılmış Sokratik Yazılım Eğitim Platformu ·
+            <a href="${APP_URL}" style="color:${t.accent};text-decoration:none;font-weight:600;">Platformu Aç →</a>
+          </div>
+        </div>
       </div>
-      <h2 style="color:#38bdf8;margin:0 0 12px;font-size:21px;line-height:1.3;">${title}</h2>
-      <div style="font-size:14.5px;line-height:1.65;color:#cbd5e1;">
-        ${bodyHtml}
-      </div>
-      <hr style="border:none;border-top:1px solid #1e293b;margin:22px 0 14px;" />
-      <p style="font-size:12px;color:#64748b;margin:0;">
-        COD+ Oyunlaştırılmış Sokratik Yazılım Eğitim Platformu ·
-        <a href="${APP_URL}" style="color:#38bdf8;text-decoration:none;">Platforma Git</a>
-      </p>
     </div>
   `;
 }
@@ -213,20 +298,27 @@ async function sendEmail({ to, subject, html, emailType = 'general', userId = nu
   }
 }
 
-// 1. Hoş Geldin Maili
+// 1. Hoş Geldin Maili (Kozmik Mavi / İndigo Tema)
 async function sendWelcomeEmail({ to, username, role = 'ogrenci', userId = null }) {
   const safeName = escapeHtml(username || 'Geliştirici');
   const isMentor = String(role).toLowerCase() === 'danisman';
   const subject = "COD+'a Hoş Geldin! Kodlama Yolculuğun Başladı 🚀";
   const body = `
-    <p>Merhaba <strong>${safeName}</strong>,</p>
-    <p><strong>COD+ 2026</strong> hesabın başarıyla oluşturuldu! ${
+    <p style="margin:0 0 12px;">Merhaba <strong style="color:#f8fafc;">${safeName}</strong>,</p>
+    <p style="margin:0 0 16px;"><strong style="color:#7dd3fc;">COD+ 2026</strong> hesabın başarıyla oluşturuldu! ${
       isMentor
         ? 'Danışman & Mentör panelinden öğrenci ekiplerini, görevlerini ve gelişim istatistiklerini anlık takip edebilirsin.'
         : 'Seni bekleyen 310 etkileşimli ders, 7 programlama dili, Sokratik AI Mentör ve gerçek ekip projeleriyle kodlamayı eğlenerek öğreneceksin.'
     }</p>
-    <p style="margin-top:20px;">
-      <a href="${APP_URL}" style="display:inline-block;padding:12px 24px;background:linear-gradient(135deg,#0284c7,#6366f1);color:#ffffff;text-decoration:none;border-radius:11px;font-weight:700;">
+    <table width="100%" cellpadding="0" cellspacing="0" style="margin:14px 0 20px;">
+      <tr>
+        <td style="padding:10px 12px;background:rgba(56,189,248,0.08);border:1px solid rgba(56,189,248,0.25);border-radius:12px;font-size:13px;color:#e0f2fe;">
+          ✨ <strong>310 Ders &amp; 7 Dil</strong> · 🤖 <strong>Sokratik AI Mentör</strong> · 🚀 <strong>Canlı Ekip Projeleri</strong>
+        </td>
+      </tr>
+    </table>
+    <p style="margin:0;">
+      <a href="${APP_URL}" style="display:inline-block;padding:12px 26px;background:linear-gradient(135deg,#0284c7,#6366f1);color:#ffffff;text-decoration:none;border-radius:12px;font-weight:700;font-size:14px;">
         Hemen COD+'a Gir →
       </a>
     </p>
@@ -234,71 +326,80 @@ async function sendWelcomeEmail({ to, username, role = 'ogrenci', userId = null 
   return sendEmail({
     to,
     subject,
-    html: wrapEmailLayout("COD+'a Hoş Geldin! 🚀", body),
+    html: wrapEmailLayout("COD+'a Hoş Geldin! 🚀", body, 'welcome'),
     emailType: 'welcome',
     userId,
   });
 }
 
-// 2. Şifremi Unuttum — Tek Kullanımlık 6 Haneli Kod
+// 2. Şifremi Unuttum — Tek Kullanımlık 6 Haneli Kod (Güvenlik Altın / Kehribar Tema)
 async function sendPasswordResetCodeEmail({ to, username, code, userId = null }) {
   const safeName = escapeHtml(username || 'Kullanıcı');
   const safeCode = escapeHtml(code);
   const subject = `🔐 COD+ Tek Kullanımlık Şifre Yenileme Kodun: ${safeCode}`;
   const body = `
-    <p>Merhaba <strong>${safeName}</strong>,</p>
-    <p>COD+ hesabın için şifre yenileme talebi aldık. Aşağıdaki <strong>tek kullanımlık kodu</strong> ekrana girerek hemen yeni şifreni belirleyebilir ve sisteme devam edebilirsin:</p>
-    <div style="text-align:center;margin:22px 0;">
-      <span style="display:inline-block;font-size:32px;letter-spacing:8px;font-weight:800;color:#38bdf8;background:#090d16;border:2px dashed #38bdf8;padding:14px 26px;border-radius:14px;">
-        ${safeCode}
-      </span>
+    <p style="margin:0 0 12px;">Merhaba <strong style="color:#f8fafc;">${safeName}</strong>,</p>
+    <p style="margin:0 0 18px;">COD+ hesabın için şifre yenileme talebi aldık. Aşağıdaki <strong style="color:#fde68a;">tek kullanımlık 6 haneli kodu</strong> ekrana girerek hemen yeni şifreni belirleyebilirsin:</p>
+    <div style="text-align:center;margin:20px 0;padding:18px;background:rgba(245,158,11,0.09);border:1px solid rgba(251,191,36,0.45);border-radius:16px;">
+      <div style="font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#fcd34d;margin-bottom:6px;font-weight:700;">Tek Kullanımlık Doğrulama Kodu</div>
+      <div style="font-family:'Courier New',monospace;font-size:34px;letter-spacing:10px;font-weight:900;color:#ffffff;">${safeCode}</div>
     </div>
-    <p style="font-size:13px;color:#94a3b8;">⏱️ Bu kod <strong>15 dakika</strong> boyunca geçerlidir ve yalnızca 1 kez kullanılabilir. Bu talebi sen yapmadıysan bu e-postayı görmezden gelebilirsin.</p>
+    <p style="font-size:12.5px;color:#94a3b8;margin:0;">⏱️ Bu kod <strong style="color:#fde68a;">15 dakika</strong> geçerlidir ve yalnızca 1 kez kullanılabilir. Bu talebi sen yapmadıysan güvenle görmezden gelebilirsin.</p>
   `;
   return sendEmail({
     to,
     subject,
-    html: wrapEmailLayout('Tek Kullanımlık Şifre Yenileme Kodu 🔐', body),
+    html: wrapEmailLayout('Şifre Yenileme Kodun Hazır 🔐', body, 'otp'),
     emailType: 'password_reset_otp',
     userId,
   });
 }
 
-// 3. Birkaç Gün Girmeyen Kullanıcıya Eğlenceli / Samimi / Hafif Zorba Motivasyon Mailleri
+// 3. Birkaç Gün Girmeyen Kullanıcıya Eğlenceli / Samimi / Hafif Zorba Motivasyon Mailleri (Her Mailde Farklı Neon Tema!)
 const PLAYFUL_NUDGE_TEMPLATES = [
   {
+    theme: 'nudge_violet',
+    btnBg: 'linear-gradient(135deg,#9333ea,#ec4899)',
     subject: '👀 Kodların seni soruyor... Neredesin?',
     title: 'İki satır kod yazmaya üşendin mi yoksa? 😏',
     body: (name, days) =>
-      `<p>Selam <strong>${name}</strong>,</p><p>Tam <strong>${days} gündür</strong> ortalarda yoksun! HTML etiketlerin kendi kendine kapanmaya çalışıyor, CSS'in ortalanamıyor diye ağlıyor. Gel de şu 5 dakikalık dersi bitir, arkadaşların seni XP sıralamasında geçti bile! 🔥</p>`,
+      `<p style="margin:0 0 12px;">Selam <strong style="color:#f8fafc;">${name}</strong>,</p><p style="margin:0 0 16px;">Tam <strong style="color:#e9d5ff;">${days} gündür</strong> ortalarda yoksun! HTML etiketlerin kendi kendine kapanmaya çalışıyor, CSS'in ortalanamıyor diye ağlıyor. Gel de şu 5 dakikalık dersi bitir, arkadaşların seni XP sıralamasında geçti bile! 🔥</p>`,
     cta: 'Hemen Dön ve Seriyi Kurtar 🚀',
   },
   {
+    theme: 'nudge_coral',
+    btnBg: 'linear-gradient(135deg,#e11d48,#f97316)',
     subject: '💀 Serin eriyor, elmasların bavulunu topladı!',
     title: 'Böyle mi anlaşmıştık şampiyon? 🤨',
     body: (name, days) =>
-      `<p>Hey <strong>${name}</strong>,</p><p><strong>${days} gündür</strong> COD+'a uğramadın. Bu gidişle "Kod Yazacağım" sözün pazartesi başlanan diyetlere dönecek! 😅 Hadi bahane yok, sadece 1 ders çözüp elmaslarını topla.</p>`,
+      `<p style="margin:0 0 12px;">Hey <strong style="color:#f8fafc;">${name}</strong>,</p><p style="margin:0 0 16px;"><strong style="color:#fecdd3;">${days} gündür</strong> COD+'a uğramadın. Bu gidişle "Kod Yazacağım" sözün pazartesi başlanan diyetlere dönecek! 😅 Hadi bahane yok, sadece 1 ders çözüp elmaslarını topla.</p>`,
     cta: '1 Dersle Sahalara Dön 💎',
   },
   {
+    theme: 'nudge_teal',
+    btnBg: 'linear-gradient(135deg,#0d9488,#0284c7)',
     subject: '🤖 COD+ AI Mentör kapıda bekliyor (biraz trip atıyor)',
     title: 'Bizi unuttun mu yoksa? 🥺',
     body: (name, days) =>
-      `<p>Merhaba <strong>${name}</strong>,</p><p><strong>${days} gündür</strong> bana hiç hata sormadın, kendimi işsiz hissediyorum! Gel de birlikte bir ders çözelim, söz cevabı hemen söylemeyeceğim ama çok güzel ipuçları vereceğim 😉</p>`,
+      `<p style="margin:0 0 12px;">Merhaba <strong style="color:#f8fafc;">${name}</strong>,</p><p style="margin:0 0 16px;"><strong style="color:#99f6e4;">${days} gündür</strong> bana hiç hata sormadın, kendimi işsiz hissediyorum! Gel de birlikte bir ders çözelim, söz cevabı hemen söylemeyeceğim ama çok güzel ipuçları vereceğim 😉</p>`,
     cta: 'AI Mentörü Sevindir 🤖',
   },
   {
+    theme: 'nudge_coral',
+    btnBg: 'linear-gradient(135deg,#f43f5e,#fb923c)',
     subject: '🚨 Acil Durum: Bugün de kod yazmazsan klavyen küsecek!',
     title: 'Kısa bir mola dedik, tatile çıktın! 🏖️',
     body: (name, days) =>
-      `<p>Selam <strong>${name}</strong>,</p><p>Tam <strong>${days} gündür</strong> tek satır kod yazmadın. Her gün sadece 5 dakika ayırmak bile seni rakiplerinin önüne geçirir. Kahveni al, tek tıkla kaldığın yerden devam et!</p>`,
+      `<p style="margin:0 0 12px;">Selam <strong style="color:#f8fafc;">${name}</strong>,</p><p style="margin:0 0 16px;">Tam <strong style="color:#fecdd3;">${days} gündür</strong> tek satır kod yazmadın. Her gün sadece 5 dakika ayırmak bile seni rakiplerinin önüne geçirir. Kahveni al, tek tıkla kaldığın yerden devam et!</p>`,
     cta: 'Kaldığım Yerden Devam Et ⚡',
   },
   {
+    theme: 'nudge_violet',
+    btnBg: 'linear-gradient(135deg,#7c3aed,#ec4899)',
     subject: '🏆 Rakiplerin lig atlıyor, sen hâlâ izliyor musun?',
     title: 'Liderlik tablosu seni özledi! 🔥',
     body: (name, days) =>
-      `<p>Hey <strong>${name}</strong>,</p><p><strong>${days} günlük</strong> sessizliği bozma vakti geldi. Küçük bir ders + 1 mini test ile hem +50 XP hem +10 Elmas cebinde. Haydi göster kendini!</p>`,
+      `<p style="margin:0 0 12px;">Hey <strong style="color:#f8fafc;">${name}</strong>,</p><p style="margin:0 0 16px;"><strong style="color:#e9d5ff;">${days} günlük</strong> sessizliği bozma vakti geldi. Küçük bir ders + 1 mini test ile hem +50 XP hem +10 Elmas cebinde. Haydi göster kendini!</p>`,
     cta: 'XP Avına Başla ⭐',
   },
 ];
@@ -308,8 +409,8 @@ async function sendInactivityNudgeEmail({ to, username, daysInactive = 3, userId
   const safeName = escapeHtml(username || 'Geliştirici');
   const htmlBody = `
     ${tpl.body(safeName, Math.max(2, Number(daysInactive) || 2))}
-    <p style="margin-top:20px;">
-      <a href="${APP_URL}" style="display:inline-block;padding:12px 24px;background:linear-gradient(135deg,#0284c7,#6366f1);color:#ffffff;text-decoration:none;border-radius:11px;font-weight:700;">
+    <p style="margin:18px 0 0;">
+      <a href="${APP_URL}" style="display:inline-block;padding:12px 26px;background:${tpl.btnBg};color:#ffffff;text-decoration:none;border-radius:12px;font-weight:700;font-size:14px;">
         ${tpl.cta}
       </a>
     </p>
@@ -317,13 +418,13 @@ async function sendInactivityNudgeEmail({ to, username, daysInactive = 3, userId
   return sendEmail({
     to,
     subject: tpl.subject,
-    html: wrapEmailLayout(tpl.title, htmlBody),
+    html: wrapEmailLayout(tpl.title, htmlBody, tpl.theme),
     emailType: 'inactivity_nudge',
     userId,
   });
 }
 
-// 4. Yeni Görev Atandığında Bildirim Maili
+// 4. Yeni Görev Atandığında Bildirim Maili (Elektrik Mavi Kanban Tema)
 async function sendTaskAssignedEmail({
   to,
   assigneeName,
@@ -338,19 +439,20 @@ async function sendTaskAssignedEmail({
   const safeProject = escapeHtml(projectTitle || 'COD+ Projesi');
   const safeTask = escapeHtml(taskTitle || 'Yeni Görev');
   const dueLine = dueDate
-    ? `<p>📅 <strong>Teslim Tarihi:</strong> ${escapeHtml(String(dueDate).slice(0, 10))}</p>`
+    ? `<div style="margin-top:8px;font-size:12.5px;color:#93c5fd;">📅 Teslim Tarihi: <strong>${escapeHtml(String(dueDate).slice(0, 10))}</strong></div>`
     : '';
   const subject = `📌 Yeni Görev Atandı: ${taskTitle} (${projectTitle})`;
   const body = `
-    <p>Merhaba <strong>${safeAssignee}</strong>,</p>
-    <p><strong>${safeAssigner}</strong> tarafından <strong>"${safeProject}"</strong> projesinde sana yeni bir görev atandı:</p>
-    <div style="background:#090d16;border-left:4px solid #38bdf8;padding:12px 16px;border-radius:10px;margin:14px 0;">
-      <div style="font-size:16px;font-weight:700;color:#f8fafc;">🎯 ${safeTask}</div>
+    <p style="margin:0 0 12px;">Merhaba <strong style="color:#f8fafc;">${safeAssignee}</strong>,</p>
+    <p style="margin:0 0 14px;"><strong style="color:#bae6fd;">${safeAssigner}</strong> tarafından <strong style="color:#f8fafc;">"${safeProject}"</strong> projesinde sana yeni bir görev atandı:</p>
+    <div style="background:rgba(14,165,233,0.1);border:1px solid rgba(56,189,248,0.35);border-radius:14px;padding:14px 16px;margin:14px 0 18px;">
+      <div style="font-size:11px;font-weight:700;color:#7dd3fc;letter-spacing:0.6px;margin-bottom:5px;">PROJE GÖREVİ</div>
+      <div style="font-size:16px;font-weight:800;color:#ffffff;">🎯 ${safeTask}</div>
+      ${dueLine}
     </div>
-    ${dueLine}
-    <p>Hemen görevini inceleyip kodlamaya başlayalım! 💪🚀</p>
-    <p style="margin-top:18px;">
-      <a href="${APP_URL}" style="display:inline-block;padding:11px 22px;background:linear-gradient(135deg,#0284c7,#6366f1);color:#ffffff;text-decoration:none;border-radius:11px;font-weight:700;">
+    <p style="margin:0 0 18px;">Hemen görevini inceleyip kodlamaya başlayalım! 💪🚀</p>
+    <p style="margin:0;">
+      <a href="${APP_URL}" style="display:inline-block;padding:12px 24px;background:linear-gradient(135deg,#0ea5e9,#2563eb);color:#ffffff;text-decoration:none;border-radius:12px;font-weight:700;font-size:14px;">
         Görev Panosuna Git →
       </a>
     </p>
@@ -358,7 +460,7 @@ async function sendTaskAssignedEmail({
   return sendEmail({
     to,
     subject,
-    html: wrapEmailLayout('Sana Yeni Bir Görev Atandı! 📌', body),
+    html: wrapEmailLayout('Sana Yeni Bir Görev Atandı! 📌', body, 'task_assigned'),
     emailType: 'task_assigned',
     userId,
   });
@@ -425,15 +527,16 @@ async function sendTaskCompletedEmails({
             : 'Ekip arkadaşının ilerlemesini proje panosundan görebilirsin.';
 
       const body = `
-        <p>Merhaba <strong>${escapeHtml(r.username || 'Ekip Üyesi')}</strong>,</p>
-        <p><strong>${safeActor}</strong>, <strong>"${safeProject}"</strong> projesindeki şu görevi <strong>${safeStatus}</strong>:</p>
-        <div style="background:#090d16;border-left:4px solid #10b981;padding:12px 16px;border-radius:10px;margin:14px 0;">
-          <div style="font-size:16px;font-weight:700;color:#f8fafc;">✅ ${safeTask}</div>
+        <p style="margin:0 0 12px;">Merhaba <strong style="color:#f8fafc;">${escapeHtml(r.username || 'Ekip Üyesi')}</strong>,</p>
+        <p style="margin:0 0 14px;"><strong style="color:#6ee7b7;">${safeActor}</strong>, <strong style="color:#f8fafc;">"${safeProject}"</strong> projesindeki şu görevi <strong>${safeStatus}</strong>:</p>
+        <div style="background:rgba(16,185,129,0.1);border:1px solid rgba(52,211,153,0.38);border-radius:14px;padding:14px 16px;margin:14px 0 16px;">
+          <div style="font-size:11px;font-weight:700;color:#6ee7b7;letter-spacing:0.6px;margin-bottom:5px;">TAMAMLANAN GÖREV</div>
+          <div style="font-size:16px;font-weight:800;color:#ffffff;">✅ ${safeTask}</div>
         </div>
         ${linksHtml}
-        <p>${roleNote}</p>
-        <p style="margin-top:18px;">
-          <a href="${APP_URL}" style="display:inline-block;padding:11px 22px;background:linear-gradient(135deg,#10b981,#0284c7);color:#ffffff;text-decoration:none;border-radius:11px;font-weight:700;">
+        <p style="margin:0 0 18px;">${roleNote}</p>
+        <p style="margin:0;">
+          <a href="${APP_URL}" style="display:inline-block;padding:12px 24px;background:linear-gradient(135deg,#10b981,#059669);color:#ffffff;text-decoration:none;border-radius:12px;font-weight:700;font-size:14px;">
             Projeyi Görüntüle →
           </a>
         </p>
@@ -442,7 +545,7 @@ async function sendTaskCompletedEmails({
       const res = await sendEmail({
         to: r.email,
         subject: `✅ Görev Güncellemesi: ${taskTitle} (${proj.title})`,
-        html: wrapEmailLayout('Ekip Görevi Tamamlandı! 🎉', body),
+        html: wrapEmailLayout('Ekip Görevi Tamamlandı! 🎉', body, 'task_completed'),
         emailType: 'task_completed',
         userId: r.id,
       });
