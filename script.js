@@ -12641,6 +12641,9 @@ function completeCurrentLesson() {
         ? `Tüm temelleri ustalıkla tamamladın! (+${earnedXp} XP, +${earnedGems} Elmas)`
         : `"${lesson.title}" dersini başarıyla tamamladın. +${earnedXp} XP ve +${earnedGems} Elmas kazandın!`;
     showCodPlusCelebration(title, baseDesc + (streakNote ? ` ${streakNote}` : ""));
+    if (typeof maybeQueueStreakGoalPrompt === 'function') {
+        maybeQueueStreakGoalPrompt();
+    }
     if (typeof maybeQueuePostTestSurvey === 'function') {
         maybeQueuePostTestSurvey(currentLessonId, isMiniProject);
     }
@@ -13531,21 +13534,13 @@ function renderShopModalContent() {
         }).join('');
 
         container.innerHTML = `
-            <div class="shop-section-box">
-                <div style="display:flex; justify-content:space-between; align-items:center; gap:8px;">
-                    <div>
-                        <div style="font-size:13.5px; font-weight:600; color:#f1f5f9;"><i class="fa-solid fa-bullseye" style="color:#93c5fd; margin-right:6px;"></i>Seri Hedefi Seç &amp; Elmas Kazan</div>
-                        <div style="font-size:11.5px; color:#94a3b8; margin-top:2px;">
-                            Direkt 14 gün seçersen <strong style="color:#cbd5e1;">+60 Elmas</strong>, 7→14 sırayla gidersen 25+50 Elmas kazanırsın.
-                        </div>
-                    </div>
-                    ${canClaimGoal ? `<button type="button" class="shop-buy-btn claim" onclick="claimStreakGoalReward()"><i class="fa-solid fa-gift"></i> Al (+${activeReward})</button>` : ''}
+            ${canClaimGoal ? `
+            <div class="shop-section-box" style="display:flex; justify-content:space-between; align-items:center; gap:10px; border-color:rgba(251,191,36,0.45); background:rgba(251,191,36,0.08);">
+                <div style="font-size:13px; color:#fde68a; font-weight:700;">
+                    <i class="fa-solid fa-fire"></i> ${activeDays} Günlük Seri Hedefin Tamamlandı!
                 </div>
-                <div class="shop-goal-grid">${goalBtns}</div>
-                <div style="font-size:11.5px; color:#94a3b8; margin-top:8px;">
-                    Aktif Hedef: <strong style="color:#e2e8f0;">${activeDays} Gün</strong> — İlerleme: <strong style="color:#e2e8f0;">${userStreak} / ${activeDays} Gün</strong>
-                </div>
-            </div>
+                <button type="button" class="shop-buy-btn claim" onclick="claimStreakGoalReward()"><i class="fa-solid fa-gift"></i> Ödülü Al (+${activeReward} 💎)</button>
+            </div>` : ''}
 
             <div class="shop-card">
                 <div class="shop-card-left">
@@ -24928,4 +24923,57 @@ async function openMotivationReportPdfWindow() {
     } catch (err) {
         alert("Ölçek raporu yüklenemedi: " + ((err && err.message) || "Bağlantı hatası"));
     }
+}
+
+
+/* ==========================================================================
+   DUOLİNGO TARZI İLK DERS SONRASI SERİ HEDEFİ SEÇİM MODALI
+   ========================================================================== */
+function getStreakGoalPickedKey() {
+    const em = (userProfile && userProfile.email) ? String(userProfile.email).trim().toLowerCase() : "guest";
+    return `codplus_streak_goal_picked_v1_${em}`;
+}
+
+function maybeQueueStreakGoalPrompt() {
+    if (!userProfile || userProfile.role === "danisman") return;
+    try {
+        if (localStorage.getItem(getStreakGoalPickedKey()) === "1") return;
+    } catch (_) {}
+
+    setTimeout(() => {
+        const celebModal = document.getElementById("codplus-modal");
+        if (celebModal && !celebModal.classList.contains("hidden")) {
+            const check = setInterval(() => {
+                if (celebModal.classList.contains("hidden")) {
+                    clearInterval(check);
+                    openStreakGoalPromptModal();
+                }
+            }, 500);
+            setTimeout(() => clearInterval(check), 60000);
+        } else {
+            openStreakGoalPromptModal();
+        }
+    }, 600);
+}
+
+function openStreakGoalPromptModal() {
+    const modal = document.getElementById("streak-goal-prompt-modal");
+    if (modal) modal.classList.remove("hidden");
+}
+
+function closeStreakGoalPromptModal() {
+    const modal = document.getElementById("streak-goal-prompt-modal");
+    if (modal) modal.classList.add("hidden");
+}
+
+function pickStreakGoalFromPrompt(days) {
+    if (typeof selectStreakGoal === "function") {
+        selectStreakGoal(days);
+    }
+    try {
+        localStorage.setItem(getStreakGoalPickedKey(), "1");
+    } catch (_) {}
+    closeStreakGoalPromptModal();
+    const rew = typeof getStreakGoalReward === "function" ? getStreakGoalReward(days) : (days === 30 ? 140 : days === 14 ? 60 : 25);
+    alert(`🔥 Harika! ${days} günlük seri hedefin belirlendi. Hedefe ulaştığında +${rew} 💎 Elmas ödülünü kazanacaksın!`);
 }
