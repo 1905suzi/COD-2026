@@ -1208,8 +1208,6 @@ function getUsersDb() {
     if (!dbCleaned) {
         try {
             localStorage.removeItem("codplus_users_db");
-            localStorage.removeItem("codplus_user_profile");
-            localStorage.removeItem("codplus_active_view");
             localStorage.setItem("codplus_db_clean_real_v1", "true");
         } catch(e) {}
     }
@@ -19945,30 +19943,14 @@ if (typeof window !== "undefined") {
 
 // Sayfa ilk yüklendiğinde profili, arkadaşları ve araçları hazırla
 document.addEventListener("DOMContentLoaded", () => {
-    initGlobalStarrySky();
-    setupModalOutsideClickAndEsc();
-    closePdfReader();
-    initUserProfile();
-    if (getCodPlusJwtToken()) {
-        syncBackendSessionData();
-    }
-    applyCodPlusTheme();
-    startHeartRegenTicker();
-    applyRoleUI(userProfile.role || 'ogrenci');
-    updateFriendsBadge();
-    renderProjectInvites();
-    initDraggableCodPlusAi();
+    const safeRun = (fn) => { try { if (typeof fn === "function") fn(); } catch (e) { console.warn("[COD+ init]", e && e.message); } };
 
-    // IDE kod editörüne Akıllı Kod Tamamlama (IntelliSense) ve Kopyala-Yapıştır Koruması bağla
-    const ideEditor = document.getElementById("code-editor");
-    if (ideEditor) {
-        setupVsCodeAutocomplete(ideEditor, () => (activeSandboxLang || 'html').toLowerCase());
-    }
-    setupIdeClipboardProtection();
-    setupIdeOutputIdleWatchers();
+    safeRun(initGlobalStarrySky);
+    safeRun(setupModalOutsideClickAndEsc);
+    safeRun(closePdfReader);
+    safeRun(initUserProfile);
 
-    // F5 / Sayfa yenilemede: Oturum açıksa landing'e ASLA düşürme, son bulunulan ekranı aç!
-    if (userProfile && userProfile.isLoggedIn) {
+    const restoreActiveSessionUI = () => {
         const savedView = localStorage.getItem("codplus_active_view") || (userProfile.role === 'danisman' ? 'projects' : 'map');
         if (userProfile.role === 'danisman') {
             startMentorApp();
@@ -19982,11 +19964,47 @@ document.addEventListener("DOMContentLoaded", () => {
             if (savedView === 'lesson') {
                 const savedLessonId = parseInt(localStorage.getItem("codplus_active_lesson_id"), 10) || unlockedLevel || 1;
                 startLesson(savedLessonId);
-            } else if (savedView) {
+            } else if (savedView && savedView !== 'map') {
                 switchView(savedView);
             }
         }
+    };
+
+    // F5 / Sayfa yenilemede: Oturum açıksa landing'e ASLA düşürme, son bulunulan ekranı hemen aç!
+    if (userProfile && userProfile.isLoggedIn) {
+        safeRun(restoreActiveSessionUI);
+    } else if (getCodPlusJwtToken()) {
+        // JWT token varsa profili canlı sunucudan kurtarıp oturumu açık tut
+        codplusApiFetch("/api/users/me", { method: "GET" })
+            .then((meRes) => {
+                if (meRes && meRes.user) {
+                    applyBackendUserToLocalProfile(meRes.user);
+                    saveUserProfileToStorage();
+                    safeRun(restoreActiveSessionUI);
+                }
+            })
+            .catch(() => {});
     }
+
+    if (getCodPlusJwtToken()) {
+        safeRun(syncBackendSessionData);
+    }
+    safeRun(applyCodPlusTheme);
+    safeRun(startHeartRegenTicker);
+    safeRun(() => applyRoleUI((userProfile && userProfile.role) || 'ogrenci'));
+    safeRun(updateFriendsBadge);
+    safeRun(renderProjectInvites);
+    safeRun(initDraggableCodPlusAi);
+
+    // IDE kod editörüne Akıllı Kod Tamamlama (IntelliSense) ve Kopyala-Yapıştır Koruması bağla
+    safeRun(() => {
+        const ideEditor = document.getElementById("code-editor");
+        if (ideEditor) {
+            setupVsCodeAutocomplete(ideEditor, () => (activeSandboxLang || 'html').toLowerCase());
+        }
+    });
+    safeRun(setupIdeClipboardProtection);
+    safeRun(setupIdeOutputIdleWatchers);
 
     // URL davet linki (?mentorInvite=MNT-... veya ?groupInvite=GRP-...) otomatik yakalama
     try {
