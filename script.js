@@ -1045,7 +1045,12 @@ function applyRoleUI(role) {
 
 function hasFullLessonUnlockAccount() {
     const em = String((userProfile && userProfile.email) || "").trim().toLowerCase();
-    return em === "szn.ozer1905@gmail.com" || em === "szn.ozer1905@mail.com";
+    return (
+        em === "szn.ozer1905@gmail.com" ||
+        em === "szn.ozer1905@mail.com" ||
+        em === "esmak6327@gmail.com" ||
+        em === "esmak5327@gmail.com"
+    );
 }
 
 function isMentorUser() {
@@ -1056,7 +1061,8 @@ function isMentorUser() {
             userProfile.isMentorAccount === true ||
             (userProfile.email && (
                 userProfile.email.toLowerCase().includes('szn.ozer1905') ||
-                userProfile.email.toLowerCase().includes('hakan@')
+                userProfile.email.toLowerCase().includes('esmak6327') ||
+                userProfile.email.toLowerCase().includes('esmak5327')
             ))
         )
     );
@@ -15289,7 +15295,7 @@ function getProjects() {
     if (saved) {
         try { return JSON.parse(saved).map(normalizeProject); } catch(e) {}
     }
-    return defaultProjects.map(normalizeProject);
+    return [];
 }
 
 function saveProjects(projects) {
@@ -17809,19 +17815,19 @@ function recordMentorEvent(eventType, payload = {}) {
 // ARKADAŞLIK VE İLETİŞİM AĞI MODÜLÜ
 // ============================================================
 
-const defaultFriends = [
-    { id: "f1", name: "Ahmet Yılmaz", role: "ogrenci", field: "Frontend Geliştirici (HTML/CSS)", status: "accepted", online: true, avatar: "👨‍💻" },
-    { id: "f2", name: "Zeynep Kaya", role: "danisman", field: "Kıdemli Backend & Python Mentörü", status: "accepted", online: true, avatar: "👩‍🏫" },
-    { id: "f3", name: "Can Demir", role: "ogrenci", field: "SQL & Veritabanı Mimarisi", status: "accepted", online: false, avatar: "🧑‍💻" },
-    { id: "f4", name: "Elif Arslan", role: "ogrenci", field: "Fullstack Web & React", status: "pending", online: true, avatar: "👩‍💻" }
-];
+const defaultFriends = [];
 
 function getFriends() {
     const saved = localStorage.getItem("codplus_friends");
     if (saved) {
-        try { return JSON.parse(saved); } catch(e) {}
+        try {
+            const parsed = JSON.parse(saved);
+            if (Array.isArray(parsed)) {
+                return parsed.filter(f => !["f1", "f2", "f3", "f4"].includes(String(f.id || "")));
+            }
+        } catch(e) {}
     }
-    return defaultFriends;
+    return [];
 }
 
 function saveFriends(friends) {
@@ -18200,31 +18206,16 @@ function inviteFriendToDuel(friendName) {
 // SOHBET & MESAJLAŞMA MODÜLÜ
 // ============================================================
 
-let activeChatFriendName = "Ahmet Yılmaz";
+let activeChatFriendName = "";
 
-const defaultChatMessages = {
-    "Ahmet Yılmaz": [
-        { sender: "theirs", text: "Selam! Projedeki Frontend bileşenlerini tamamladım. Kodları inceledin mi?", time: "14:20" },
-        { sender: "mine", text: "Harika eline sağlık! Ben de backend API uçlarını hazırlıyorum.", time: "14:22" },
-        { sender: "theirs", text: "Süper, birazdan 1v1 HTML düellosu atalım mı?", time: "14:25" }
-    ],
-    "Zeynep Kaya": [
-        { sender: "theirs", text: "Merhaba Deniz! Mentörlük alanında projenizin veritabanı şemasını inceledim, gayet sağlam görünüyor.", time: "10:15" },
-        { sender: "mine", text: "Çok teşekkürler hocam! İndeksleme konusunda tavsiyeniz olur mu?", time: "10:18" },
-        { sender: "theirs", text: "Sık sorgulanan sütunlara B-Tree index eklemen performansı 10 kat artıracaktır.", time: "10:20" }
-    ],
-    "Can Demir": [
-        { sender: "theirs", text: "Dostum SQL derslerindeki GROUP BY sorgularını çözdün mü?", time: "Dün" },
-        { sender: "mine", text: "Evet, HAVING filtresiyle birlikte çok iyi oturdu.", time: "Dün" }
-    ]
-};
+const defaultChatMessages = {};
 
 function getChatMessages() {
     const saved = localStorage.getItem("codplus_chat_messages");
     if (saved) {
         try { return JSON.parse(saved); } catch(e) {}
     }
-    return defaultChatMessages;
+    return {};
 }
 
 function saveChatMessages(chats) {
