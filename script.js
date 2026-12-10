@@ -24784,3 +24784,148 @@ async function refreshProjectsFromBackend() {
         }
     } catch (_) {}
 }
+
+
+/* ==========================================================================
+   MOTİVASYON & ÖZ-YETERLİLİK AKADEMİK PDF + CSV RAPOR PENCERESİ (TÜBİTAK 2209-A)
+   ========================================================================== */
+async function openMotivationReportPdfWindow() {
+    const token = typeof getCodPlusJwtToken === "function" ? getCodPlusJwtToken() : null;
+    if (!token) {
+        alert("Ölçek raporunu görüntülemek için canlı oturumla (Danışman/Yönetici) giriş yapmalısınız.");
+        return;
+    }
+
+    try {
+        const data = await codplusApiFetch("/api/surveys/motivation/export?format=json", { method: "GET" });
+        const pre = (data && data.summary && data.summary.preTest) || { count: 0, motivation: 0, selfEfficacy: 0, comprehension: 0, overall: 0 };
+        const post = (data && data.summary && data.summary.postTest) || { count: 0, motivation: 0, selfEfficacy: 0, comprehension: 0, overall: 0 };
+        const rows = (data && Array.isArray(data.rows)) ? data.rows : [];
+
+        const pctStr = (a, b) => {
+            const p = Number(a || 0), q = Number(b || 0);
+            if (!p || !q) return "-";
+            const d = (((q - p) / p) * 100).toFixed(1);
+            return `${Number(d) >= 0 ? "+" : ""}${d}%`;
+        };
+
+        const tableRowsHtml = rows.length
+            ? rows.map((r, idx) => `
+                <tr>
+                    <td>${idx + 1}</td>
+                    <td>${escapeHtml(r.username || r.email || "Öğrenci")}</td>
+                    <td>${escapeHtml(String(r.language || "html").toUpperCase())}</td>
+                    <td>${r.phase === "post_test" ? "Son-Test" : "Ön-Test"}</td>
+                    <td><strong>${Number(r.motivation_score || 0).toFixed(2)}</strong></td>
+                    <td><strong>${Number(r.self_efficacy_score || 0).toFixed(2)}</strong></td>
+                    <td><strong>${Number(r.comprehension_score || 0).toFixed(2)}</strong></td>
+                    <td><strong>${Number(r.overall_score || 0).toFixed(2)}</strong></td>
+                    <td>${r.created_at ? new Date(r.created_at).toLocaleDateString("tr-TR") : "-"}</td>
+                </tr>
+            `).join("")
+            : `<tr><td colspan="9" style="text-align:center; padding:18px; color:#64748b;">Henüz kaydedilmiş ölçek yanıtı bulunmuyor.</td></tr>`;
+
+        const reportHtml = `<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="UTF-8" />
+<title>COD+ 2026 — Motivasyon &amp; Öz-Yeterlilik Akademik Ölçek Raporu</title>
+<style>
+  body { font-family: 'Segoe UI', Arial, sans-serif; color: #0f172a; background: #f8fafc; margin: 0; padding: 24px; }
+  .toolbar { max-width: 900px; margin: 0 auto 18px; display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; background: #0f172a; color: #fff; padding: 12px 18px; border-radius: 12px; }
+  .toolbar button { border: none; padding: 9px 16px; border-radius: 9px; font-weight: 700; font-size: 13px; cursor: pointer; }
+  .btn-pdf { background: #0ea5e9; color: #fff; }
+  .btn-csv { background: #10b981; color: #fff; }
+  .sheet { max-width: 900px; margin: 0 auto; background: #ffffff; padding: 32px 36px; border-radius: 14px; box-shadow: 0 8px 30px rgba(15,23,42,0.08); }
+  .header { border-bottom: 2px solid #0ea5e9; padding-bottom: 14px; margin-bottom: 20px; }
+  .header h1 { margin: 0 0 4px; font-size: 21px; color: #0f172a; }
+  .header p { margin: 0; font-size: 12.5px; color: #475569; }
+  .kpi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-bottom: 22px; }
+  .kpi { background: #f1f5f9; border: 1px solid #cbd5e1; border-radius: 10px; padding: 12px; text-align: center; }
+  .kpi .lbl { font-size: 11px; font-weight: 700; color: #475569; text-transform: uppercase; }
+  .kpi .val { font-size: 20px; font-weight: 800; color: #0284c7; margin: 4px 0; }
+  .kpi .sub { font-size: 11.5px; color: #0f766e; font-weight: 700; }
+  table { width: 100%; border-collapse: collapse; font-size: 12.5px; margin-top: 10px; }
+  th, td { border: 1px solid #cbd5e1; padding: 8px 9px; text-align: left; }
+  th { background: #0f172a; color: #f8fafc; font-weight: 700; }
+  tr:nth-child(even) td { background: #f8fafc; }
+  .footer { margin-top: 20px; font-size: 11px; color: #64748b; text-align: right; }
+  @media print {
+    body { background: #fff; padding: 0; }
+    .toolbar { display: none !important; }
+    .sheet { box-shadow: none; padding: 0; max-width: 100%; }
+  }
+</style>
+</head>
+<body>
+  <div class="toolbar">
+    <span><strong>COD+ 2026</strong> · TÜBİTAK 2209-A Ölçek Raporu (${rows.length} kayıt)</span>
+    <div style="display:flex; gap:8px;">
+      <button class="btn-pdf" onclick="window.print()">📄 PDF Olarak Kaydet / Yazdır</button>
+      <button class="btn-csv" onclick="window.opener && window.opener.exportMotivationSurveysCsv ? window.opener.exportMotivationSurveysCsv() : alert('CSV için ana pencereyi kullanın.')">📥 Excel / SPSS (CSV) İndir</button>
+    </div>
+  </div>
+  <div class="sheet">
+    <div class="header">
+      <h1>COD+ 2026 — Motivasyon, Programlama Öz-Yeterliliği ve Dersi Anlama Raporu</h1>
+      <p>Kuramsal Çerçeve: Öz Belirleme Kuramı (Deci &amp; Ryan, 2000), Programlama Öz-Yeterliliği ve Bilişsel Yük · 5'li Likert Ölçeği · Tarih: ${new Date().toLocaleDateString("tr-TR")}</p>
+    </div>
+
+    <div class="kpi-grid">
+      <div class="kpi">
+        <div class="lbl">İçsel Motivasyon</div>
+        <div class="val">${pre.motivation.toFixed(2)} → ${post.motivation.toFixed(2)}</div>
+        <div class="sub">Değişim: ${pctStr(pre.motivation, post.motivation)}</div>
+      </div>
+      <div class="kpi">
+        <div class="lbl">Öz-Yeterlilik</div>
+        <div class="val">${pre.selfEfficacy.toFixed(2)} → ${post.selfEfficacy.toFixed(2)}</div>
+        <div class="sub">Değişim: ${pctStr(pre.selfEfficacy, post.selfEfficacy)}</div>
+      </div>
+      <div class="kpi">
+        <div class="lbl">Dersi Anlama</div>
+        <div class="val">${pre.comprehension.toFixed(2)} → ${post.comprehension.toFixed(2)}</div>
+        <div class="sub">Değişim: ${pctStr(pre.comprehension, post.comprehension)}</div>
+      </div>
+      <div class="kpi">
+        <div class="lbl">Genel Ortalama</div>
+        <div class="val">${pre.overall.toFixed(2)} → ${post.overall.toFixed(2)}</div>
+        <div class="sub">Ön-Test: ${pre.count} · Son-Test: ${post.count}</div>
+      </div>
+    </div>
+
+    <h3 style="margin:0 0 8px; font-size:15px; color:#0f172a;">Katılımcı Bazlı Ölçek Sonuçları</h3>
+    <table>
+      <thead>
+        <tr>
+          <th>#</th>
+          <th>Katılımcı</th>
+          <th>Dil</th>
+          <th>Aşama</th>
+          <th>Motivasyon</th>
+          <th>Öz-Yeterlilik</th>
+          <th>Anlama</th>
+          <th>Genel</th>
+          <th>Tarih</th>
+        </tr>
+      </thead>
+      <tbody>${tableRowsHtml}</tbody>
+    </table>
+
+    <div class="footer">COD+ 2026 Oyunlaştırılmış Sokratik Yazılım Eğitim Platformu · Otomatik Akademik Rapor</div>
+  </div>
+</body>
+</html>`;
+
+        const win = window.open("", "_blank");
+        if (!win) {
+            alert("Tarayıcı yeni pencereyi engelledi. Lütfen pop-up izni verin veya CSV indir seçeneğini kullanın.");
+            return;
+        }
+        win.document.open();
+        win.document.write(reportHtml);
+        win.document.close();
+    } catch (err) {
+        alert("Ölçek raporu yüklenemedi: " + ((err && err.message) || "Bağlantı hatası"));
+    }
+}

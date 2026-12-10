@@ -1788,9 +1788,9 @@
                                     <i class="fa-solid fa-chart-line"></i>
                                     <span>Öğrenci Ön İzlemesi</span>
                                 </button>
-                                <button type="button" id="projects-survey-export-btn" onclick="exportMotivationSurveysCsv()" style="display:none; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.55); color:#6ee7b7; padding:10px 16px; border-radius:16px; font-size:13.5px; cursor:pointer; font-weight:600; align-items:center; gap:8px;" title="Motivasyon ve Öz-Yeterlilik Ölçeği verilerini Excel/SPSS için CSV indir">
-                                    <i class="fa-solid fa-file-csv"></i>
-                                    <span>Ölçek Raporu (CSV)</span>
+                                <button type="button" id="projects-survey-export-btn" onclick="openMotivationReportPdfWindow()" style="display:none; background:rgba(16,185,129,0.16); border:1px solid rgba(16,185,129,0.55); color:#6ee7b7; padding:10px 16px; border-radius:16px; font-size:13.5px; cursor:pointer; font-weight:600; align-items:center; gap:8px;" title="Motivasyon ve Öz-Yeterlilik Ölçeği Akademik PDF &amp; CSV Raporunu Aç">
+                                    <i class="fa-solid fa-file-pdf"></i>
+                                    <span>Ölçek Raporu (PDF &amp; CSV)</span>
                                 </button>
                                 <button type="button" class="btn-primary" onclick="openCreateProjectModal()" style="width:auto; padding:10px 20px; font-size:13.5px; border-radius:16px;">
                                     <i class="fa-solid fa-plus-circle"></i>
@@ -3253,7 +3253,7 @@
     <script src="courseData.js?v=102"></script>
     <script src="bookData.js?v=102"></script>
     <script src="quizBankData.js?v=102"></script>
-    <script src="script.js?v=130"></script>
+    <script src="script.js?v=131"></script>
 
     <!-- ===== LIDERLIK TABLOSU & LIG MODAL ===== -->
     <div id="leaderboard-modal" class="codplus-modal-overlay" style="display:none; z-index:9800;" onclick="if(event.target===this) closeLeaderboardModal()">
