@@ -155,6 +155,107 @@ router.post('/duels/:matchId/score', authenticateToken, async (req, res, next) =
 });
 
 /**
+ * POST /api/duels/invite — Belirli bir arkadaşı çevrimiçi 1v1 düelloya davet et
+ */
+router.post('/duels/invite', authenticateToken, async (req, res, next) => {
+  try {
+    const targetUserId = Number(req.body?.targetUserId || req.body?.friendId);
+    const lang = String(req.body?.language || 'html').trim().toLowerCase().slice(0, 24) || 'html';
+    const isTimed = req.body?.isTimed !== undefined ? Boolean(req.body.isTimed) : true;
+    const myId = req.user.id;
+    const myName = req.user.username || 'Oyuncu';
+
+    if (!Number.isInteger(targetUserId) || targetUserId <= 0 || targetUserId === Number(myId)) {
+      return res.status(400).json({ error: 'Gecerli bir arkadas secin.' });
+    }
+
+    const peerRes = await query('SELECT id, username FROM public.users WHERE id = $1 LIMIT 1', [targetUserId]);
+    const peer = peerRes.rows[0];
+    if (!peer) return res.status(404).json({ error: 'Davet edilen kullanici bulunamadi.' });
+
+    // Önceki bekleyen davetleri temizle
+    await query(
+      `UPDATE public.duel_matches SET status = 'cancelled', updated_at = NOW()
+       WHERE status = 'waiting' AND player1_id = $1`,
+      [myId]
+    );
+
+    const seed = Math.floor(1000 + Math.random() * 90000);
+    const ins = await query(
+      `INSERT INTO public.duel_matches
+         (language, is_timed, status, player1_id, player1_name, player2_id, player2_name, question_seed)
+       VALUES ($1, $2, 'waiting', $3, $4, $5, $6, $7)
+       RETURNING *`,
+      [lang, isTimed, myId, myName, peer.id, peer.username, seed]
+    );
+
+    return res.status(201).json({ success: true, match: ins.rows[0] });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * GET /api/duels/invites/incoming — Bana gelen aktif 1v1 düello davetleri
+ */
+router.get('/duels/invites/incoming', authenticateToken, async (req, res, next) => {
+  try {
+    const { rows } = await query(
+      `SELECT * FROM public.duel_matches
+       WHERE status = 'waiting'
+         AND player2_id = $1
+         AND created_at >= NOW() - INTERVAL '3 minutes'
+       ORDER BY created_at DESC
+       LIMIT 5`,
+      [req.user.id]
+    );
+    return res.json({ success: true, invites: rows });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/duels/:matchId/accept — Gelen düello davetini kabul et ve maçı başlat
+ */
+router.post('/duels/:matchId/accept', authenticateToken, async (req, res, next) => {
+  try {
+    const matchId = Number(req.params.matchId);
+    const { rows } = await query(
+      `UPDATE public.duel_matches
+       SET status = 'active', player2_name = $1, updated_at = NOW()
+       WHERE id = $2 AND player2_id = $3 AND status = 'waiting'
+       RETURNING *`,
+      [req.user.username || 'Oyuncu', matchId, req.user.id]
+    );
+    if (!rows.length) {
+      return res.status(404).json({ error: 'Davet artik gecerli degil veya iptal edilmis.' });
+    }
+    return res.json({ success: true, match: rows[0] });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/duels/:matchId/decline — Gelen düello davetini reddet
+ */
+router.post('/duels/:matchId/decline', authenticateToken, async (req, res, next) => {
+  try {
+    const matchId = Number(req.params.matchId);
+    await query(
+      `UPDATE public.duel_matches
+       SET status = 'cancelled', updated_at = NOW()
+       WHERE id = $1 AND (player2_id = $2 OR player1_id = $2) AND status = 'waiting'`,
+      [matchId, req.user.id]
+    );
+    return res.json({ success: true });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
  * POST /api/duels/:matchId/cancel — Bekleyen eşleşmeyi iptal et
  */
 router.post('/duels/:matchId/cancel', authenticateToken, async (req, res, next) => {

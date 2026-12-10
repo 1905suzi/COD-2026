@@ -18175,13 +18175,124 @@ function searchFriends() {
     `;
 }
 
-function inviteFriendToDuel(friendName) {
+async function inviteFriendToDuel(friendName) {
     closeFriendsModal();
     closeChatMessengerModal();
-    openDuelModal();
-    const titleEl = document.getElementById("duel-match-title");
-    if (titleEl) {
-        titleEl.innerText = `1v1 Düello: Sen vs ${friendName}!`;
+
+    if (!getCodPlusJwtToken()) {
+        alert("🔒 Arkadaşını çevrimiçi düelloya davet etmek için canlı oturumla giriş yapmalısın.");
+        return;
+    }
+
+    const friend = getFriends().find((f) => f.name && f.name.toLowerCase() === String(friendName || "").toLowerCase());
+    const targetPeerId = friend && friend.peerId;
+    if (!targetPeerId) {
+        alert("⚠️ Bu arkadaşın canlı sunucu kimliği bulunamadı. Lütfen Arkadaşlar listesini yenileyip tekrar deneyin.");
+        return;
+    }
+
+    const langKey = typeof getLanguageKey === "function"
+        ? getLanguageKey(selectedLang || (userProfile && userProfile.selectedLanguage) || "html")
+        : "html";
+
+    switchView("practice");
+    showArenaStage("play");
+    const hud = document.getElementById("arena-hud-bar");
+    if (hud) hud.classList.add("hidden");
+    ["quiz", "match", "tools"].forEach((m) => {
+        const el = document.getElementById(`practice-panel-${m}`);
+        if (el) el.classList.add("hidden");
+    });
+    const panel = document.getElementById("practice-panel-duel-live");
+    if (!panel) return;
+    panel.classList.remove("hidden");
+
+    stopOnlineDuelPoll();
+    stopArenaTimers();
+
+    panel.innerHTML = `
+        <div style="text-align:center; padding:34px 16px;">
+            <div style="font-size:48px; margin-bottom:10px; animation:arenaPulse 1.2s ease infinite;">⚡</div>
+            <h2 style="margin:0 0 8px; color:#f8fafc;">${escapeHtml(friend.name)} Düelloya Davet Ediliyor...</h2>
+            <p style="color:#94a3b8; font-size:13.5px;">Arkadaşına anlık düello bildirimi gönderiliyor.</p>
+        </div>
+    `;
+
+    try {
+        const res = await codplusApiFetch("/api/duels/invite", {
+            method: "POST",
+            body: { targetUserId: targetPeerId, language: langKey, isTimed: arenaState.isTimed }
+        });
+        if (!res || !res.match) throw new Error("Davet gönderilemedi.");
+
+        onlineDuelState.matchId = res.match.id;
+        onlineDuelState.match = res.match;
+        onlineDuelState.searchSeconds = 0;
+
+        const renderWaitingFriend = (sec) => {
+            panel.innerHTML = `
+                <div style="text-align:center; padding:34px 16px;">
+                    <div style="font-size:50px; margin-bottom:10px; animation:arenaPulse 1.2s ease infinite;">📩</div>
+                    <h2 style="margin:0 0 8px; color:#f8fafc;">${escapeHtml(friend.name)} İçin Onay Bekleniyor...</h2>
+                    <p style="color:#94a3b8; font-size:13.5px; margin:0 0 14px;">
+                        ${escapeHtml(friend.name)} ekranındaki <strong>Düello Davetini Kabul Et</strong> butonuna bastığında 3-2-1 geri sayım ikinizde birden başlayacak!
+                    </p>
+                    <div style="display:inline-block; padding:6px 14px; border-radius:999px; background:rgba(245,158,11,0.16); border:1px solid rgba(245,158,11,0.45); color:#fde68a; font-size:12.5px; font-weight:700; margin-bottom:20px;">
+                        ⏱️ Bekleniyor: ${sec}s / 60s
+                    </div>
+                    <div>
+                        <button type="button" onclick="cancelOnlineDuelMatchmaking(false)" style="padding:10px 20px; border-radius:12px; background:rgba(239,68,68,0.16); border:1px solid rgba(239,68,68,0.45); color:#fca5a5; font-weight:700; cursor:pointer;">
+                            <i class="fa-solid fa-xmark"></i> Daveti İptal Et
+                        </button>
+                    </div>
+                </div>
+            `;
+        };
+        renderWaitingFriend(0);
+
+        onlineDuelState.pollTimer = setInterval(async () => {
+            onlineDuelState.searchSeconds += 2;
+            if (onlineDuelState.searchSeconds >= 60) {
+                await cancelOnlineDuelMatchmaking(true);
+                panel.innerHTML = `
+                    <div style="text-align:center; padding:32px 16px;">
+                        <div style="font-size:44px; margin-bottom:10px;">⏳</div>
+                        <h2 style="margin:0 0 8px; color:#f8fafc;">Davet Süresi Doldu</h2>
+                        <p style="color:#94a3b8; font-size:13.5px; margin-bottom:18px;">${escapeHtml(friend.name)} 60 saniye içinde yanıt vermedi.</p>
+                        <button type="button" class="arena-back-pill" onclick="showArenaStage('lobby')">Oyun Seçimine Dön</button>
+                    </div>
+                `;
+                return;
+            }
+            renderWaitingFriend(onlineDuelState.searchSeconds);
+            try {
+                const stRes = await codplusApiFetch(`/api/duels/${onlineDuelState.matchId}/status`);
+                const m = stRes && stRes.match;
+                if (m && m.status === "active") {
+                    stopOnlineDuelPoll();
+                    startMatchedOnlineDuelCountdown(m);
+                } else if (m && m.status === "cancelled") {
+                    stopOnlineDuelPoll();
+                    panel.innerHTML = `
+                        <div style="text-align:center; padding:32px 16px;">
+                            <div style="font-size:44px; margin-bottom:10px;">❌</div>
+                            <h2 style="margin:0 0 8px; color:#f8fafc;">Davet Reddedildi</h2>
+                            <p style="color:#94a3b8; font-size:13.5px; margin-bottom:18px;">${escapeHtml(friend.name)} şu an düello davetini reddetti.</p>
+                            <button type="button" class="arena-back-pill" onclick="showArenaStage('lobby')">Oyun Seçimine Dön</button>
+                        </div>
+                    `;
+                }
+            } catch (_) {}
+        }, 2000);
+    } catch (err) {
+        panel.innerHTML = `
+            <div style="text-align:center; padding:32px 16px;">
+                <div style="font-size:42px; margin-bottom:10px;">⚠️</div>
+                <h2 style="margin:0 0 8px; color:#f8fafc;">Davet Gönderilemedi</h2>
+                <p style="color:#fca5a5; font-size:13px; margin-bottom:18px;">${escapeHtml((err && err.message) || "Bağlantı hatası")}</p>
+                <button type="button" class="arena-back-pill" onclick="showArenaStage('lobby')">Geri Dön</button>
+            </div>
+        `;
     }
 }
 
@@ -24436,4 +24547,100 @@ if (typeof window !== "undefined") {
             navigator.serviceWorker.register("./sw.js").catch(() => {});
         }
     });
+}
+
+
+/* ==========================================================================
+   5. GELEN CANLI 1v1 DÜELLO DAVET BİLDİRİMİ (ANLIK KABUL / REDDET TOAST)
+   ========================================================================== */
+let _dismissedDuelInviteIds = new Set();
+
+async function pollIncomingDuelInvites() {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    if (!getCodPlusJwtToken() || !userProfile || !userProfile.isLoggedIn) return;
+    if (onlineDuelState && onlineDuelState.matchId) return; // Zaten aktif maçta/beklemede
+
+    try {
+        const res = await codplusApiFetch("/api/duels/invites/incoming", { method: "GET", noRetry: true });
+        const invites = (res && Array.isArray(res.invites)) ? res.invites : [];
+        const active = invites.find((inv) => !_dismissedDuelInviteIds.has(inv.id));
+        const existing = document.getElementById("codplus-incoming-duel-toast");
+
+        if (!active) {
+            if (existing) existing.remove();
+            return;
+        }
+        if (existing && String(existing.getAttribute("data-match-id")) === String(active.id)) {
+            return;
+        }
+        if (existing) existing.remove();
+
+        const toast = document.createElement("div");
+        toast.id = "codplus-incoming-duel-toast";
+        toast.setAttribute("data-match-id", String(active.id));
+        toast.style.cssText = [
+            "position:fixed",
+            "top:16px",
+            "right:16px",
+            "z-index:99999",
+            "width:min(92vw, 370px)",
+            "background:linear-gradient(145deg, rgba(15,23,42,0.98), rgba(30,27,75,0.98))",
+            "border:1.5px solid rgba(245,158,11,0.75)",
+            "border-radius:18px",
+            "padding:14px 16px",
+            "box-shadow:0 16px 40px rgba(0,0,0,0.55), 0 0 24px rgba(245,158,11,0.22)",
+            "color:#f8fafc"
+        ].join(";");
+        toast.innerHTML = `
+            <div style="display:flex; align-items:center; gap:10px; margin-bottom:10px;">
+                <span style="font-size:26px;">⚡</span>
+                <div style="flex:1;">
+                    <div style="font-size:13.5px; font-weight:800; color:#fde68a;">1v1 Düello Daveti!</div>
+                    <div style="font-size:12.5px; color:#e2e8f0; line-height:1.4;">
+                        <strong>${escapeHtml(active.player1_name || "Arkadaşın")}</strong> seni <strong>${escapeHtml(String(active.language || "HTML").toUpperCase())}</strong> düellosuna davet etti!
+                    </div>
+                </div>
+            </div>
+            <div style="display:flex; gap:8px;">
+                <button type="button" onclick="acceptIncomingDuelInvite(${active.id})" style="flex:1; padding:8px 12px; border-radius:10px; border:none; background:linear-gradient(135deg,#10b981,#059669); color:#fff; font-weight:700; font-size:12.5px; cursor:pointer;">
+                    ✅ Kabul Et
+                </button>
+                <button type="button" onclick="declineIncomingDuelInvite(${active.id})" style="flex:1; padding:8px 12px; border-radius:10px; background:rgba(239,68,68,0.18); border:1px solid rgba(239,68,68,0.5); color:#fca5a5; font-weight:700; font-size:12.5px; cursor:pointer;">
+                    ❌ Reddet
+                </button>
+            </div>
+        `;
+        document.body.appendChild(toast);
+    } catch (_) {}
+}
+
+async function acceptIncomingDuelInvite(matchId) {
+    const toast = document.getElementById("codplus-incoming-duel-toast");
+    if (toast) toast.remove();
+    _dismissedDuelInviteIds.add(matchId);
+    try {
+        const res = await codplusApiFetch(`/api/duels/${matchId}/accept`, { method: "POST" });
+        if (res && res.match) {
+            onlineDuelState.matchId = res.match.id;
+            arenaState.selectedGame = "duel";
+            arenaState.isTimed = !!res.match.is_timed;
+            switchView("practice");
+            startMatchedOnlineDuelCountdown(res.match);
+        }
+    } catch (err) {
+        alert("⚠️ " + ((err && err.message) || "Davet artık geçerli değil."));
+    }
+}
+
+async function declineIncomingDuelInvite(matchId) {
+    const toast = document.getElementById("codplus-incoming-duel-toast");
+    if (toast) toast.remove();
+    _dismissedDuelInviteIds.add(matchId);
+    codplusApiFetch(`/api/duels/${matchId}/decline`, { method: "POST" }).catch(() => {});
+}
+
+if (typeof window !== "undefined") {
+    setInterval(() => {
+        if (typeof pollIncomingDuelInvites === "function") pollIncomingDuelInvites();
+    }, 5000);
 }
