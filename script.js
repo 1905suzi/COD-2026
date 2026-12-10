@@ -18087,12 +18087,7 @@ function renderFriendSuggestions() {
             .catch(() => {});
         return;
     }
-    const suggestions = [
-        { name: "Kerem Aksoy", field: "Frontend & CSS Grid Uzmanı" },
-        { name: "Selin Yılmaz", field: "Python & Veri Bilimi Mentörü" },
-        { name: "Emre Koç", field: "C++ Oyun Geliştirici" }
-    ];
-    container.innerHTML = renderFriendSuggestionsHtml(suggestions);
+    container.innerHTML = `<div style="text-align:center; padding:22px; color:#94a3b8; font-size:12.5px;">Gerçek kullanıcıları görmek ve arkadaş eklemek için canlı oturumla giriş yapın.</div>`;
 }
 
 async function acceptFriendRequest(id) {
