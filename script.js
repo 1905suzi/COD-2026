@@ -8,7 +8,7 @@ const CODPLUS_API_BASE = (() => {
             return "http://localhost:5000";
         }
     } catch (e) {}
-    return "https://cod2026-backend.onrender.com";
+    return "https://codplus-2026-api.onrender.com";
 })();
 window.CODPLUS_API_BASE = CODPLUS_API_BASE;
 // Render ücretsiz sunucu uykudaysa sayfa açılır açılmaz uyandır (cold-start önleme)
@@ -23052,7 +23052,7 @@ async function exportMotivationSurveysCsv() {
     }
     const baseUrl = (typeof CODPLUS_BACKEND_URL === "string" && CODPLUS_BACKEND_URL)
         ? CODPLUS_BACKEND_URL.replace(/\/+$/, "")
-        : "https://cod2026-backend.onrender.com";
+        : "https://codplus-2026-api.onrender.com";
     try {
         const res = await fetch(`${baseUrl}/api/surveys/motivation/export?format=csv`, {
             method: "GET",
