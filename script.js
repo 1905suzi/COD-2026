@@ -21189,7 +21189,7 @@ function saveProjectWorkspaceUrls() {
     }
 
     const projects = getProjects();
-    const idx = projects.findIndex(p => p.id === activePreviewProjectId);
+    const idx = projects.findIndex(p => String(p.id) === String(activePreviewProjectId));
     if (idx === -1) return;
 
     const parsed = parseGitHubRepoUrl(rawRepo);
@@ -21203,6 +21203,41 @@ function saveProjectWorkspaceUrls() {
     projects[idx].liveUrl = sanitizeExternalUrl(rawLive);
     saveProjects(projects);
     renderProjects();
+
+    // Kalıcı olarak Supabase veritabanına da kaydet (manuel silinene kadar her cihazda sabit kalır)
+    const backendPid = projects[idx].backendId || (/^\d+$/.test(String(projects[idx].id)) ? Number(projects[idx].id) : null);
+    if (backendPid && getCodPlusJwtToken()) {
+        codplusApiFetch(`/api/projects/${backendPid}`, {
+            method: "PATCH",
+            body: {
+                repo_url: projects[idx].repoUrl || "",
+                live_url: projects[idx].liveUrl || ""
+            }
+        }).then((res) => {
+            if (statusEl) {
+                statusEl.style.color = "#6ee7b7";
+                statusEl.innerText = projects[idx].repoUrl
+                    ? "✓ GitHub bağlantısı veritabanına kalıcı olarak kaydedildi (manuel silinene kadar saklanır)."
+                    : "✓ GitHub bağlantısı projeden kaldırıldı.";
+            }
+            if (res && res.project && typeof mapBackendProjectToFrontend === "function") {
+                const fresh = mapBackendProjectToFrontend(res.project);
+                if (fresh) {
+                    const cur = getProjects();
+                    const i2 = cur.findIndex(p => String(p.id) === String(fresh.id));
+                    if (i2 !== -1) {
+                        cur[i2] = fresh;
+                        saveProjects(cur);
+                    }
+                }
+            }
+        }).catch(() => {
+            if (statusEl) {
+                statusEl.style.color = "#fde68a";
+                statusEl.innerText = "⚠️ Yerel kaydedildi ancak sunucu güncellenemedi (tekrar deneyin).";
+            }
+        });
+    }
 
     if (repoInput) repoInput.value = projects[idx].repoUrl;
     if (liveInput) liveInput.value = projects[idx].liveUrl;
