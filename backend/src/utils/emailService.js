@@ -18,16 +18,25 @@ function escapeHtml(str) {
 }
 
 function getEmailTransportInfo() {
+  const brevoKey = (process.env.BREVO_API_KEY || '').trim();
+  const gasUrl = (process.env.GMAIL_SCRIPT_URL || '').trim();
+  const resendKey = (process.env.RESEND_API_KEY || '').trim();
   const gmailUser = (process.env.GMAIL_USER || process.env.SMTP_USER || '').trim();
   const gmailPass = (process.env.GMAIL_APP_PASSWORD || process.env.SMTP_PASS || '').trim();
   const smtpHost = (process.env.SMTP_HOST || '').trim();
-  const resendKey = (process.env.RESEND_API_KEY || '').trim();
 
-  if (nodemailer && gmailUser && gmailPass) {
-    return { mode: smtpHost ? 'smtp' : 'gmail', from: process.env.EMAIL_FROM || `COD+ 2026 <${gmailUser}>` };
+  if (brevoKey) {
+    const senderEmail = (process.env.GMAIL_USER || process.env.BREVO_SENDER_EMAIL || 'szn.ozer1905@gmail.com').trim();
+    return { mode: 'brevo', from: process.env.EMAIL_FROM || `COD+ 2026 <${senderEmail}>`, senderEmail };
+  }
+  if (gasUrl) {
+    return { mode: 'apps_script', from: process.env.EMAIL_FROM || `COD+ 2026 <${gmailUser || 'szn.ozer1905@gmail.com'}>` };
   }
   if (resendKey) {
     return { mode: 'resend', from: process.env.EMAIL_FROM || 'COD+ 2026 <onboarding@resend.dev>' };
+  }
+  if (nodemailer && gmailUser && gmailPass) {
+    return { mode: smtpHost ? 'smtp' : 'gmail', from: process.env.EMAIL_FROM || `COD+ 2026 <${gmailUser}>` };
   }
   return { mode: 'none', from: '' };
 }
@@ -113,39 +122,83 @@ async function sendEmail({ to, subject, html, emailType = 'general', userId = nu
   }
 
   try {
-    if (transportInfo.mode === 'gmail' || transportInfo.mode === 'smtp') {
-      const transporter = getSmtpTransporter();
-      await transporter.sendMail({
-        from: transportInfo.from,
-        to: recipient,
-        subject,
-        html,
+    // 1. Brevo HTTP API (HTTPS 443 — works on Render Free Tier, 300 free emails/day to ANY student email!)
+    if (transportInfo.mode === 'brevo') {
+      const brevoKey = (process.env.BREVO_API_KEY || '').trim();
+      const resp = await fetch('https://api.brevo.com/v3/smtp/email', {
+        method: 'POST',
+        headers: {
+          'api-key': brevoKey,
+          'Content-Type': 'application/json',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify({
+          sender: { name: 'COD+ 2026', email: transportInfo.senderEmail },
+          to: [{ email: recipient }],
+          subject,
+          htmlContent: html,
+        }),
       });
+      if (!resp.ok) {
+        const errText = await resp.text().catch(() => '');
+        throw new Error(`Brevo HTTP ${resp.status}: ${errText.slice(0, 240)}`);
+      }
       await logEmailEvent({ userId, email: recipient, emailType, subject, status: 'sent' });
-      return { sent: true, provider: transportInfo.mode };
+      return { sent: true, provider: 'brevo' };
     }
 
-    // Fallback: Resend HTTP API
-    const apiKey = (process.env.RESEND_API_KEY || '').trim();
-    const resp = await fetch('https://api.resend.com/emails', {
-      method: 'POST',
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({
-        from: transportInfo.from,
-        to: [recipient],
-        subject,
-        html,
-      }),
-    });
-    if (!resp.ok) {
-      const errText = await resp.text().catch(() => '');
-      throw new Error(`Resend HTTP ${resp.status}: ${errText.slice(0, 240)}`);
+    // 2. Google Apps Script HTTPS Bridge (HTTPS 443 — sends directly from Gmail via MailApp, free, no domain!)
+    if (transportInfo.mode === 'apps_script') {
+      const gasUrl = (process.env.GMAIL_SCRIPT_URL || '').trim();
+      const secret = (process.env.GMAIL_SCRIPT_SECRET || 'codplus2026').trim();
+      const resp = await fetch(gasUrl, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ secret, to: recipient, subject, html }),
+        redirect: 'follow',
+      });
+      const text = await resp.text().catch(() => '');
+      if (!resp.ok || text.includes('"ok":false')) {
+        throw new Error(`AppsScript HTTP ${resp.status}: ${text.slice(0, 200)}`);
+      }
+      await logEmailEvent({ userId, email: recipient, emailType, subject, status: 'sent' });
+      return { sent: true, provider: 'apps_script' };
     }
+
+    // 3. Resend HTTP API
+    if (transportInfo.mode === 'resend') {
+      const apiKey = (process.env.RESEND_API_KEY || '').trim();
+      const resp = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${apiKey}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from: transportInfo.from,
+          to: [recipient],
+          subject,
+          html,
+        }),
+      });
+      if (!resp.ok) {
+        const errText = await resp.text().catch(() => '');
+        throw new Error(`Resend HTTP ${resp.status}: ${errText.slice(0, 240)}`);
+      }
+      await logEmailEvent({ userId, email: recipient, emailType, subject, status: 'sent' });
+      return { sent: true, provider: 'resend' };
+    }
+
+    // 4. Direct SMTP / Gmail (works on non-SMTP-blocked hosts)
+    const transporter = getSmtpTransporter();
+    await transporter.sendMail({
+      from: transportInfo.from,
+      to: recipient,
+      subject,
+      html,
+    });
     await logEmailEvent({ userId, email: recipient, emailType, subject, status: 'sent' });
-    return { sent: true, provider: 'resend' };
+    return { sent: true, provider: transportInfo.mode };
   } catch (err) {
     console.warn(`⚠️ Email send failed (${emailType} -> ${recipient}):`, err.message);
     await logEmailEvent({

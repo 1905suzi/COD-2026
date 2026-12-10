@@ -727,7 +727,11 @@ router.post('/auth/forgot-password', authLimiter, async (req, res, next) => {
       return res.status(400).json({ error: 'Lütfen geçerli bir e-posta adresi giriniz.' });
     }
 
-    const user = await getUserByEmail(email);
+    const userRes = await query(
+      'SELECT * FROM public.users WHERE LOWER(email) = LOWER($1) LIMIT 1',
+      [email]
+    );
+    const user = userRes.rows[0];
     if (!user) {
       return res.status(404).json({ error: 'Bu e-posta adresine kayıtlı bir hesap bulunamadı.' });
     }
@@ -807,7 +811,8 @@ router.post('/auth/reset-password', authLimiter, async (req, res, next) => {
     await query('UPDATE public.users SET pwd_hash = $1 WHERE id = $2', [hashedPwd, record.user_id]);
     await query('UPDATE public.password_reset_codes SET used_at = NOW() WHERE id = $1', [record.id]);
 
-    const user = await getUserById(record.user_id);
+    const userRes = await query('SELECT * FROM public.users WHERE id = $1 LIMIT 1', [record.user_id]);
+    const user = userRes.rows[0];
     const token = signToken(user);
 
     return res.json({
