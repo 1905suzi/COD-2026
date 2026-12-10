@@ -14706,18 +14706,16 @@ function getUserDuelLevelForLang(langKey) {
 }
 
 function openDuelModal() {
-    const modal = document.getElementById("duel-modal");
-    if (!modal) return;
-    const titleEl = document.getElementById("duel-match-title");
-    if (titleEl) titleEl.innerText = "1v1 Akran Düellosu";
-    const activeKey = (typeof getLanguageKey === 'function')
-        ? getLanguageKey((typeof selectedLang !== 'undefined' && selectedLang) || (typeof userProfile !== 'undefined' && userProfile && userProfile.selectedLanguage) || 'html')
-        : 'html';
-    selectDuelLang(activeKey);
-    document.getElementById("duel-setup-view").style.display = "block";
-    document.getElementById("duel-arena-view").style.display = "none";
-    document.getElementById("duel-result-view").style.display = "none";
-    modal.classList.remove("hidden");
+    // Eski çevrimdışı/bot düello modalı yerine doğrudan gerçek çevrimiçi 1v1 eşleştirme arenasına yönlendir
+    if (typeof closeProfileModal === "function") closeProfileModal();
+    if (typeof closeFriendsModal === "function") closeFriendsModal();
+    if (typeof closeChatMessengerModal === "function") closeChatMessengerModal();
+    if (typeof switchView === "function" && typeof startOnlineDuelMatchmaking === "function") {
+        switchView("practice");
+        if (typeof selectArenaGame === "function") selectArenaGame("duel");
+        startOnlineDuelMatchmaking();
+        return;
+    }
 }
 
 function closeDuelModal() {
