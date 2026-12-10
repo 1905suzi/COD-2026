@@ -89,31 +89,75 @@ async function fetchEnrichedProjects(executor, schemaMeta, filter = 'all', userI
     membersByProj.get(m.project_id).push(m);
   }
 
-  let list = projRows.map((p) => {
-    const rawMembers = membersByProj.get(p.id) || [];
-    // Danışman asla ekip üyesi listesinde yer almaz
-    const filteredMembers = rawMembers.filter(
-      (m) => !p.advisor_id || Number(m.user_id) !== Number(p.advisor_id)
-    );
-    return {
-      ...p,
-      members: filteredMembers.map((m) => ({
-        user_id: m.user_id,
-        username: m.username,
-        role_in_project: m.role_in_project,
-        label: `${m.username} (${m.role_in_project || 'Geliştirici'})`,
-      })),
-    };
-  });
+  let list = projRows
+    .map((p) => {
+      const rawMembers = membersByProj.get(p.id) || [];
+      // Danışman asla ekip üyesi listesinde yer almaz
+      const filteredMembers = rawMembers.filter(
+        (m) => !p.advisor_id || Number(m.user_id) !== Number(p.advisor_id)
+      );
+
+      const isOwnerOrManager =
+        userId !== null &&
+        (Number(p.creator_id) === Number(userId) || Number(p.manager_id) === Number(userId));
+      const isAdvisor =
+        userId !== null && p.advisor_id && Number(p.advisor_id) === Number(userId);
+      const isMember =
+        isOwnerOrManager ||
+        isAdvisor ||
+        (userId !== null && filteredMembers.some((m) => Number(m.user_id) === Number(userId)));
+
+      // Gizlilik Kuralı 1: Üyesi/yöneticisi/danışmanı olunmayan kurumsal veya kapalı projeler ASLA gösterilmez
+      const hasOpenRoles = Array.isArray(p.looking_for_roles) && p.looking_for_roles.length > 0;
+      if (!isMember && (p.is_corporate || !hasOpenRoles)) {
+        return null;
+      }
+
+      // Gizlilik Kuralı 2: Üye olmayanlara SADECE genel keşif bilgileri döner (kodlar, repo, canlı link, üye detayı GİZLİ!)
+      if (!isMember) {
+        return {
+          id: p.id,
+          title: p.title,
+          description: p.description,
+          technologies: p.technologies,
+          looking_for_roles: p.looking_for_roles,
+          category: p.category,
+          is_corporate: false,
+          creator_name: p.creator_name,
+          member_count: filteredMembers.length,
+          members: [],
+          invite_code: null,
+          mentor_invite_code: null,
+          repo_url: null,
+          live_url: null,
+          advisor_name: null,
+          advisor_email: null,
+          is_member: false,
+          can_view_codes: false,
+          created_at: p.created_at,
+        };
+      }
+
+      // Gizlilik Kuralı 3: GRP-... ve MNT-... davet kodları YALNIZCA proje sahibi / yöneticisine döner!
+      return {
+        ...p,
+        invite_code: isOwnerOrManager ? p.invite_code : null,
+        mentor_invite_code: isOwnerOrManager ? p.mentor_invite_code : null,
+        is_member: true,
+        can_view_codes: isOwnerOrManager,
+        member_count: filteredMembers.length,
+        members: filteredMembers.map((m) => ({
+          user_id: m.user_id,
+          username: m.username,
+          role_in_project: m.role_in_project,
+          label: `${m.username} (${m.role_in_project || 'Geliştirici'})`,
+        })),
+      };
+    })
+    .filter(Boolean);
 
   if (filter === 'my' && userId) {
-    list = list.filter(
-      (p) =>
-        Number(p.creator_id) === Number(userId) ||
-        Number(p.manager_id) === Number(userId) ||
-        Number(p.advisor_id) === Number(userId) ||
-        p.members.some((m) => Number(m.user_id) === Number(userId))
-    );
+    list = list.filter((p) => p.is_member);
   } else if (filter === 'open') {
     list = list.filter(
       (p) => Array.isArray(p.looking_for_roles) && p.looking_for_roles.length > 0

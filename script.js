@@ -254,6 +254,11 @@ function mapBackendProjectToFrontend(p) {
         mentorInviteCode: p.mentor_invite_code || p.mentorInviteCode || "",
         repoUrl: p.repo_url || p.repoUrl || "",
         liveUrl: p.live_url || p.liveUrl || "",
+        creatorId: p.creator_id || null,
+        managerId: p.manager_id || null,
+        advisorId: p.advisor_id || null,
+        isMember: p.is_member !== undefined ? !!p.is_member : true,
+        canViewCodes: p.can_view_codes !== undefined ? !!p.can_view_codes : false,
         members: formattedMembers
     };
     return typeof normalizeProject === "function" ? normalizeProject(base) : base;
@@ -15000,12 +15005,9 @@ function normalizeProject(p) {
         const legacyAdv = (p.members || []).find(m => /\((Danışman|Mentör)\)/i.test(m));
         if (legacyAdv) p.advisor = strip(legacyAdv);
     }
-    if (!p.inviteCode) {
-        p.inviteCode = (def && def.inviteCode) ? def.inviteCode : generateGroupCode();
-    }
-    if (!p.mentorInviteCode || p.mentorInviteCode === p.inviteCode) {
-        p.mentorInviteCode = (def && def.mentorInviteCode) ? def.mentorInviteCode : generateMentorCode();
-    }
+    // Sunucudan gelen gerçek davet kodlarını koru; gizli/boş olan kodlar için ASLA sahte rastgele kod uydurma!
+    p.inviteCode = p.inviteCode || "";
+    p.mentorInviteCode = p.mentorInviteCode || "";
     p.advisorStatus = p.advisor ? (p.advisorStatus || 'active') : 'unassigned';
     p.category = p.category || (def && def.category) || (p.isCorporate ? "Kurumsal / Yarışma" : "Topluluk");
     p.referenceCode = p.referenceCode || null;
@@ -15397,7 +15399,18 @@ function renderProjects(filter = currentProjectFilter) {
         }).join(' ');
 
         const isCorp = !!(proj.advisor || proj.isCorporate);
-        const canViewCodes = isOwner || isMentor || (proj.members || []).some(m => m.startsWith(meName + ' ('));
+        const myUid = userProfile && userProfile.id;
+        const isActualOwner = Boolean(
+            (myUid && (Number(proj.creatorId) === Number(myUid) || Number(proj.managerId) === Number(myUid))) ||
+            isOwner
+        );
+        const canViewCodes = Boolean(
+            (proj.canViewCodes !== undefined ? proj.canViewCodes : isActualOwner) &&
+            (proj.inviteCode || proj.mentorInviteCode)
+        );
+        const isProjMember = proj.isMember !== undefined
+            ? !!proj.isMember
+            : Boolean(isActualOwner || (proj.members || []).some(m => m.startsWith(meName + ' (')));
         const card = document.createElement("div");
         card.className = "project-card";
         card.innerHTML = `
@@ -15425,19 +15438,27 @@ function renderProjects(filter = currentProjectFilter) {
                 </div>
                 `}
                 ${canViewCodes ? `
-                <div style="display:flex; flex-direction:column; gap:6px; margin-bottom:12px;">
-                    <div class="proj-code-pill group">
-                        <span><i class="fa-solid fa-key"></i> Grup Kodu (Ekip): <strong>${escapeHtml(proj.inviteCode || proj.id.toUpperCase())}</strong></span>
-                        <button type="button" class="proj-code-copy-btn" onclick="copyProjectCode('${escapeHtml(proj.inviteCode)}', 'Grup Kodu')">Kopyala</button>
+                <details style="margin-bottom:12px; background:rgba(15,23,42,0.72); border:1px solid rgba(56,189,248,0.28); border-radius:12px; padding:8px 11px;">
+                    <summary style="cursor:pointer; font-size:12px; font-weight:700; color:#7dd3fc; list-style:none; display:flex; align-items:center; justify-content:space-between; gap:6px;">
+                        <span><i class="fa-solid fa-lock"></i> Davet Kodlarını Göster (Yalnızca Proje Yöneticisi)</span>
+                        <i class="fa-solid fa-chevron-down" style="font-size:10px;"></i>
+                    </summary>
+                    <div style="display:flex; flex-direction:column; gap:6px; margin-top:10px;">
+                        ${proj.inviteCode ? `
+                        <div class="proj-code-pill group">
+                            <span><i class="fa-solid fa-key"></i> Grup Kodu (Ekip): <strong>${escapeHtml(proj.inviteCode)}</strong></span>
+                            <button type="button" class="proj-code-copy-btn" onclick="copyProjectCode('${escapeHtml(proj.inviteCode)}', 'Grup Kodu')">Kopyala</button>
+                        </div>` : ''}
+                        ${proj.mentorInviteCode ? `
+                        <div class="proj-code-pill mentor">
+                            <span><i class="fa-solid fa-user-shield"></i> Danışman Kodu (Takip): <strong>${escapeHtml(proj.mentorInviteCode)}</strong></span>
+                            <div style="display:flex; gap:4px;">
+                                <button type="button" class="proj-code-copy-btn" onclick="copyProjectCode('${escapeHtml(proj.mentorInviteCode)}', 'Danışman Takip Kodu')">Kod</button>
+                                <button type="button" class="proj-code-copy-btn" onclick="copyMentorInviteLink('${proj.id}')">Linki Kopyala</button>
+                            </div>
+                        </div>` : ''}
                     </div>
-                    <div class="proj-code-pill mentor">
-                        <span><i class="fa-solid fa-user-shield"></i> Danışman Kodu (Takip): <strong>${escapeHtml(proj.mentorInviteCode)}</strong></span>
-                        <div style="display:flex; gap:4px;">
-                            <button type="button" class="proj-code-copy-btn" onclick="copyProjectCode('${escapeHtml(proj.mentorInviteCode)}', 'Danışman Takip Kodu')">Kod</button>
-                            <button type="button" class="proj-code-copy-btn" onclick="copyMentorInviteLink('${proj.id}')">Linki Kopyala</button>
-                        </div>
-                    </div>
-                </div>
+                </details>
                 ` : ''}
                 <p style="font-size:13px; color:#cbd5e1; line-height:1.5; margin-bottom:14px;">
                     ${escapeHtml(proj.desc)}
@@ -15468,21 +15489,27 @@ function renderProjects(filter = currentProjectFilter) {
                     </div>
                 </div>
 
+                ${isProjMember ? `
                 <div style="margin-bottom:16px;">
                     <div style="font-size:11.5px; font-weight:700; color:#94a3b8; margin-bottom:6px; text-transform:uppercase; letter-spacing:0.5px;">Mevcut Ekip Üyeleri:</div>
                     <div style="display:flex; flex-wrap:wrap; gap:6px;">
                         ${membersHtml}
                     </div>
                 </div>
+                ` : ''}
             </div>
 
             <div style="display:flex; gap:6px; flex-wrap:wrap; border-top:1px solid var(--glass-border); padding-top:12px; margin-top:10px;">
+                ${isProjMember ? `
                 <button type="button" onclick="openProjectTasks('${proj.id}')" style="background:rgba(245,158,11,0.15); border:1px solid #f59e0b; color:#f59e0b; border-radius:12px; padding:8px 12px; font-size:12px; cursor:pointer; font-weight:600; display:flex; align-items:center; gap:5px;">
                     <i class="fa-solid fa-list-check"></i> Görev Panosu
                 </button>
                 <button type="button" onclick="openProjectWorkspacePreview('${proj.id}')" style="background:rgba(14,165,233,0.15); border:1px solid #38bdf8; color:#7dd3fc; border-radius:12px; padding:8px 12px; font-size:12px; cursor:pointer; font-weight:600; display:flex; align-items:center; gap:5px;">
                     <i class="fa-brands fa-github"></i> Kod &amp; Sistem${(proj.repoUrl || proj.liveUrl) ? ' ●' : ''}
                 </button>
+                ` : `
+                <span style="font-size:12px; color:#94a3b8; padding:6px 4px;"><i class="fa-solid fa-lock"></i> Proje detayları ve kodlar yalnızca ekip üyelerine açıktır.</span>
+                `}
                 ${isOwner || isMentor ? `
                     <button type="button" class="btn-primary" onclick="openAddMemberToProject('${proj.id}')" style="flex:1; border-radius:12px; padding:8px 12px; font-size:12px;">
                         <i class="fa-solid fa-user-plus"></i> Arkadaş Davet Et
