@@ -1902,8 +1902,18 @@ async function handleLogin(e) {
                 return;
             }
         } else {
-            alert("⏳ Canlı sunucu şu an uyanıyor veya geçici olarak yanıt veremedi (" + (err && err.message ? err.message : "Bağlantı hatası") + ").\n\nLütfen 10 saniye bekleyip tekrar 'Giriş Yap' butonuna basın (çevrimdışı modda arkadaş/mesaj/grup kodu çalışmaz).");
-            return;
+            if (typeof navigator !== "undefined" && navigator.onLine === false) {
+                const offlineUser = getUserByEmail(enteredEmail);
+                if (offlineUser) {
+                    // Çevrimdışı modda kayıtlı yerel hesapla ders & alıştırma erişimine izin ver
+                } else {
+                    alert("📡 İnternet bağlantınız yok ve bu cihazda kayıtlı çevrimdışı oturum bulunamadı. İlk giriş için internet gereklidir.");
+                    return;
+                }
+            } else {
+                alert("⏳ Canlı sunucu şu an yanıt veremedi (" + (err && err.message ? err.message : "Bağlantı hatası") + ").\n\nLütfen birkaç saniye bekleyip tekrar 'Giriş Yap' butonuna basın.");
+                return;
+            }
         }
     }
 
@@ -12565,17 +12575,18 @@ function completeCurrentLesson() {
     saveUserProfileToStorage();
     updateCodPlusStats();
 
-    if (getCodPlusJwtToken()) {
+    const lessonPayload = {
+        language: langKey,
+        lesson_id: currentLessonId,
+        is_mini_project: !!isMiniProject,
+        is_practice: !!lesson.isPractice,
+        next_lesson_id: lesson.nextLessonId || (currentLessonId + 1),
+        code: rawEditorText.slice(0, 6000)
+    };
+    if (getCodPlusJwtToken() && (typeof navigator === "undefined" || navigator.onLine !== false)) {
         codplusApiFetch("/api/lessons/complete", {
             method: "POST",
-            body: {
-                language: langKey,
-                lesson_id: currentLessonId,
-                is_mini_project: !!isMiniProject,
-                is_practice: !!lesson.isPractice,
-                next_lesson_id: lesson.nextLessonId || (currentLessonId + 1),
-                code: rawEditorText.slice(0, 6000)
-            }
+            body: lessonPayload
         }).then(res => {
             if (res && res.user) {
                 applyBackendUserToLocalProfile(res.user);
@@ -12588,7 +12599,11 @@ function completeCurrentLesson() {
                 saveUserProfileToStorage();
                 updateCodPlusStats();
             }
-        }).catch(() => {});
+        }).catch(() => {
+            if (typeof enqueueOfflineLessonSync === "function") enqueueOfflineLessonSync(lessonPayload);
+        });
+    } else if (typeof enqueueOfflineLessonSync === "function") {
+        enqueueOfflineLessonSync(lessonPayload);
     }
 
     const rewXpEl = document.getElementById("codplus-rew-xp");
@@ -24360,4 +24375,93 @@ function nextOnlineDuelQuestion() {
     onlineDuelState.index++;
     onlineDuelState.answered = false;
     renderOnlineDuelPlay();
+}
+
+
+/* ==========================================================================
+   4. ÇEVRİMDIŞI MOD (PWA SERVICE WORKER + OFFLINE İLERLEME KUYRUĞU & OTO-SENKRON)
+   ========================================================================== */
+const OFFLINE_SYNC_QUEUE_KEY = "codplus_offline_sync_queue_v1";
+
+function enqueueOfflineLessonSync(payload) {
+    try {
+        const list = JSON.parse(localStorage.getItem(OFFLINE_SYNC_QUEUE_KEY) || "[]");
+        const exists = list.some((x) => x.language === payload.language && Number(x.lesson_id) === Number(payload.lesson_id));
+        if (!exists) {
+            list.push({ ...payload, queuedAt: Date.now() });
+            localStorage.setItem(OFFLINE_SYNC_QUEUE_KEY, JSON.stringify(list));
+        }
+    } catch (_) {}
+}
+
+async function syncOfflineProgressQueue() {
+    if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+    if (!getCodPlusJwtToken()) return;
+    let queue = [];
+    try {
+        queue = JSON.parse(localStorage.getItem(OFFLINE_SYNC_QUEUE_KEY) || "[]");
+    } catch (_) {
+        queue = [];
+    }
+    if (!Array.isArray(queue) || queue.length === 0) return;
+
+    const remaining = [];
+    for (const item of queue) {
+        try {
+            await codplusApiFetch("/api/lessons/complete", {
+                method: "POST",
+                body: item,
+                noRetry: true
+            });
+        } catch (_) {
+            remaining.push(item);
+        }
+    }
+    try {
+        localStorage.setItem(OFFLINE_SYNC_QUEUE_KEY, JSON.stringify(remaining));
+    } catch (_) {}
+}
+
+function updateCodPlusOfflineModeBanner() {
+    if (typeof document === "undefined") return;
+    const isOffline = typeof navigator !== "undefined" && navigator.onLine === false;
+    let bar = document.getElementById("codplus-network-offline-pill");
+    if (!isOffline) {
+        if (bar) bar.remove();
+        syncOfflineProgressQueue();
+        return;
+    }
+    if (bar) return;
+    bar = document.createElement("div");
+    bar.id = "codplus-network-offline-pill";
+    bar.style.cssText = [
+        "position:fixed",
+        "top:10px",
+        "left:50%",
+        "transform:translateX(-50%)",
+        "z-index:99998",
+        "max-width:94vw",
+        "background:rgba(15,23,42,0.95)",
+        "border:1px solid rgba(251,191,36,0.55)",
+        "color:#fde68a",
+        "padding:8px 16px",
+        "border-radius:999px",
+        "font-size:12px",
+        "font-weight:700",
+        "box-shadow:0 8px 24px rgba(0,0,0,0.45)",
+        "text-align:center"
+    ].join(";");
+    bar.innerHTML = "📡 Çevrimdışı Mod: Dersler, Alıştırma Arenası ve El Kitabı aktif · İnternet gelince ilerlemen otomatik eşitlenir";
+    document.body.appendChild(bar);
+}
+
+if (typeof window !== "undefined") {
+    window.addEventListener("offline", updateCodPlusOfflineModeBanner);
+    window.addEventListener("online", updateCodPlusOfflineModeBanner);
+    window.addEventListener("load", () => {
+        updateCodPlusOfflineModeBanner();
+        if ("serviceWorker" in navigator && (window.location.protocol === "https:" || window.location.hostname === "localhost")) {
+            navigator.serviceWorker.register("./sw.js").catch(() => {});
+        }
+    });
 }
