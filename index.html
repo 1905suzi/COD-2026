@@ -19,7 +19,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
     
-    <link rel="stylesheet" href="style.css?v=113" />
+    <link rel="stylesheet" href="style.css?v=127" />
 </head>
 <body>
 
@@ -3253,7 +3253,7 @@
     <script src="courseData.js?v=102"></script>
     <script src="bookData.js?v=102"></script>
     <script src="quizBankData.js?v=102"></script>
-    <script src="script.js?v=126"></script>
+    <script src="script.js?v=127"></script>
 
     <!-- ===== LIDERLIK TABLOSU & LIG MODAL ===== -->
     <div id="leaderboard-modal" class="codplus-modal-overlay" style="display:none; z-index:9800;" onclick="if(event.target===this) closeLeaderboardModal()">
@@ -3545,11 +3545,20 @@
                         <button type="button" id="pwp-gh-instant-btn" onclick="previewGitHubRepoLiveInstant()" style="padding:6px 12px; border-radius:9px; border:1px solid rgba(16,185,129,0.45); background:rgba(16,185,129,0.16); color:#6ee7b7; font-size:12px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:6px;">
                             <i class="fa-solid fa-bolt"></i> GitHub'dan Canlı Çalıştır (Pages Gerekmez)
                         </button>
+                        <button type="button" id="pwp-fullscreen-btn" onclick="toggleProjectLiveFullscreen()" style="padding:6px 12px; border-radius:9px; border:1px solid rgba(168,85,247,0.55); background:rgba(168,85,247,0.18); color:#e9d5ff; font-size:12px; font-weight:700; cursor:pointer; display:inline-flex; align-items:center; gap:6px;" title="Canlı önizlemeyi tam ekran aç">
+                            <i class="fa-solid fa-expand"></i> Tam Ekran
+                        </button>
                         <select id="pwp-gh-html-picker" onchange="renderSelectedGitHubHtmlFile()" style="display:none; padding:6px 10px; border-radius:9px; background:rgba(15,23,42,0.9); border:1px solid rgba(56,189,248,0.35); color:#e2e8f0; font-size:12px; outline:none; max-width:240px;"></select>
                     </div>
                     <span id="pwp-live-hint" style="font-size:11.5px; color:#94a3b8;">GitHub Pages yoksa "GitHub'dan Canlı Çalıştır" ile HTML/CSS/JS projenizi anında çalıştırabilirsiniz.</span>
                 </div>
                 <div id="pwp-live-container" style="background:rgba(2,6,23,0.85); border:1px solid var(--glass-border); border-radius:14px; padding:10px; display:flex; justify-content:center; align-items:center; min-height:460px;">
+                    <div id="pwp-fs-exit-bar" class="pwp-fs-exit-bar">
+                        <span style="font-size:12.5px; font-weight:700; color:#e0f2fe;"><i class="fa-solid fa-expand" style="color:#38bdf8;"></i> COD+ Canlı Önizleme · Tam Ekran</span>
+                        <button type="button" onclick="toggleProjectLiveFullscreen(false)" style="padding:6px 13px; border-radius:9px; border:1px solid rgba(248,113,113,0.55); background:rgba(239,68,68,0.2); color:#fecaca; font-size:12px; font-weight:700; cursor:pointer;">
+                            <i class="fa-solid fa-compress"></i> Tam Ekrandan Çık
+                        </button>
+                    </div>
                     <div id="pwp-live-empty" style="text-align:center; color:#94a3b8; font-size:13px; padding:30px; line-height:1.6;">
                         <i class="fa-solid fa-globe" style="font-size:34px; color:#38bdf8; margin-bottom:10px; display:block;"></i>
                         Canlı sistem önizlemesi için yukarıya GitHub Pages / Vercel / Figma linki ekleyebilir veya <strong>GitHub'dan Canlı Çalıştır</strong> butonuna basabilirsiniz.

@@ -6544,3 +6544,52 @@ img.ios-emoji {
         font-size: 23px;
     }
 }
+
+
+/* ==========================================================================
+   PROJE CANLI ÖNİZLEME — MOBİL & WEB TAM EKRAN MODU
+   ========================================================================== */
+.pwp-fs-exit-bar {
+    display: none;
+    width: 100%;
+    height: 44px;
+    padding: 0 14px;
+    background: rgba(15, 23, 42, 0.98);
+    border-bottom: 1px solid rgba(56, 189, 248, 0.3);
+    justify-content: space-between;
+    align-items: center;
+    box-sizing: border-box;
+    flex-shrink: 0;
+}
+
+#pwp-live-container.pwp-live-fullscreen {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    height: 100dvh !important;
+    max-width: none !important;
+    max-height: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    border: none !important;
+    z-index: 999999 !important;
+    background: #020617 !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: stretch !important;
+    justify-content: flex-start !important;
+}
+
+#pwp-live-container.pwp-live-fullscreen .pwp-fs-exit-bar {
+    display: flex !important;
+}
+
+#pwp-live-container.pwp-live-fullscreen iframe {
+    width: 100% !important;
+    max-width: 100% !important;
+    height: calc(100dvh - 44px) !important;
+    flex: 1 1 auto !important;
+    border-radius: 0 !important;
+    border: none !important;
+}

@@ -24681,3 +24681,35 @@ if (typeof window !== "undefined") {
         if (typeof pollIncomingDuelInvites === "function") pollIncomingDuelInvites();
     }, 5000);
 }
+
+
+/* ==========================================================================
+   PROJE CANLI ÖNİZLEME — MOBİL & WEB TAM EKRAN KONTROLÜ
+   ========================================================================== */
+function toggleProjectLiveFullscreen(forceState) {
+    const container = document.getElementById("pwp-live-container");
+    if (!container) return;
+    const isCurrentlyFs = container.classList.contains("pwp-live-fullscreen");
+    const nextState = (typeof forceState === "boolean") ? forceState : !isCurrentlyFs;
+
+    container.classList.toggle("pwp-live-fullscreen", nextState);
+    document.body.style.overflow = nextState ? "hidden" : "";
+
+    const btn = document.getElementById("pwp-fullscreen-btn");
+    if (btn) {
+        btn.innerHTML = nextState
+            ? `<i class="fa-solid fa-compress"></i> Tam Ekrandan Çık`
+            : `<i class="fa-solid fa-expand"></i> Tam Ekran`;
+    }
+}
+
+if (typeof window !== "undefined") {
+    window.addEventListener("keydown", (ev) => {
+        if (ev.key === "Escape") {
+            const container = document.getElementById("pwp-live-container");
+            if (container && container.classList.contains("pwp-live-fullscreen")) {
+                toggleProjectLiveFullscreen(false);
+            }
+        }
+    });
+}
