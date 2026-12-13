@@ -229,8 +229,8 @@ class ChatRequest(BaseModel):
     message: Optional[str] = None
     mode: Optional[str] = None
     persona_name: Optional[str] = None
-    user_id: Optional[str] = None
-    userId: Optional[str] = None
+    user_id: Optional[Any] = None
+    userId: Optional[Any] = None
     email: Optional[str] = None
     user: str = "Geliştirici"
     role: str = "ogrenci"
@@ -259,8 +259,8 @@ class MentorAdviceRequest(BaseModel):
 
 
 class MentorLearnRequest(BaseModel):
-    user_id: Optional[str] = None
-    mentor_id: Optional[str] = None
+    user_id: Optional[Any] = None
+    mentor_id: Optional[Any] = None
     mentor_name: Optional[str] = None
     mentorName: Optional[str] = None
     event: Optional[Dict[str, Any]] = None

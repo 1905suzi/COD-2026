@@ -17,7 +17,7 @@ function forwardMentorEventToRenderAi(eventPayload) {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
-      user_id: eventPayload.mentor_id || eventPayload.mentor_name,
+      user_id: String(eventPayload.mentor_id || eventPayload.mentor_name || 'mentor'),
       event: eventPayload,
     }),
     signal: controller.signal,

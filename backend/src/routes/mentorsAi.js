@@ -440,7 +440,7 @@ router.post('/ai/chat', aiLimiter, optionalAuth, async (req, res, next) => {
 
     const enrichedContext = {
       ...(context || {}),
-      user_id: dbUser ? dbUser.id : context?.user_id || 'guest',
+      user_id: dbUser ? String(dbUser.id) : 'guest',
       user_rank: dbRank,
       xp: dbXp,
       education_level: dbUser?.education_level || context?.education_level || null,
@@ -463,7 +463,7 @@ router.post('/ai/chat', aiLimiter, optionalAuth, async (req, res, next) => {
     const renderPayload = {
       mode: effectiveMode,
       persona_name: effectivePersona,
-      user_id: dbUser ? dbUser.id : req.body.user_id || context?.user_id || 'guest',
+      user_id: dbUser ? String(dbUser.id) : 'guest',
       user_rank: dbRank,
       can_provide_code: effectiveCanProvideCode,
       prompt,
@@ -702,23 +702,9 @@ async function requireMentorWorkflowAuth(req, res, next) {
       return res.status(401).json({ ok: false, error: 'Oturum doğrulanamadı (Geçersiz Bearer token).' });
     }
 
-    const rawEmail = String(
-      req.headers['x-codplus-user-email'] || (req.body && req.body.email) || ''
-    )
-      .toLowerCase()
-      .trim();
-    if (!rawEmail || !rawEmail.includes('@')) {
-      return res
-        .status(401)
-        .json({ ok: false, error: 'COD+ AI Mentör için geçerli kullanıcı oturumu gereklidir.' });
-    }
-
-    req.authUser = {
-      id: (req.body && req.body.user_id) || rawEmail,
-      email: rawEmail,
-      source: 'session_email',
-    };
-    return next();
+    return res
+      .status(401)
+      .json({ ok: false, error: 'COD+ AI Mentör için geçerli oturum (Bearer token) gereklidir.' });
   } catch {
     return res.status(401).json({ ok: false, error: 'Kimlik doğrulama sırasında hata oluştu.' });
   }
