@@ -6593,3 +6593,10 @@ img.ios-emoji {
     border-radius: 0 !important;
     border: none !important;
 }
+
+
+/* Web IDE 7 dil sekmesinin 1280px ekranda taşmadan temiz hizalanması */
+#sandbox-lang-tabs {
+    flex-wrap: wrap !important;
+    row-gap: 6px;
+}

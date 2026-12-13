@@ -2556,13 +2556,13 @@ function renderRoadmap() {
             <div class="duo-node-row" id="duo-row-${lesson.id}" style="transform: translateX(${offset}px);" data-lesson-id="${lesson.id}" data-completed="${isCompleted}" data-active="${isActive}">
                 <div class="duo-btn-container">
                     ${speechBubbleHtml}
-                    <button class="duo-node-btn ${stateClass} ${milestoneClass}" ${clickHandler} title="${lesson.title}">
+                    <button class="duo-node-btn ${stateClass} ${milestoneClass}" ${clickHandler} title="${escapeHtml(lesson.title)}">
                         ${iconHtml}
                     </button>
                 </div>
                 <div class="duo-node-label">
-                    <h4>${lesson.title}</h4>
-                    <p>${lesson.desc}</p>
+                    <h4>${escapeHtml(lesson.title)}</h4>
+                    <p>${escapeHtml(lesson.desc || '')}</p>
                 </div>
             </div>
         `;
