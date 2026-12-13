@@ -4,11 +4,12 @@
  * internet kesildiğinde Dersler (310 ders), El Kitabı ve Alıştırma Arenasını
  * kesintisiz çevrimdışı çalıştırır.
  */
-const CACHE_NAME = 'codplus-offline-v117';
+const CACHE_NAME = 'codplus-offline-v137';
 const APP_SHELL_ASSETS = [
   './',
   './index.html',
   './style.css',
+  './trUniversities.js',
   './script.js',
   './courseData.js',
   './bookData.js',

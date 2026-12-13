@@ -579,7 +579,11 @@ async function validateProjectRegister() {
     };
 
     if (!name || !email || !pass || !confirmPass || !institution) {
-        showErr("Lütfen ad soyad, e-posta, şifre ve kurum/üniversite alanlarını doldurun.");
+        showErr("Lütfen ad soyad, e-posta, şifre ve üniversite alanlarını doldurun.");
+        return;
+    }
+    if (typeof isValidTurkishUniversity === "function" && !isValidTurkishUniversity(institution)) {
+        showErr("Lütfen Türkiye'deki geçerli üniversiteler listesinden seçim yapın (ör. 'mer' yazıp açılan listeden Mersin Üniversitesi'ni seçin).");
         return;
     }
     if (pass.length < 6) {
@@ -15694,7 +15698,11 @@ async function submitCreateProject() {
     if (isCorp) {
         advisor = (document.getElementById("new-proj-mentor-name") ? document.getElementById("new-proj-mentor-name").value.trim() : "") || null;
         advisorEmail = (document.getElementById("new-proj-mentor-email") ? document.getElementById("new-proj-mentor-email").value.trim() : "") || null;
-        university = (document.getElementById("new-proj-university") ? document.getElementById("new-proj-university").value.trim() : "") || "Üniversite Takımı";
+        university = (document.getElementById("new-proj-university") ? document.getElementById("new-proj-university").value.trim() : "");
+        if (!university || (typeof isValidTurkishUniversity === "function" && !isValidTurkishUniversity(university))) {
+            alert("⚠️ Lütfen Türkiye'deki geçerli üniversiteler listesinden bir üniversite seçiniz (ör. 'mer' yazıp açılan listeden seçin).");
+            return;
+        }
     }
 
     if (getCodPlusJwtToken()) {
