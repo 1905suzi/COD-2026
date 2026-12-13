@@ -359,9 +359,9 @@ router.post('/projects', authenticateToken, async (req, res, next) => {
 });
 
 /**
- * PATCH /api/projects/:id — Proje repo_url (GitHub), live_url ve detay güncelleme
+ * PATCH / PUT /api/projects/:id — Proje repo_url (GitHub), live_url ve detay güncelleme
  */
-router.patch('/projects/:id', authenticateToken, async (req, res, next) => {
+async function handleUpdateProject(req, res, next) {
   try {
     const projectId = Number(req.params.id);
     if (!Number.isInteger(projectId) || projectId <= 0) {
@@ -482,7 +482,10 @@ router.patch('/projects/:id', authenticateToken, async (req, res, next) => {
   } catch (err) {
     return next(err);
   }
-});
+}
+
+router.patch('/projects/:id', authenticateToken, handleUpdateProject);
+router.put('/projects/:id', authenticateToken, handleUpdateProject);
 
 /**
  * DELETE /api/projects/:id — Projeyi ve ilişkili kayıtlarını sil (yalnızca creator_id, manager_id veya admin)

@@ -16828,6 +16828,9 @@ function openProjectSettingsModal(projId) {
             ` : ''}
         </div>
     `;
+    modal.addEventListener("click", (e) => {
+        if (e.target === modal) modal.remove();
+    });
     document.body.appendChild(modal);
 }
 
@@ -16859,11 +16862,12 @@ async function saveEditProjectRoles(projId) {
     if (getCodPlusJwtToken()) {
         try {
             await codplusApiFetch(`/api/projects/${encodeURIComponent(projId)}`, {
-                method: "PUT",
-                body: { looking_for_roles: selectedRoles }
+                method: "PATCH",
+                body: { looking_for_roles: selectedRoles },
+                noRetry: true
             });
         } catch (err) {
-            if (btn) { btn.disabled = false; btn.innerText = "İlanı Kaydet"; }
+            if (btn) { btn.disabled = false; btn.innerText = "Pozisyon İlanlarını Kaydet"; }
             alert("⚠️ Pozisyon ilanı güncellenemedi: " + (err && err.message ? err.message : "Sunucu hatası"));
             return;
         }
