@@ -15372,7 +15372,12 @@ function renderProjects(filter = currentProjectFilter) {
         if (filter === 'backend') return p.lookingFor && p.lookingFor.some(r => r.toLowerCase().includes('backend'));
         if (filter === 'db') return p.lookingFor && p.lookingFor.some(r => r.toLowerCase().includes('veritabanı') || r.toLowerCase().includes('db'));
         if (filter === 'my') {
-            const me = (userProfile.username || 'Deniz Kaya');
+            if (p.isMember !== undefined) return !!p.isMember;
+            const myId = Number((userProfile && userProfile.id) || 0);
+            if (myId && (p.creatorId || p.managerId || p.advisorId)) {
+                return Number(p.creatorId) === myId || Number(p.managerId) === myId || Number(p.advisorId) === myId;
+            }
+            const me = (userProfile.username || '');
             const meEmail = (userProfile.email || '').toLowerCase();
             return p.creator === me ||
                 p.manager === me ||
@@ -16544,11 +16549,17 @@ function renderTasks() {
     const projSelect = document.getElementById("tasks-project-filter");
     const selectedProjId = projSelect ? projSelect.value : 'all';
 
-    // Proje dropdown'ını güncelle
-    if (projSelect && projSelect.options.length <= 1) {
-        projSelect.innerHTML = `<option value="all">Tüm Projelerim</option>` + 
-            projects.map(p => `<option value="${p.id}">${escapeHtml(p.title)}</option>`).join('');
-        if (selectedProjId !== 'all') projSelect.value = selectedProjId;
+    // Proje dropdown'ını YALNIZCA kullanıcının üyesi/yöneticisi/danışmanı olduğu projelerle güncelle
+    if (projSelect) {
+        const myProjects = projects.filter(p => p.isMember === true);
+        const prevVal = selectedProjId || projSelect.value || 'all';
+        projSelect.innerHTML = `<option value="all">Tüm Projelerim</option>` +
+            myProjects.map(p => `<option value="${p.id}">${escapeHtml(p.title)}</option>`).join('');
+        if (prevVal !== 'all' && myProjects.some(p => String(p.id) === String(prevVal))) {
+            projSelect.value = prevVal;
+        } else {
+            projSelect.value = 'all';
+        }
     }
 
     // Bekleyen işlem sayıları (yönetici incelemesi / danışman tamamlaması)
