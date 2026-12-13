@@ -15453,9 +15453,16 @@ function renderProjects(filter = currentProjectFilter) {
             <div>
                 <div style="display:flex; justify-content:space-between; align-items:flex-start; margin-bottom:8px; gap:8px;">
                     <h3 style="font-size:16.5px; color:#f8fafc; font-weight:700; margin:0 0 4px 0;">${escapeHtml(proj.title)}</h3>
-                    <span style="font-size:11px; background:${isCorp ? 'rgba(167,139,250,0.15)' : 'rgba(56,189,248,0.15)'}; color:${isCorp ? '#c084fc' : '#38bdf8'}; border:1px solid ${isCorp ? 'rgba(167,139,250,0.35)' : 'rgba(56,189,248,0.35)'}; padding:2px 8px; border-radius:8px; font-weight:700; white-space:nowrap;">
-                        ${isCorp ? '<i class="fa-solid fa-graduation-cap"></i> ' + escapeHtml(proj.category || 'Kurumsal / Proje') : '<i class="fa-solid fa-users"></i> Topluluk (Akran)'}
-                    </span>
+                    <div style="display:flex; align-items:center; gap:6px; flex-shrink:0;">
+                        <span style="font-size:11px; background:${isCorp ? 'rgba(167,139,250,0.15)' : 'rgba(56,189,248,0.15)'}; color:${isCorp ? '#c084fc' : '#38bdf8'}; border:1px solid ${isCorp ? 'rgba(167,139,250,0.35)' : 'rgba(56,189,248,0.35)'}; padding:2px 8px; border-radius:8px; font-weight:700; white-space:nowrap;">
+                            ${isCorp ? '<i class="fa-solid fa-graduation-cap"></i> ' + escapeHtml(proj.category || 'Kurumsal / Proje') : '<i class="fa-solid fa-users"></i> Topluluk (Akran)'}
+                        </span>
+                        ${(isOwner || isMentor) ? `
+                        <button type="button" onclick="openProjectSettingsModal('${proj.id}')" title="Proje Ayarları (Pozisyon İlanları, Davet Kodları, Silme)" style="width:30px; height:30px; border-radius:9px; background:rgba(148,163,184,0.12); border:1px solid rgba(148,163,184,0.3); color:#cbd5e1; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; font-size:13px; transition:all 0.15s;" onmouseover="this.style.borderColor='#38bdf8'; this.style.color='#38bdf8';" onmouseout="this.style.borderColor='rgba(148,163,184,0.3)'; this.style.color='#cbd5e1';">
+                            <i class="fa-solid fa-gear"></i>
+                        </button>
+                        ` : ''}
+                    </div>
                 </div>
                 <div style="font-size:12px; color:#94a3b8; margin-bottom:4px;">
                     <i class="fa-solid fa-user-tie" style="color:#f59e0b;"></i> Proje Yöneticisi: <strong style="color:#e2e8f0;">${escapeHtml(proj.manager || proj.creator || 'Atanmadı')}</strong>
@@ -15473,29 +15480,6 @@ function renderProjects(filter = currentProjectFilter) {
                     <span style="font-size:10.5px; color:#64748b;"> · danışmansız doğrudan yönetici onayı</span>
                 </div>
                 `}
-                ${canViewCodes ? `
-                <details style="margin-bottom:12px; background:rgba(15,23,42,0.72); border:1px solid rgba(56,189,248,0.28); border-radius:12px; padding:8px 11px;">
-                    <summary style="cursor:pointer; font-size:12px; font-weight:700; color:#7dd3fc; list-style:none; display:flex; align-items:center; justify-content:space-between; gap:6px;">
-                        <span><i class="fa-solid fa-lock"></i> Davet Kodlarını Göster (Yalnızca Proje Yöneticisi)</span>
-                        <i class="fa-solid fa-chevron-down" style="font-size:10px;"></i>
-                    </summary>
-                    <div style="display:flex; flex-direction:column; gap:6px; margin-top:10px;">
-                        ${proj.inviteCode ? `
-                        <div class="proj-code-pill group">
-                            <span><i class="fa-solid fa-key"></i> Grup Kodu (Ekip): <strong>${escapeHtml(proj.inviteCode)}</strong></span>
-                            <button type="button" class="proj-code-copy-btn" onclick="copyProjectCode('${escapeHtml(proj.inviteCode)}', 'Grup Kodu')">Kopyala</button>
-                        </div>` : ''}
-                        ${proj.mentorInviteCode ? `
-                        <div class="proj-code-pill mentor">
-                            <span><i class="fa-solid fa-user-shield"></i> Danışman Kodu (Takip): <strong>${escapeHtml(proj.mentorInviteCode)}</strong></span>
-                            <div style="display:flex; gap:4px;">
-                                <button type="button" class="proj-code-copy-btn" onclick="copyProjectCode('${escapeHtml(proj.mentorInviteCode)}', 'Danışman Takip Kodu')">Kod</button>
-                                <button type="button" class="proj-code-copy-btn" onclick="copyMentorInviteLink('${proj.id}')">Linki Kopyala</button>
-                            </div>
-                        </div>` : ''}
-                    </div>
-                </details>
-                ` : ''}
                 <p style="font-size:13px; color:#cbd5e1; line-height:1.5; margin-bottom:14px;">
                     ${escapeHtml(proj.desc)}
                 </p>
@@ -15553,14 +15537,6 @@ function renderProjects(filter = currentProjectFilter) {
                     ${canAssignTasksForProject(proj) ? `
                     <button type="button" onclick="openAssignTaskModal('${proj.id}')" style="background:rgba(56,189,248,0.15); border:1px solid #38bdf8; color:#38bdf8; border-radius:12px; padding:8px 10px; font-size:12px; cursor:pointer; font-weight:600;">
                         <i class="fa-solid fa-plus"></i> Görev Ata
-                    </button>
-                    ` : ''}
-                    <button type="button" onclick="openEditProjectRolesModal('${proj.id}')" style="background:rgba(16,185,129,0.14); border:1px solid rgba(52,211,153,0.55); color:#6ee7b7; border-radius:12px; padding:8px 10px; font-size:12px; cursor:pointer; font-weight:600;" title="Açık pozisyon ilanlarını (Frontend / Backend / Veritabanı Aranıyor) düzenle">
-                        <i class="fa-solid fa-bullhorn"></i> Pozisyon İlanı
-                    </button>
-                    ${isActualOwner ? `
-                    <button type="button" onclick="deleteProjectByOwner('${proj.id}', '${escapeHtml(proj.title)}')" style="background:rgba(239,68,68,0.15); border:1px solid rgba(248,113,113,0.55); color:#fca5a5; border-radius:12px; padding:8px 10px; font-size:12px; cursor:pointer; font-weight:600;" title="Bu projeyi kalıcı olarak sil">
-                        <i class="fa-solid fa-trash-can"></i> Sil
                     </button>
                     ` : ''}
                 ` : `
@@ -16728,7 +16704,7 @@ function canAssignTasksForProject(proj) {
     return isThisProjManager || userProfile.role === "admin";
 }
 
-function openEditProjectRolesModal(projId) {
+function openProjectSettingsModal(projId) {
     const projects = getProjects();
     const proj = projects.find(p => String(p.id) === String(projId));
     if (!proj) return;
@@ -16736,51 +16712,130 @@ function openEditProjectRolesModal(projId) {
     const existing = document.getElementById("edit-project-roles-modal");
     if (existing) existing.remove();
 
+    const myId = Number((userProfile && userProfile.id) || 0);
+    const meName = (userProfile && (userProfile.username || userProfile.name)) || "";
+    const isActualOwner = Boolean(
+        (proj.creatorId && myId && Number(proj.creatorId) === myId) ||
+        (proj.managerId && myId && Number(proj.managerId) === myId) ||
+        (meName && (proj.creator === meName || proj.manager === meName))
+    );
+    const canViewCodes = Boolean(proj.canViewCodes || isActualOwner) && Boolean(proj.inviteCode || proj.mentorInviteCode);
+
     const currentRoles = Array.isArray(proj.lookingFor) ? proj.lookingFor : [];
     const roleOptions = [
-        { value: "Frontend Geliştirici", label: "Frontend Geliştirici", badge: "Frontend Aranıyor sekmesinde görünür" },
-        { value: "Backend Geliştirici", label: "Backend Geliştirici", badge: "Backend Aranıyor sekmesinde görünür" },
-        { value: "Veritabanı Uzmanı", label: "Veritabanı Uzmanı", badge: "Veritabanı Aranıyor sekmesinde görünür" },
-        { value: "UI/UX Tasarımcı", label: "UI/UX Tasarımcı", badge: "Tüm Projeler ilanlarında görünür" },
-        { value: "Mobil Geliştirici", label: "Mobil Geliştirici", badge: "Tüm Projeler ilanlarında görünür" },
-        { value: "AI / Veri Bilimci", label: "AI / Veri Bilimci", badge: "Tüm Projeler ilanlarında görünür" }
+        { value: "Frontend Geliştirici", label: "Frontend Geliştirici", badge: "Frontend Aranıyor" },
+        { value: "Backend Geliştirici", label: "Backend Geliştirici", badge: "Backend Aranıyor" },
+        { value: "Veritabanı Uzmanı", label: "Veritabanı Uzmanı", badge: "Veritabanı Aranıyor" },
+        { value: "UI/UX Tasarımcı", label: "UI/UX Tasarımcı", badge: "Tüm Projeler" },
+        { value: "Mobil Geliştirici", label: "Mobil Geliştirici", badge: "Tüm Projeler" },
+        { value: "AI / Veri Bilimci", label: "AI / Veri Bilimci", badge: "Tüm Projeler" }
     ];
 
     const modal = document.createElement("div");
     modal.id = "edit-project-roles-modal";
     modal.className = "modal-overlay";
-    modal.style.cssText = "position:fixed; inset:0; background:rgba(2,6,23,0.78); backdrop-filter:blur(8px); z-index:99999; display:flex; align-items:center; justify-content:center; padding:16px;";
+    modal.style.cssText = "position:fixed; inset:0; background:rgba(2,6,23,0.8); backdrop-filter:blur(8px); z-index:99999; display:flex; align-items:center; justify-content:center; padding:16px;";
     modal.innerHTML = `
-        <div style="width:100%; max-width:460px; background:#0b1222; border:1px solid rgba(56,189,248,0.4); border-radius:20px; padding:22px; box-shadow:0 24px 60px rgba(0,0,0,0.65); color:#f8fafc;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+        <div style="width:100%; max-width:500px; max-height:90vh; overflow-y:auto; background:#0b1222; border:1px solid rgba(56,189,248,0.4); border-radius:20px; padding:22px; box-shadow:0 24px 60px rgba(0,0,0,0.7); color:#f8fafc;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px; border-bottom:1px solid rgba(148,163,184,0.16); padding-bottom:10px;">
                 <h3 style="margin:0; font-size:17px; display:flex; align-items:center; gap:8px;">
-                    <i class="fa-solid fa-bullhorn" style="color:#34d399;"></i> Açık Pozisyon İlanları
+                    <i class="fa-solid fa-gear" style="color:#38bdf8;"></i> Proje Ayarları — <span style="color:#7dd3fc;">${escapeHtml(proj.title)}</span>
                 </h3>
                 <button type="button" onclick="document.getElementById('edit-project-roles-modal')?.remove()" style="background:none; border:none; color:#94a3b8; font-size:18px; cursor:pointer;">✕</button>
             </div>
-            <p style="margin:0 0 14px; font-size:12.5px; color:#94a3b8; line-height:1.5;">
-                <strong>${escapeHtml(proj.title)}</strong> için aradığınız rolleri seçin. Seçtiğiniz roller ilgili <em>Aranıyor</em> sekmesinde diğer kullanıcılara ilan olarak görünür (davet kodları ve kodlar gizli kalır). Hepsini kapatırsanız proje tamamen gizli kalır.
-            </p>
-            <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:16px;">
-                ${roleOptions.map(opt => {
-                    const checked = currentRoles.some(r => String(r).toLowerCase() === opt.value.toLowerCase());
-                    return `
-                    <label style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border-radius:12px; background:rgba(15,23,42,0.85); border:1px solid ${checked ? 'rgba(52,211,153,0.6)' : 'rgba(148,163,184,0.2)'}; cursor:pointer;">
-                        <span style="display:flex; align-items:center; gap:10px;">
-                            <input type="checkbox" class="edit-proj-role-chk" value="${escapeHtml(opt.value)}" ${checked ? 'checked' : ''} style="width:16px; height:16px; accent-color:#10b981;">
-                            <strong style="font-size:13px; color:#f1f5f9;">${escapeHtml(opt.label)}</strong>
-                        </span>
-                        <span style="font-size:10.5px; color:#94a3b8;">${escapeHtml(opt.badge)}</span>
-                    </label>`;
-                }).join('')}
+
+            <!-- 1. Açık Pozisyon & İlan Yönetimi -->
+            <div style="margin-bottom:18px;">
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:6px; gap:8px; flex-wrap:wrap;">
+                    <div style="font-size:13px; font-weight:700; color:#34d399; display:flex; align-items:center; gap:6px;">
+                        <i class="fa-solid fa-bullhorn"></i> Açık Pozisyon &amp; İlanlar
+                    </div>
+                    <button type="button" onclick="document.querySelectorAll('.edit-proj-role-chk').forEach(c => c.checked = false)" style="background:rgba(148,163,184,0.12); border:1px solid rgba(148,163,184,0.28); color:#cbd5e1; padding:3px 9px; border-radius:8px; font-size:11px; cursor:pointer;">
+                        Tüm İlanları Kapat
+                    </button>
+                </div>
+                <p style="margin:0 0 10px; font-size:12px; color:#94a3b8; line-height:1.45;">
+                    Ekibe birini aldığınızda ilgili rolün işaretini kaldırıp kaydedin; o sekmeden anında kalkar. Hiç rol seçili değilse proje dış kullanıcılara tamamen gizli kalır.
+                </p>
+                <div style="display:flex; flex-direction:column; gap:7px; margin-bottom:12px;">
+                    ${roleOptions.map(opt => {
+                        const checked = currentRoles.some(r => String(r).toLowerCase() === opt.value.toLowerCase());
+                        return `
+                        <label style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:9px 12px; border-radius:11px; background:rgba(15,23,42,0.85); border:1px solid ${checked ? 'rgba(52,211,153,0.55)' : 'rgba(148,163,184,0.18)'}; cursor:pointer;">
+                            <span style="display:flex; align-items:center; gap:9px;">
+                                <input type="checkbox" class="edit-proj-role-chk" value="${escapeHtml(opt.value)}" ${checked ? 'checked' : ''} style="width:16px; height:16px; accent-color:#10b981;">
+                                <strong style="font-size:12.5px; color:#f1f5f9;">${escapeHtml(opt.label)}</strong>
+                            </span>
+                            <span style="font-size:10.5px; color:#94a3b8;">${escapeHtml(opt.badge)}</span>
+                        </label>`;
+                    }).join('')}
+                </div>
+                <button type="button" id="save-proj-roles-btn" onclick="saveEditProjectRoles('${escapeHtml(proj.id)}')" style="width:100%; padding:10px 16px; border-radius:11px; background:linear-gradient(135deg,#10b981,#059669); border:none; color:#fff; font-weight:700; cursor:pointer; font-size:13px;">
+                    <i class="fa-solid fa-floppy-disk"></i> Pozisyon İlanlarını Kaydet
+                </button>
             </div>
-            <div style="display:flex; gap:10px; justify-content:flex-end;">
-                <button type="button" onclick="document.getElementById('edit-project-roles-modal')?.remove()" style="padding:9px 14px; border-radius:10px; background:rgba(148,163,184,0.14); border:1px solid rgba(148,163,184,0.3); color:#cbd5e1; cursor:pointer; font-size:12.5px;">Vazgeç</button>
-                <button type="button" id="save-proj-roles-btn" onclick="saveEditProjectRoles('${escapeHtml(proj.id)}')" style="padding:9px 18px; border-radius:10px; background:linear-gradient(135deg,#10b981,#059669); border:none; color:#fff; font-weight:700; cursor:pointer; font-size:12.5px;">İlanı Kaydet</button>
+
+            ${canViewCodes ? `
+            <!-- 2. Gizli Davet Kodları (Sadece Proje Sahibi / Yöneticisi) -->
+            <div style="margin-bottom:18px; padding:14px; border-radius:14px; background:rgba(15,23,42,0.75); border:1px solid rgba(56,189,248,0.28);">
+                <div style="font-size:13px; font-weight:700; color:#7dd3fc; margin-bottom:10px; display:flex; align-items:center; gap:6px;">
+                    <i class="fa-solid fa-lock"></i> Davet Kodları (Yalnızca Proje Yöneticisi)
+                </div>
+                <div style="display:flex; flex-direction:column; gap:8px;">
+                    ${proj.inviteCode ? `
+                    <div class="proj-code-pill group">
+                        <span><i class="fa-solid fa-key"></i> Grup Kodu (Ekip): <strong>${escapeHtml(proj.inviteCode)}</strong></span>
+                        <button type="button" class="proj-code-copy-btn" onclick="copyProjectCode('${escapeHtml(proj.inviteCode)}', 'Grup Kodu')">Kopyala</button>
+                    </div>` : ''}
+                    ${proj.mentorInviteCode ? `
+                    <div class="proj-code-pill mentor">
+                        <span><i class="fa-solid fa-user-shield"></i> Danışman Kodu: <strong>${escapeHtml(proj.mentorInviteCode)}</strong></span>
+                        <div style="display:flex; gap:4px;">
+                            <button type="button" class="proj-code-copy-btn" onclick="copyProjectCode('${escapeHtml(proj.mentorInviteCode)}', 'Danışman Takip Kodu')">Kod</button>
+                            <button type="button" class="proj-code-copy-btn" onclick="copyMentorInviteLink('${proj.id}')">Link</button>
+                        </div>
+                    </div>` : ''}
+                </div>
             </div>
+            ` : ''}
+
+            ${isActualOwner ? `
+            <!-- 3. Tehlikeli Bölge: Proje İsmi Onaylı Kalıcı Silme -->
+            <div style="padding:14px; border-radius:14px; background:rgba(239,68,68,0.08); border:1px solid rgba(248,113,113,0.38);">
+                <div style="font-size:13px; font-weight:700; color:#fca5a5; margin-bottom:6px; display:flex; align-items:center; gap:6px;">
+                    <i class="fa-solid fa-triangle-exclamation"></i> Tehlikeli Bölge — Projeyi Sil
+                </div>
+                <p style="margin:0 0 10px; font-size:12px; color:#cbd5e1; line-height:1.45;">
+                    Projeyi, ekip üyeliklerini ve tüm görevleri kalıcı olarak silmek için aşağıya proje adını tam olarak yazın: <strong style="color:#fecaca;">${escapeHtml(proj.title)}</strong>
+                </p>
+                <input type="text" id="confirm-delete-proj-name" placeholder="Proje adını yazın: ${escapeHtml(proj.title)}" autocomplete="off" style="width:100%; box-sizing:border-box; padding:9px 12px; border-radius:10px; background:rgba(15,23,42,0.9); border:1px solid rgba(248,113,113,0.4); color:#f8fafc; font-size:12.5px; margin-bottom:10px;" />
+                <button type="button" onclick="confirmDeleteProjectFromSettings('${escapeHtml(proj.id)}')" style="width:100%; padding:10px 14px; border-radius:10px; background:rgba(239,68,68,0.22); border:1px solid rgba(248,113,113,0.65); color:#fecaca; font-weight:700; font-size:12.5px; cursor:pointer;">
+                    <i class="fa-solid fa-trash-can"></i> Projeyi Kalıcı Olarak Sil
+                </button>
+            </div>
+            ` : ''}
         </div>
     `;
     document.body.appendChild(modal);
+}
+
+function openEditProjectRolesModal(projId) {
+    openProjectSettingsModal(projId);
+}
+
+async function confirmDeleteProjectFromSettings(projId) {
+    const proj = getProjects().find(p => String(p.id) === String(projId));
+    if (!proj) return;
+    const input = document.getElementById("confirm-delete-proj-name");
+    const typed = (input ? input.value : "").trim();
+    if (typed !== String(proj.title || "").trim()) {
+        alert(`⚠️ Silme işlemi iptal edildi. Onaylamak için proje adını tam olarak yazmalısınız:\n"${proj.title}"`);
+        if (input) input.focus();
+        return;
+    }
+    const modal = document.getElementById("edit-project-roles-modal");
+    if (modal) modal.remove();
+    await deleteProjectByOwner(proj.id, proj.title, true);
 }
 
 async function saveEditProjectRoles(projId) {
@@ -25196,10 +25251,14 @@ function pickStreakGoalFromPrompt(days) {
 }
 
 
-async function deleteProjectByOwner(projId, projTitle) {
-    const label = projTitle || "Bu proje";
-    if (!confirm(`"${label}" projesini ve ona bağlı tüm görevleri kalıcı olarak silmek istediğinize emin misiniz?\n\nBu işlem geri alınamaz.`)) {
-        return;
+async function deleteProjectByOwner(projId, projTitle, nameAlreadyConfirmed = false) {
+    const label = String(projTitle || "Bu proje").trim();
+    if (!nameAlreadyConfirmed) {
+        const typed = prompt(`"${label}" projesini ve tüm görevlerini kalıcı olarak silmek istediğinize emin misiniz?\n\nOnaylamak için proje adını tam olarak yazın: ${label}`);
+        if (typed === null || typed.trim() !== label) {
+            if (typed !== null) alert(`⚠️ Proje adı eşleşmedi. Silme işlemi iptal edildi.`);
+            return;
+        }
     }
 
     const projects = getProjects();
