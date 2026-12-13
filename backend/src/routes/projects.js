@@ -107,9 +107,10 @@ async function fetchEnrichedProjects(executor, schemaMeta, filter = 'all', userI
         isAdvisor ||
         (userId !== null && filteredMembers.some((m) => Number(m.user_id) === Number(userId)));
 
-      // Gizlilik Kuralı 1: Üyesi/yöneticisi/danışmanı olunmayan kurumsal veya kapalı projeler ASLA gösterilmez
+      // Gizlilik Kuralı 1: Üyesi/yöneticisi/danışmanı olunmayan ve açık ilanı (looking_for_roles) bulunmayan projeler ASLA gösterilmez.
+      // Proje yöneticisi veya danışmanı "Frontend Aranıyor" vb. açık pozisyon ilan ettiyse dış kullanıcılar SADECE ilan özetini (kodsuz/görevsiz) görür.
       const hasOpenRoles = Array.isArray(p.looking_for_roles) && p.looking_for_roles.length > 0;
-      if (!isMember && (p.is_corporate || !hasOpenRoles)) {
+      if (!isMember && !hasOpenRoles) {
         return null;
       }
 

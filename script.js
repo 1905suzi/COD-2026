@@ -248,7 +248,9 @@ function mapBackendProjectToFrontend(p) {
         creatorRole: p.creator_role || (p.is_corporate ? "Proje Yöneticisi (Kurumsal)" : "Proje Lideri (Akran)"),
         desc: p.description || p.desc || "",
         tech: Array.isArray(p.technologies) ? p.technologies : (Array.isArray(p.tech) ? p.tech : ["HTML", "JavaScript"]),
-        lookingFor: Array.isArray(p.looking_for) ? p.looking_for : (Array.isArray(p.lookingFor) ? p.lookingFor : []),
+        lookingFor: Array.isArray(p.looking_for_roles)
+            ? p.looking_for_roles
+            : (Array.isArray(p.looking_for) ? p.looking_for : (Array.isArray(p.lookingFor) ? p.lookingFor : [])),
         manager: p.manager_name || p.manager || p.creator_name || "Proje Yöneticisi",
         advisor: p.advisor_name || p.advisor || null,
         advisorEmail: p.advisor_email || p.advisorEmail || null,
@@ -15553,6 +15555,9 @@ function renderProjects(filter = currentProjectFilter) {
                         <i class="fa-solid fa-plus"></i> Görev Ata
                     </button>
                     ` : ''}
+                    <button type="button" onclick="openEditProjectRolesModal('${proj.id}')" style="background:rgba(16,185,129,0.14); border:1px solid rgba(52,211,153,0.55); color:#6ee7b7; border-radius:12px; padding:8px 10px; font-size:12px; cursor:pointer; font-weight:600;" title="Açık pozisyon ilanlarını (Frontend / Backend / Veritabanı Aranıyor) düzenle">
+                        <i class="fa-solid fa-bullhorn"></i> Pozisyon İlanı
+                    </button>
                     ${isActualOwner ? `
                     <button type="button" onclick="deleteProjectByOwner('${proj.id}', '${escapeHtml(proj.title)}')" style="background:rgba(239,68,68,0.15); border:1px solid rgba(248,113,113,0.55); color:#fca5a5; border-radius:12px; padding:8px 10px; font-size:12px; cursor:pointer; font-weight:600;" title="Bu projeyi kalıcı olarak sil">
                         <i class="fa-solid fa-trash-can"></i> Sil
@@ -16721,6 +16726,95 @@ function canAssignTasksForProject(proj) {
         (proj.managerId && myId && Number(proj.managerId) === myId) ||
         (me && (proj.manager === me || proj.creator === me));
     return isThisProjManager || userProfile.role === "admin";
+}
+
+function openEditProjectRolesModal(projId) {
+    const projects = getProjects();
+    const proj = projects.find(p => String(p.id) === String(projId));
+    if (!proj) return;
+
+    const existing = document.getElementById("edit-project-roles-modal");
+    if (existing) existing.remove();
+
+    const currentRoles = Array.isArray(proj.lookingFor) ? proj.lookingFor : [];
+    const roleOptions = [
+        { value: "Frontend Geliştirici", label: "Frontend Geliştirici", badge: "Frontend Aranıyor sekmesinde görünür" },
+        { value: "Backend Geliştirici", label: "Backend Geliştirici", badge: "Backend Aranıyor sekmesinde görünür" },
+        { value: "Veritabanı Uzmanı", label: "Veritabanı Uzmanı", badge: "Veritabanı Aranıyor sekmesinde görünür" },
+        { value: "UI/UX Tasarımcı", label: "UI/UX Tasarımcı", badge: "Tüm Projeler ilanlarında görünür" },
+        { value: "Mobil Geliştirici", label: "Mobil Geliştirici", badge: "Tüm Projeler ilanlarında görünür" },
+        { value: "AI / Veri Bilimci", label: "AI / Veri Bilimci", badge: "Tüm Projeler ilanlarında görünür" }
+    ];
+
+    const modal = document.createElement("div");
+    modal.id = "edit-project-roles-modal";
+    modal.className = "modal-overlay";
+    modal.style.cssText = "position:fixed; inset:0; background:rgba(2,6,23,0.78); backdrop-filter:blur(8px); z-index:99999; display:flex; align-items:center; justify-content:center; padding:16px;";
+    modal.innerHTML = `
+        <div style="width:100%; max-width:460px; background:#0b1222; border:1px solid rgba(56,189,248,0.4); border-radius:20px; padding:22px; box-shadow:0 24px 60px rgba(0,0,0,0.65); color:#f8fafc;">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <h3 style="margin:0; font-size:17px; display:flex; align-items:center; gap:8px;">
+                    <i class="fa-solid fa-bullhorn" style="color:#34d399;"></i> Açık Pozisyon İlanları
+                </h3>
+                <button type="button" onclick="document.getElementById('edit-project-roles-modal')?.remove()" style="background:none; border:none; color:#94a3b8; font-size:18px; cursor:pointer;">✕</button>
+            </div>
+            <p style="margin:0 0 14px; font-size:12.5px; color:#94a3b8; line-height:1.5;">
+                <strong>${escapeHtml(proj.title)}</strong> için aradığınız rolleri seçin. Seçtiğiniz roller ilgili <em>Aranıyor</em> sekmesinde diğer kullanıcılara ilan olarak görünür (davet kodları ve kodlar gizli kalır). Hepsini kapatırsanız proje tamamen gizli kalır.
+            </p>
+            <div style="display:flex; flex-direction:column; gap:8px; margin-bottom:16px;">
+                ${roleOptions.map(opt => {
+                    const checked = currentRoles.some(r => String(r).toLowerCase() === opt.value.toLowerCase());
+                    return `
+                    <label style="display:flex; align-items:center; justify-content:space-between; gap:10px; padding:10px 12px; border-radius:12px; background:rgba(15,23,42,0.85); border:1px solid ${checked ? 'rgba(52,211,153,0.6)' : 'rgba(148,163,184,0.2)'}; cursor:pointer;">
+                        <span style="display:flex; align-items:center; gap:10px;">
+                            <input type="checkbox" class="edit-proj-role-chk" value="${escapeHtml(opt.value)}" ${checked ? 'checked' : ''} style="width:16px; height:16px; accent-color:#10b981;">
+                            <strong style="font-size:13px; color:#f1f5f9;">${escapeHtml(opt.label)}</strong>
+                        </span>
+                        <span style="font-size:10.5px; color:#94a3b8;">${escapeHtml(opt.badge)}</span>
+                    </label>`;
+                }).join('')}
+            </div>
+            <div style="display:flex; gap:10px; justify-content:flex-end;">
+                <button type="button" onclick="document.getElementById('edit-project-roles-modal')?.remove()" style="padding:9px 14px; border-radius:10px; background:rgba(148,163,184,0.14); border:1px solid rgba(148,163,184,0.3); color:#cbd5e1; cursor:pointer; font-size:12.5px;">Vazgeç</button>
+                <button type="button" id="save-proj-roles-btn" onclick="saveEditProjectRoles('${escapeHtml(proj.id)}')" style="padding:9px 18px; border-radius:10px; background:linear-gradient(135deg,#10b981,#059669); border:none; color:#fff; font-weight:700; cursor:pointer; font-size:12.5px;">İlanı Kaydet</button>
+            </div>
+        </div>
+    `;
+    document.body.appendChild(modal);
+}
+
+async function saveEditProjectRoles(projId) {
+    const chks = Array.from(document.querySelectorAll(".edit-proj-role-chk:checked"));
+    const selectedRoles = chks.map(c => c.value);
+    const btn = document.getElementById("save-proj-roles-btn");
+    if (btn) { btn.disabled = true; btn.innerText = "Kaydediliyor..."; }
+
+    if (getCodPlusJwtToken()) {
+        try {
+            await codplusApiFetch(`/api/projects/${encodeURIComponent(projId)}`, {
+                method: "PUT",
+                body: { looking_for_roles: selectedRoles }
+            });
+        } catch (err) {
+            if (btn) { btn.disabled = false; btn.innerText = "İlanı Kaydet"; }
+            alert("⚠️ Pozisyon ilanı güncellenemedi: " + (err && err.message ? err.message : "Sunucu hatası"));
+            return;
+        }
+    }
+
+    const projects = getProjects();
+    const target = projects.find(p => String(p.id) === String(projId));
+    if (target) {
+        target.lookingFor = selectedRoles;
+        saveProjects(projects);
+    }
+
+    const modal = document.getElementById("edit-project-roles-modal");
+    if (modal) modal.remove();
+    renderProjectsHub();
+    if (typeof refreshProjectsFromBackend === "function") {
+        refreshProjectsFromBackend();
+    }
 }
 
 function openAssignTaskModal(preSelectedProjId = null) {
