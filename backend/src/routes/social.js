@@ -34,11 +34,13 @@ router.get('/friends', authenticateToken, async (req, res, next) => {
 
     const hasDomainArea = hasColumn(schemaMeta, 'users', 'domain_area');
     const hasAvatarUrl = hasColumn(schemaMeta, 'users', 'avatar_url');
+    const hasUserTag = hasColumn(schemaMeta, 'users', 'user_tag');
 
     for (const table of tablesToCheck) {
       const { rows } = await query(
         `SELECT f.id, f.user_id, f.friend_id, f.status, f.created_at,
                 u.id AS peer_id, u.username, u.role, u.level,
+                ${hasUserTag ? 'u.user_tag' : 'NULL AS user_tag'},
                 ${hasDomainArea ? 'u.domain_area' : "'frontend' AS domain_area"},
                 ${hasAvatarUrl ? 'u.avatar_url' : "'avatar_default.png' AS avatar_url"}
          FROM ${table} f
@@ -57,6 +59,8 @@ router.get('/friends', authenticateToken, async (req, res, next) => {
             source: table,
             peer_id: r.peer_id,
             username: r.username,
+            user_tag: r.user_tag || null,
+            display_tag: r.user_tag ? `${r.username}#${r.user_tag}` : r.username,
             role: r.role,
             level: r.level,
             domain_area: r.domain_area,
@@ -94,17 +98,32 @@ router.get('/friends/search', authenticateToken, async (req, res, next) => {
     const schemaMeta = await getSchemaMeta();
     const hasDomainArea = hasColumn(schemaMeta, 'users', 'domain_area');
     const hasAvatarUrl = hasColumn(schemaMeta, 'users', 'avatar_url');
+    const hasUserTag = hasColumn(schemaMeta, 'users', 'user_tag');
 
     const params = [req.user.id];
     let filterSql = 'u.id <> $1';
     if (q) {
-      params.push(`%${q}%`);
-      filterSql += ` AND (LOWER(u.username) LIKE LOWER($${params.length}) OR LOWER(u.email) LIKE LOWER($${params.length}))`;
+      const cleanTag = q.replace(/^#/, '').trim();
+      const hashParts = q.split('#');
+      if (hasUserTag && hashParts.length === 2 && hashParts[1].trim()) {
+        params.push(`%${hashParts[0].trim()}%`, `%${hashParts[1].trim()}%`);
+        filterSql += ` AND (LOWER(u.username) LIKE LOWER($${params.length - 1}) AND u.user_tag LIKE $${params.length})`;
+      } else {
+        params.push(`%${q}%`);
+        const pIdx = params.length;
+        if (hasUserTag) {
+          params.push(`%${cleanTag}%`);
+          filterSql += ` AND (LOWER(u.username) LIKE LOWER($${pIdx}) OR LOWER(u.email) LIKE LOWER($${pIdx}) OR u.user_tag LIKE $${params.length})`;
+        } else {
+          filterSql += ` AND (LOWER(u.username) LIKE LOWER($${pIdx}) OR LOWER(u.email) LIKE LOWER($${pIdx}))`;
+        }
+      }
     }
     params.push(limit);
 
     const { rows: users } = await query(
       `SELECT u.id, u.username, u.role, u.level,
+              ${hasUserTag ? 'u.user_tag' : 'NULL AS user_tag'},
               ${hasDomainArea ? 'u.domain_area' : "'frontend' AS domain_area"},
               ${hasAvatarUrl ? 'u.avatar_url' : "'avatar_default.png' AS avatar_url"}
        FROM users u
@@ -136,6 +155,7 @@ router.get('/friends/search', authenticateToken, async (req, res, next) => {
       count: users.length,
       users: users.map((u) => ({
         ...u,
+        display_tag: u.user_tag ? `${u.username}#${u.user_tag}` : u.username,
         friendship: relationByPeer.get(u.id) || { id: null, status: 'none', direction: null },
       })),
     });
@@ -158,12 +178,26 @@ router.post('/friends', authenticateToken, async (req, res, next) => {
       if (!lookup) {
         return res
           .status(400)
-          .json({ error: 'friend_id, username veya email alanlarindan biri zorunludur.' });
+          .json({ error: 'friend_id, username, kullanici#kod veya email alanlarindan biri zorunludur.' });
       }
-      const uRes = await query(
-        'SELECT id FROM users WHERE LOWER(email) = LOWER($1) OR LOWER(username) = LOWER($1) LIMIT 1',
-        [lookup]
-      );
+      const hasUserTag = hasColumn(schemaMeta, 'users', 'user_tag');
+      let uRes;
+      if (hasUserTag && lookup.includes('#')) {
+        const [rawU, rawT] = lookup.split('#').map((s) => s.trim());
+        uRes = rawU
+          ? await query(
+              'SELECT id FROM users WHERE LOWER(username) = LOWER($1) AND user_tag = $2 LIMIT 1',
+              [rawU, rawT]
+            )
+          : await query('SELECT id FROM users WHERE user_tag = $1 LIMIT 1', [rawT]);
+      } else if (hasUserTag && /^\d{4,6}$/.test(lookup)) {
+        uRes = await query('SELECT id FROM users WHERE user_tag = $1 LIMIT 1', [lookup]);
+      } else {
+        uRes = await query(
+          'SELECT id FROM users WHERE LOWER(email) = LOWER($1) OR LOWER(username) = LOWER($1) LIMIT 1',
+          [lookup]
+        );
+      }
       if (uRes.rows.length === 0) {
         return res.status(404).json({ error: 'Hedef kullanici bulunamadi.' });
       }

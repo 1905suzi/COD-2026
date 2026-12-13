@@ -46,17 +46,13 @@ function sendWelcomeEmailAsync(user) {
   });
 }
 
-async function ensureUniqueUsername(executor, baseName) {
-  const clean = String(baseName || 'gelistirici')
+async function ensureUniqueUsername(_executor, baseName) {
+  // Aynı isimle birden fazla kullanıcı kaydolabilir; benzersizlik user_tag (#6606) ile sağlanır.
+  return String(baseName || 'Geliştirici')
     .trim()
-    .slice(0, 42);
-  const existing = await executor.query(
-    'SELECT id FROM users WHERE LOWER(username) = LOWER($1)',
-    [clean]
-  );
-  if (existing.rows.length === 0) return clean;
-  const suffix = Math.floor(100 + Math.random() * 900);
-  return `${clean.slice(0, 38)}_${suffix}`;
+    .replace(/#\d+$/, '')
+    .trim()
+    .slice(0, 42) || 'Geliştirici';
 }
 
 async function generateUniqueProjectCodes(executor, schemaMeta) {

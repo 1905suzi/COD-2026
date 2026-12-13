@@ -19,7 +19,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
     
-    <link rel="stylesheet" href="style.css?v=135" />
+    <link rel="stylesheet" href="style.css?v=136" />
 </head>
 <body>
 
@@ -1988,6 +1988,7 @@
                     <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
                         <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0;">
                             <h3 id="modal-profile-name" style="margin:0; color:#f8fafc; font-size:18px; word-break:break-word;">Kullanıcı</h3>
+                            <span id="modal-profile-tag-chip" onclick="copyMyUserTag()" title="Kullanıcı etiketini kopyalamak için tıklayın" style="display:none; background:rgba(129,140,248,0.16); border:1px solid rgba(129,140,248,0.38); color:#a5b4fc; padding:2px 8px; border-radius:8px; font-size:12px; font-weight:700; font-family:monospace; cursor:pointer; letter-spacing:0.3px;">#0000</span>
                             <span id="modal-profile-title-badge" class="user-title-chip" style="display:none;"></span>
                             <span id="modal-profile-role-badge" style="background:rgba(56,189,248,0.15); color:#38bdf8; padding:2px 8px; border-radius:10px; font-size:11px; font-weight:bold;">Öğrenci</span>
                         </div>
@@ -3057,7 +3058,7 @@
             <!-- Sekme 2: Arkadaş Ekle & Arama -->
             <div id="friend-tab-content-search" class="friend-tab-view hidden">
                 <div style="display:flex; gap:8px; margin-bottom:14px;">
-                    <input type="text" id="friend-search-input" placeholder="Kullanıcı adı veya e-posta ile ara..." style="flex:1; border-radius:14px; padding:10px 14px; background:rgba(15,23,42,0.8); border:1px solid var(--glass-border); color:white; font-size:13px;" />
+                    <input type="text" id="friend-search-input" placeholder="Kullanıcı adı, #kod (ör. Suzan#6606) veya e-posta ile ara..." oninput="searchFriends()" style="flex:1; border-radius:14px; padding:10px 14px; background:rgba(15,23,42,0.8); border:1px solid var(--glass-border); color:white; font-size:13px;" />
                     <button type="button" class="btn-primary" onclick="searchFriends()" style="width:auto; padding:0 18px; border-radius:14px;">Ara</button>
                 </div>
                 <div style="font-size:12px; color:#94a3b8; margin-bottom:8px; font-weight:600;">Önerilen Geliştiriciler & Mentörler:</div>
@@ -3253,7 +3254,7 @@
     <script src="courseData.js?v=102"></script>
     <script src="bookData.js?v=102"></script>
     <script src="quizBankData.js?v=102"></script>
-    <script src="script.js?v=135"></script>
+    <script src="script.js?v=136"></script>
 
     <!-- ===== LIDERLIK TABLOSU & LIG MODAL ===== -->
     <div id="leaderboard-modal" class="codplus-modal-overlay" style="display:none; z-index:9800;" onclick="if(event.target===this) closeLeaderboardModal()">

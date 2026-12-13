@@ -38,12 +38,34 @@ async function getUserByEmail(executor, email) {
 }
 
 /**
+ * Generates a globally unique 4-digit hashtag code (e.g. "6606") for public.users.user_tag.
+ */
+async function generateUniqueUserTag(executor) {
+  for (let i = 0; i < 30; i += 1) {
+    const code = String(Math.floor(1000 + Math.random() * 9000));
+    const chk = await executor.query('SELECT 1 FROM users WHERE user_tag = $1 LIMIT 1', [code]);
+    if (chk.rows.length === 0) return code;
+  }
+  for (let i = 0; i < 20; i += 1) {
+    const code = String(Math.floor(10000 + Math.random() * 90000));
+    const chk = await executor.query('SELECT 1 FROM users WHERE user_tag = $1 LIMIT 1', [code]);
+    if (chk.rows.length === 0) return code;
+  }
+  return String(Date.now()).slice(-6);
+}
+
+/**
  * Builds a dynamic INSERT into users respecting only columns that actually exist in Supabase.
  */
 async function insertUser(executor, schemaMeta, fields) {
   const xpCol = getXpColumn(schemaMeta);
+  const hasUserTag = hasColumn(schemaMeta, 'users', 'user_tag');
+  const resolvedTag = hasUserTag
+    ? (fields.user_tag ? String(fields.user_tag).replace(/^#/, '').trim() : await generateUniqueUserTag(executor))
+    : undefined;
   const candidateMap = {
     username: fields.username,
+    ...(hasUserTag ? { user_tag: resolvedTag } : {}),
     email: String(fields.email).toLowerCase().trim(),
     pwd_hash: fields.pwd_hash,
     role: fields.role || 'ogrenci',

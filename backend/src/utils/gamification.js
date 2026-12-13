@@ -189,10 +189,14 @@ function generateInviteCode(prefix) {
 function sanitizeUserRow(row) {
   if (!row) return null;
   const xp = Number(row.total_points ?? row.points ?? 0);
+  const userTag = row.user_tag ? String(row.user_tag).replace(/^#/, '').trim() : null;
+  const displayTag = userTag ? `${row.username}#${userTag}` : row.username;
   return {
     id: row.id,
     username: row.username,
     name: row.username,
+    user_tag: userTag,
+    display_tag: displayTag,
     email: row.email,
     role: row.role || 'ogrenci',
     level: row.level || computeLevelTitle(xp, row.role),

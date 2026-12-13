@@ -1210,7 +1210,7 @@ async function executeTaskReviewAction(client, schemaMeta, { taskId, user, actio
            updated_at = NOW()
        WHERE id = $3
        RETURNING *`,
-      [`${user.username} (Proje Yöneticisi)`, note, taskId]
+      [user.id, note, taskId]
     );
     await recordMentorBehaviorEvent(client, schemaMeta, {
       mentorId: user.id,
@@ -1254,7 +1254,7 @@ async function executeTaskReviewAction(client, schemaMeta, { taskId, user, actio
            updated_at = NOW()
        WHERE id = $3
        RETURNING *`,
-      [`${user.username} (Danışman)`, note, taskId]
+      [user.id, note, taskId]
     );
     if (studentId) {
       const assigneeUser = await getUserById(client, studentId);

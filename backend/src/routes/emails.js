@@ -23,14 +23,14 @@ async function runInactivityNudgeSweep(minDays = 2, limit = 50) {
   const res = await query(
     `SELECT u.id, u.username, u.email,
             GREATEST(
-              EXTRACT(DAY FROM (NOW() - COALESCE(u.last_activity_date::timestamptz, u.created_at))),
+              EXTRACT(DAY FROM (NOW() - COALESCE(u.last_active::timestamptz, u.streak_last_date::timestamptz, u.created_at::timestamptz))),
               2
             )::int AS days_inactive
      FROM public.users u
      WHERE u.email IS NOT NULL
        AND u.email LIKE '%@%'
        AND COALESCE(u.role, 'ogrenci') <> 'danisman'
-       AND COALESCE(u.last_activity_date::timestamptz, u.created_at) <= NOW() - ($1::int || ' days')::interval
+       AND COALESCE(u.last_active::timestamptz, u.streak_last_date::timestamptz, u.created_at::timestamptz) <= NOW() - ($1::int || ' days')::interval
        AND NOT EXISTS (
          SELECT 1 FROM public.email_notifications_log l
          WHERE l.user_id = u.id

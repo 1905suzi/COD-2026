@@ -145,6 +145,13 @@ function applyBackendUserToLocalProfile(serverUser) {
     userProfile.id = serverUser.id || userProfile.id;
     userProfile.username = uname;
     userProfile.name = uname;
+    if (serverUser.user_tag) {
+        userProfile.userTag = String(serverUser.user_tag).replace(/^#/, '').trim();
+        userProfile.displayTag = `${uname}#${userProfile.userTag}`;
+    } else if (serverUser.display_tag && String(serverUser.display_tag).includes('#')) {
+        userProfile.displayTag = serverUser.display_tag;
+        userProfile.userTag = String(serverUser.display_tag).split('#')[1];
+    }
     if (serverUser.email) userProfile.email = serverUser.email;
     userProfile.role = role;
     userProfile.originalRole = role;
@@ -295,6 +302,8 @@ function mapBackendFriendToFrontend(f, statusOverride) {
         backendFriendshipId: f.id,
         peerId: f.peer_id || f.friend_id || f.user_id || null,
         name: f.username || f.name || "Kullanıcı",
+        userTag: f.user_tag ? String(f.user_tag).replace(/^#/, '').trim() : null,
+        displayTag: f.display_tag || (f.user_tag ? `${f.username || f.name}#${String(f.user_tag).replace(/^#/, '').trim()}` : (f.username || f.name || "Kullanıcı")),
         field: f.domain_area || f.field || "Geliştirici",
         avatar: normalizeAvatarEmoji(f.avatar_url || f.avatar || "🧑‍💻"),
         level: f.level || "Çırak",
@@ -14367,6 +14376,16 @@ function openProfileModal() {
     const displayEmail = userProfile.email || "";
     
     if (document.getElementById("profile-username")) document.getElementById("profile-username").value = displayName;
+    const tagChip = document.getElementById("modal-profile-tag-chip");
+    if (tagChip) {
+        if (userProfile.userTag) {
+            tagChip.innerText = `#${userProfile.userTag}`;
+            tagChip.title = `${displayName}#${userProfile.userTag} — Kopyalamak için tıklayın`;
+            tagChip.style.display = "inline-flex";
+        } else {
+            tagChip.style.display = "none";
+        }
+    }
     if (document.getElementById("profile-email")) document.getElementById("profile-email").value = displayEmail;
     if (document.getElementById("profile-department")) document.getElementById("profile-department").value = userProfile.department || "";
     if (document.getElementById("profile-domain")) document.getElementById("profile-domain").value = userProfile.domain || "frontend";
@@ -17957,6 +17976,22 @@ function getInitialsMonogram(name) {
     return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
+function copyMyUserTag() {
+    if (!userProfile || !userProfile.userTag) return;
+    const fullTag = `${userProfile.username || userProfile.name || 'Kullanıcı'}#${userProfile.userTag}`;
+    try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+            navigator.clipboard.writeText(fullTag);
+        }
+    } catch (_) {}
+    const chip = document.getElementById("modal-profile-tag-chip");
+    if (chip) {
+        const prev = chip.innerText;
+        chip.innerText = "✓ Kopyalandı";
+        setTimeout(() => { chip.innerText = prev; }, 1600);
+    }
+}
+
 function renderFriendsList() {
     const container = document.getElementById("friends-list-container");
     if (!container) return;
@@ -17976,8 +18011,8 @@ function renderFriendsList() {
             <div style="display:flex; align-items:center; gap:11px;">
                 <div class="friend-avatar-monogram">${escapeHtml(getInitialsMonogram(f.name))}</div>
                 <div>
-                    <div style="font-size:13.5px; font-weight:500; color:#f1f5f9; display:flex; align-items:center; gap:7px;">
-                        <span>${escapeHtml(f.name)}</span>
+                    <div style="font-size:13.5px; font-weight:500; color:#f1f5f9; display:flex; align-items:center; gap:7px; flex-wrap:wrap;">
+                        <span>${escapeHtml(f.name)}</span>${f.userTag ? `<span style="font-size:11px; color:#a5b4fc; font-family:monospace; background:rgba(129,140,248,0.14); padding:1px 6px; border-radius:6px;">#${escapeHtml(f.userTag)}</span>` : ''}
                         <span class="friend-online-dot ${f.online ? 'online' : ''}"></span>
                         <span class="friend-status-text">${f.online ? 'Çevrimiçi' : 'Çevrimdışı'}</span>
                     </div>
@@ -18020,7 +18055,7 @@ function renderFriendRequests() {
             <div style="display:flex; align-items:center; gap:11px;">
                 <div class="friend-avatar-monogram">${escapeHtml(getInitialsMonogram(f.name))}</div>
                 <div>
-                    <div style="font-size:13.5px; font-weight:500; color:#f1f5f9;">${escapeHtml(f.name)}</div>
+                    <div style="font-size:13.5px; font-weight:500; color:#f1f5f9; display:flex; align-items:center; gap:6px;">${escapeHtml(f.name)}${f.userTag ? `<span style="font-size:11px; color:#a5b4fc; font-family:monospace; background:rgba(129,140,248,0.14); padding:1px 6px; border-radius:6px;">#${escapeHtml(f.userTag)}</span>` : ''}</div>
                     <div style="font-size:11.5px; color:#94a3b8;">${escapeHtml(f.field || 'Yazılımcı')} · Gelen İstek</div>
                 </div>
             </div>
@@ -18043,7 +18078,7 @@ function renderFriendRequests() {
             <div style="display:flex; align-items:center; gap:11px;">
                 <div class="friend-avatar-monogram">${escapeHtml(getInitialsMonogram(f.name))}</div>
                 <div>
-                    <div style="font-size:13.5px; font-weight:500; color:#f1f5f9;">${escapeHtml(f.name)}</div>
+                    <div style="font-size:13.5px; font-weight:500; color:#f1f5f9; display:flex; align-items:center; gap:6px;">${escapeHtml(f.name)}${f.userTag ? `<span style="font-size:11px; color:#a5b4fc; font-family:monospace; background:rgba(129,140,248,0.14); padding:1px 6px; border-radius:6px;">#${escapeHtml(f.userTag)}</span>` : ''}</div>
                     <div style="font-size:11.5px; color:#94a3b8;">${escapeHtml(f.field || 'Yazılımcı')} · Gönderilen İstek</div>
                 </div>
             </div>
@@ -18061,6 +18096,7 @@ function renderFriendRequests() {
 function renderFriendSuggestionsHtml(users) {
     return users.map(u => {
         const name = u.username || u.name || 'Kullanıcı';
+        const tag = u.user_tag ? String(u.user_tag).replace(/^#/, '').trim() : '';
         const field = u.domain_area || u.field || 'Yazılımcı';
         const fs = u.friendship;
         let btnHtml = `<button type="button" class="friend-action-btn primary" onclick="sendFriendRequest('${escapeHtml(name)}', ${Number(u.id) || 'null'})">
@@ -18078,7 +18114,7 @@ function renderFriendSuggestionsHtml(users) {
             <div style="display:flex; align-items:center; gap:11px;">
                 <div class="friend-avatar-monogram">${escapeHtml(getInitialsMonogram(name))}</div>
                 <div>
-                    <div style="font-size:13.5px; font-weight:500; color:#f1f5f9;">${escapeHtml(name)}</div>
+                    <div style="font-size:13.5px; font-weight:500; color:#f1f5f9; display:flex; align-items:center; gap:6px;">${escapeHtml(name)}${tag ? `<span style="font-size:11px; color:#a5b4fc; font-family:monospace; background:rgba(129,140,248,0.14); padding:1px 6px; border-radius:6px;">#${escapeHtml(tag)}</span>` : ''}</div>
                     <div style="font-size:11.5px; color:#94a3b8;">${escapeHtml(field)}</div>
                 </div>
             </div>
