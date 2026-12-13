@@ -1160,13 +1160,8 @@ function toggleMentorStudentView() {
     const hasDanismanAuthority = isMentorUser();
 
     if (!hasDanismanAuthority) {
-        const authKey = prompt("🔒 Yetkili Güvenlik Doğrulaması:\nDanışman & Mentör moduna geçebilmek için lütfen Kurum Danışman Güvenlik Anahtarını giriniz (Varsayılan: COD2026):");
-        if (authKey !== "COD2026" && authKey !== "MENTOR2026") {
-            alert("❌ Yetkisiz İşlem: Geçersiz güvenlik anahtarı! Normal öğrenciler danışman moduna geçemez.");
-            return;
-        }
-        userProfile.originalRole = 'danisman';
-        userProfile.isMentorAccount = true;
+        alert("🔒 Yetkisiz İşlem: Bu görünüm yalnızca yetkili Danışman hesapları içindir. Danışman olmak için bir projenin MNT-... Danışman Takip Kodu ile katılmalısınız.");
+        return;
     }
 
     const isCurrentlyInMentorMode = (userProfile.role === 'danisman' && document.body.classList.contains('mentor-mode'));
@@ -14107,8 +14102,19 @@ function logoutUser() {
     userProfile = createDefaultUserProfile();
     userName = "";
     try {
-        localStorage.removeItem("codplus_user_profile");
-        localStorage.removeItem("codplus_active_view");
+        // Paylaşımlı cihaz gizliliği: önceki kullanıcının proje, görev, arkadaş ve mesaj önbelleklerini tamamen temizle
+        [
+            "codplus_user_profile",
+            "codplus_active_view",
+            "codplus_projects",
+            "codplus_tasks",
+            "codplus_friends",
+            "codplus_friend_requests",
+            "codplus_chat_messages",
+            "codplus_duels",
+            "codplus_offline_sync_queue_v1",
+            "codplus_streak_goal_prompted_v1"
+        ].forEach(k => localStorage.removeItem(k));
     } catch(e) {}
 
     closeProfileModal();

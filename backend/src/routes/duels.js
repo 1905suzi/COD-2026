@@ -34,10 +34,10 @@ router.post('/duels/queue', authenticateToken, async (req, res, next) => {
         [myId]
       );
 
-      // Aynı dilde (veya yoksa herhangi bir dilde) bekleyen GERÇEK başka bir oyuncu ara
+      // Aynı dilde (veya yoksa herhangi bir dilde) bekleyen GERÇEK başka bir oyuncu ara (özel arkadaş davetlerini ASLA kapma: player2_id IS NULL)
       let waitRes = await client.query(
         `SELECT * FROM public.duel_matches
-         WHERE status = 'waiting' AND player1_id <> $1 AND language = $2
+         WHERE status = 'waiting' AND player2_id IS NULL AND player1_id <> $1 AND language = $2
          ORDER BY created_at ASC
          LIMIT 1
          FOR UPDATE SKIP LOCKED`,
@@ -47,7 +47,7 @@ router.post('/duels/queue', authenticateToken, async (req, res, next) => {
       if (!waitRes.rows.length) {
         waitRes = await client.query(
           `SELECT * FROM public.duel_matches
-           WHERE status = 'waiting' AND player1_id <> $1
+           WHERE status = 'waiting' AND player2_id IS NULL AND player1_id <> $1
            ORDER BY created_at ASC
            LIMIT 1
            FOR UPDATE SKIP LOCKED`,

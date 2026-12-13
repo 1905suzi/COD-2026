@@ -307,7 +307,14 @@ async function handleRegisterWithProject(req, res, next) {
           );
         }
 
-        return { user: createdUser, project: targetProj };
+        const safeTeamProj = {
+          ...targetProj,
+          invite_code: null,
+          mentor_invite_code: null,
+          is_member: true,
+          can_view_codes: false,
+        };
+        return { user: createdUser, project: safeTeamProj };
       }
 
       if (mode === 'join-mentor') {
@@ -400,7 +407,14 @@ async function handleRegisterWithProject(req, res, next) {
           updatedProject = upRes.rows[0] || targetProj;
         }
 
-        return { user: createdAdvisor, project: updatedProject };
+        const safeMentorProj = {
+          ...updatedProject,
+          invite_code: null,
+          mentor_invite_code: null,
+          is_member: true,
+          can_view_codes: false,
+        };
+        return { user: createdAdvisor, project: safeMentorProj };
       }
 
       // mode === 'create'

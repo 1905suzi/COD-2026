@@ -722,7 +722,17 @@ router.post('/projects/join-by-code', authenticateToken, async (req, res, next) 
           }
         }
 
-        return { mode: 'mentor', project: updatedProj };
+        const canSeeCodes =
+          Number(updatedProj.creator_id) === Number(req.user.id) ||
+          Number(updatedProj.manager_id) === Number(req.user.id);
+        const safeMentorProj = {
+          ...updatedProj,
+          invite_code: canSeeCodes ? updatedProj.invite_code : null,
+          mentor_invite_code: canSeeCodes ? updatedProj.mentor_invite_code : null,
+          is_member: true,
+          can_view_codes: canSeeCodes,
+        };
+        return { mode: 'mentor', project: safeMentorProj };
       }
 
       let groupProj = null;
@@ -978,9 +988,9 @@ async function handleSubmitTask(req, res, next) {
     const schemaMeta = await getSchemaMeta();
     requireTasksTable(schemaMeta);
 
-    // Yetki Kilidi: Yalnızca görevin atandığı üye, proje üyesi veya proje yöneticisi teslim edebilir
+    // Yetki Kilidi: Yalnızca görevin atandığı üye, proje üyesi, proje yöneticisi veya projenin danışmanı güncelleyebilir
     const authRes = await query(
-      `SELECT t.assignee_id, p.creator_id, p.manager_id, p.id AS pid
+      `SELECT t.assignee_id, p.creator_id, p.manager_id, p.advisor_id, p.id AS pid
        FROM tasks t JOIN projects p ON p.id = t.project_id
        WHERE t.id = $1 LIMIT 1`,
       [taskId]
@@ -993,6 +1003,7 @@ async function handleSubmitTask(req, res, next) {
       Number(tAuth.assignee_id) === Number(req.user.id) ||
       Number(tAuth.creator_id) === Number(req.user.id) ||
       Number(tAuth.manager_id) === Number(req.user.id) ||
+      Number(tAuth.advisor_id) === Number(req.user.id) ||
       String(req.user.role || '').toLowerCase() === 'admin';
     if (!canSubmit && hasTable(schemaMeta, 'project_members')) {
       const mChk = await query(
@@ -1081,7 +1092,9 @@ async function executeTaskReviewAction(client, schemaMeta, { taskId, user, actio
   }
 
   const isManager = Number(task.manager_id || task.creator_id) === Number(user.id);
-  const isAdvisor = user.role === 'danisman' || user.role === 'admin';
+  const isAdvisor =
+    user.role === 'admin' ||
+    (user.role === 'danisman' && Number(task.advisor_id) === Number(user.id));
   const studentId = await resolveAssigneeUserId(client, task);
 
   let resolvedAction = action;
@@ -1341,9 +1354,9 @@ router.patch('/tasks/:id', authenticateToken, async (req, res, next) => {
     const schemaMeta = await getSchemaMeta();
     requireTasksTable(schemaMeta);
 
-    // Yetki Kilidi: Yalnızca görevin atandığı üye, proje üyesi veya proje yöneticisi teslim edebilir
+    // Yetki Kilidi: Yalnızca görevin atandığı üye, proje üyesi, proje yöneticisi veya projenin danışmanı güncelleyebilir
     const authRes = await query(
-      `SELECT t.assignee_id, p.creator_id, p.manager_id, p.id AS pid
+      `SELECT t.assignee_id, p.creator_id, p.manager_id, p.advisor_id, p.id AS pid
        FROM tasks t JOIN projects p ON p.id = t.project_id
        WHERE t.id = $1 LIMIT 1`,
       [taskId]
@@ -1356,6 +1369,7 @@ router.patch('/tasks/:id', authenticateToken, async (req, res, next) => {
       Number(tAuth.assignee_id) === Number(req.user.id) ||
       Number(tAuth.creator_id) === Number(req.user.id) ||
       Number(tAuth.manager_id) === Number(req.user.id) ||
+      Number(tAuth.advisor_id) === Number(req.user.id) ||
       String(req.user.role || '').toLowerCase() === 'admin';
     if (!canSubmit && hasTable(schemaMeta, 'project_members')) {
       const mChk = await query(
@@ -1483,15 +1497,17 @@ router.patch('/tasks/:id', authenticateToken, async (req, res, next) => {
     }
     const submittedTask = rows[0];
     // Asenkron: Görev incelemeye gönderildiğinde danışman, proje yöneticisi ve diğer ekip üyelerine mail
-    sendTaskCompletedEmails({
-      projectId: submittedTask.project_id,
-      taskTitle: submittedTask.title,
-      completedByUserId: req.user.id,
-      completedByName: req.user.username || 'Ekip Üyesi',
-      commitUrl: submittedTask.commit_url || cleanCommitUrl || null,
-      previewUrl: submittedTask.preview_url || cleanPreviewUrl || null,
-      statusLabel: 'tamamlayıp incelemeye gönderdi',
-    }).catch(() => {});
+    if (patch.status === 'review') {
+      sendTaskCompletedEmails({
+        projectId: submittedTask.project_id,
+        taskTitle: submittedTask.title,
+        completedByUserId: req.user.id,
+        completedByName: req.user.username || 'Ekip Üyesi',
+        commitUrl: submittedTask.commit_url || null,
+        previewUrl: submittedTask.preview_url || null,
+        statusLabel: 'tamamlayıp incelemeye gönderdi',
+      }).catch(() => {});
+    }
     return res.json({ success: true, task: submittedTask });
   } catch (err) {
     return next(err);

@@ -102,7 +102,16 @@ router.post('/emails/send-inactivity-nudges', optionalAuth, async (req, res, nex
  */
 router.post('/emails/test', authenticateToken, async (req, res, next) => {
   try {
-    const to = String(req.body?.to || req.user.email || '').trim();
+    const role = String(req.user?.role || '').toLowerCase();
+    const myEmail = String(req.user?.email || '').trim().toLowerCase();
+    const isPrivileged = role === 'danisman' || role === 'admin' || myEmail === 'szn.ozer1905@gmail.com';
+    const requestedTo = String(req.body?.to || '').trim().toLowerCase();
+    if (requestedTo && requestedTo !== myEmail && !isPrivileged) {
+      return res.status(403).json({
+        error: 'Guvenlik politikasi geregi yalnizca kendi kayitli e-posta adresinize test maili gonderebilirsiniz.',
+      });
+    }
+    const to = requestedTo || myEmail;
     const type = String(req.body?.type || 'nudge').toLowerCase();
     if (!to) return res.status(400).json({ error: 'Hedef e-posta gerekli.' });
 

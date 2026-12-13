@@ -3,6 +3,7 @@ const jwt = require('jsonwebtoken');
 const { GoogleGenerativeAI } = require('@google/generative-ai');
 const { query, getSchemaMeta, hasTable, hasColumn } = require('../config/db');
 const {
+  authenticateToken,
   optionalAuth,
   authenticateUserOrAiService,
 } = require('../middleware/auth');
@@ -84,15 +85,10 @@ async function fetchJsonWithTimeout(url, body, timeoutMs = 25000) {
  */
 async function buildRealDbAiEnrichment(schemaMeta, req, incomingContext = {}) {
   let userRow = null;
+  // Gizlilik Kilidi: Yalnızca JWT ile doğrulanmış oturum sahibinin DB verileri zenginleştirilir.
+  // Oturumsuz isteklerde body/context içindeki keyfi user_id veya e-posta ASLA sorgulanmaz.
   if (req.user?.id) {
     userRow = await getUserById({ query }, req.user.id);
-  } else {
-    const rawIdentifier = incomingContext?.user_id || req.body?.user_id;
-    if (Number.isInteger(Number(rawIdentifier)) && Number(rawIdentifier) > 0) {
-      userRow = await getUserById({ query }, Number(rawIdentifier));
-    } else if (typeof rawIdentifier === 'string' && rawIdentifier.includes('@')) {
-      userRow = await getUserByEmail({ query }, rawIdentifier);
-    }
   }
 
   if (!userRow) {
@@ -196,6 +192,17 @@ router.get(
       const mentorId = Number(req.params.mentorId);
       if (!Number.isInteger(mentorId) || mentorId <= 0) {
         return res.status(400).json({ error: 'Gecersiz mentorId.' });
+      }
+
+      // Gizlilik Kilidi: Yalnızca AI servisi, danışmanın kendisi veya admin bu davranış kayıtlarını okuyabilir
+      if (
+        !req.isAiService &&
+        Number(req.user?.id) !== mentorId &&
+        String(req.user?.role || '').toLowerCase() !== 'admin'
+      ) {
+        return res.status(403).json({
+          error: 'Baska bir danismanin ozel etkinlik kayitlarini goruntuleme yetkiniz yok.',
+        });
       }
 
       const limit = Math.min(200, Math.max(1, Number(req.query.limit || 50)));
@@ -302,8 +309,12 @@ router.get(
 /**
  * POST /api/ai/mentor-learn — Frontend/Backend danışman olayını DB'ye kaydedip Render AI servisine iletir
  */
-router.post('/ai/mentor-learn', aiLimiter, optionalAuth, async (req, res, next) => {
+router.post('/ai/mentor-learn', aiLimiter, authenticateToken, async (req, res, next) => {
   try {
+    const callerRole = String(req.user?.role || '').toLowerCase();
+    if (callerRole !== 'danisman' && callerRole !== 'admin') {
+      return res.status(403).json({ error: 'Bu ucu yalnizca Danisman veya Admin kullanabilir.' });
+    }
     const schemaMeta = await getSchemaMeta();
     const evt = req.body.event || req.body;
     const eventType = String(evt.type || evt.event_type || 'advisor_supervision_note');
