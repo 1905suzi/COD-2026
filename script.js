@@ -15435,18 +15435,23 @@ function renderProjects(filter = currentProjectFilter) {
         }).join(' ');
 
         const isCorp = !!(proj.advisor || proj.isCorporate);
-        const myUid = userProfile && userProfile.id;
+        const myUid = Number((userProfile && userProfile.id) || 0);
         const isActualOwner = Boolean(
-            (myUid && (Number(proj.creatorId) === Number(myUid) || Number(proj.managerId) === Number(myUid))) ||
-            isOwner
+            myUid && (proj.creatorId || proj.managerId)
+                ? (Number(proj.creatorId) === myUid || Number(proj.managerId) === myUid)
+                : (proj.isMember !== false && isOwner)
         );
+        const isThisProjectAdvisor = Boolean(
+            myUid && proj.advisorId && Number(proj.advisorId) === myUid
+        );
+        const canManageThisProject = isActualOwner || isThisProjectAdvisor;
         const canViewCodes = Boolean(
             (proj.canViewCodes !== undefined ? proj.canViewCodes : isActualOwner) &&
             (proj.inviteCode || proj.mentorInviteCode)
         );
         const isProjMember = proj.isMember !== undefined
             ? !!proj.isMember
-            : Boolean(isActualOwner || (proj.members || []).some(m => m.startsWith(meName + ' (')));
+            : Boolean(canManageThisProject || (proj.members || []).some(m => m.startsWith(meName + ' (')));
         const card = document.createElement("div");
         card.className = "project-card";
         card.innerHTML = `
@@ -15457,7 +15462,7 @@ function renderProjects(filter = currentProjectFilter) {
                         <span style="font-size:11px; background:${isCorp ? 'rgba(167,139,250,0.15)' : 'rgba(56,189,248,0.15)'}; color:${isCorp ? '#c084fc' : '#38bdf8'}; border:1px solid ${isCorp ? 'rgba(167,139,250,0.35)' : 'rgba(56,189,248,0.35)'}; padding:2px 8px; border-radius:8px; font-weight:700; white-space:nowrap;">
                             ${isCorp ? '<i class="fa-solid fa-graduation-cap"></i> ' + escapeHtml(proj.category || 'Kurumsal / Proje') : '<i class="fa-solid fa-users"></i> Topluluk (Akran)'}
                         </span>
-                        ${(isOwner || isMentor) ? `
+                        ${canManageThisProject ? `
                         <button type="button" onclick="openProjectSettingsModal('${proj.id}')" title="Proje Ayarları (Pozisyon İlanları, Davet Kodları, Silme)" style="width:30px; height:30px; border-radius:9px; background:rgba(148,163,184,0.12); border:1px solid rgba(148,163,184,0.3); color:#cbd5e1; cursor:pointer; display:inline-flex; align-items:center; justify-content:center; font-size:13px; transition:all 0.15s;" onmouseover="this.style.borderColor='#38bdf8'; this.style.color='#38bdf8';" onmouseout="this.style.borderColor='rgba(148,163,184,0.3)'; this.style.color='#cbd5e1';">
                             <i class="fa-solid fa-gear"></i>
                         </button>
@@ -15530,7 +15535,7 @@ function renderProjects(filter = currentProjectFilter) {
                 ` : `
                 <span style="font-size:12px; color:#94a3b8; padding:6px 4px;"><i class="fa-solid fa-lock"></i> Proje detayları ve kodlar yalnızca ekip üyelerine açıktır.</span>
                 `}
-                ${isOwner || isMentor ? `
+                ${canManageThisProject ? `
                     <button type="button" class="btn-primary" onclick="openAddMemberToProject('${proj.id}')" style="flex:1; border-radius:12px; padding:8px 12px; font-size:12px;">
                         <i class="fa-solid fa-user-plus"></i> Arkadaş Davet Et
                     </button>
@@ -16715,10 +16720,17 @@ function openProjectSettingsModal(projId) {
     const myId = Number((userProfile && userProfile.id) || 0);
     const meName = (userProfile && (userProfile.username || userProfile.name)) || "";
     const isActualOwner = Boolean(
-        (proj.creatorId && myId && Number(proj.creatorId) === myId) ||
-        (proj.managerId && myId && Number(proj.managerId) === myId) ||
-        (meName && (proj.creator === meName || proj.manager === meName))
+        myId && (proj.creatorId || proj.managerId)
+            ? (Number(proj.creatorId) === myId || Number(proj.managerId) === myId)
+            : (proj.isMember !== false && meName && (proj.creator === meName || proj.manager === meName))
     );
+    const isThisProjectAdvisor = Boolean(
+        myId && proj.advisorId && Number(proj.advisorId) === myId
+    );
+    if (!isActualOwner && !isThisProjectAdvisor) {
+        alert("🔒 Gizlilik Kuralı: Bu projenin ayarlarına yalnızca projenin Yöneticisi veya Danışmanı erişebilir.");
+        return;
+    }
     const canViewCodes = Boolean(proj.canViewCodes || isActualOwner) && Boolean(proj.inviteCode || proj.mentorInviteCode);
 
     const currentRoles = Array.isArray(proj.lookingFor) ? proj.lookingFor : [];
