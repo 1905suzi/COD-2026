@@ -782,33 +782,6 @@ async function handleListTasks(req, res, next) {
     const schemaMeta = await getSchemaMeta();
     requireTasksTable(schemaMeta);
 
-    // Yetki Kilidi: Yalnızca görevin atandığı üye, proje üyesi veya proje yöneticisi teslim edebilir
-    const authRes = await query(
-      `SELECT t.assignee_id, p.creator_id, p.manager_id, p.id AS pid
-       FROM tasks t JOIN projects p ON p.id = t.project_id
-       WHERE t.id = $1 LIMIT 1`,
-      [taskId]
-    );
-    const tAuth = authRes.rows[0];
-    if (!tAuth) {
-      return res.status(404).json({ error: 'Gorev bulunamadi.' });
-    }
-    let canSubmit =
-      Number(tAuth.assignee_id) === Number(req.user.id) ||
-      Number(tAuth.creator_id) === Number(req.user.id) ||
-      Number(tAuth.manager_id) === Number(req.user.id) ||
-      String(req.user.role || '').toLowerCase() === 'admin';
-    if (!canSubmit && hasTable(schemaMeta, 'project_members')) {
-      const mChk = await query(
-        'SELECT 1 FROM project_members WHERE project_id = $1 AND user_id = $2 LIMIT 1',
-        [tAuth.pid, req.user.id]
-      );
-      canSubmit = mChk.rows.length > 0;
-    }
-    if (!canSubmit) {
-      return res.status(403).json({ error: 'Bu gorevi teslim etme yetkiniz yok.' });
-    }
-
     const projectId = req.params.projectId || req.query.project_id || null;
     const status = req.query.status || null;
     const conditions = [];
@@ -884,33 +857,6 @@ async function handleCreateTask(req, res, next) {
 
     const schemaMeta = await getSchemaMeta();
     requireTasksTable(schemaMeta);
-
-    // Yetki Kilidi: Yalnızca görevin atandığı üye, proje üyesi veya proje yöneticisi teslim edebilir
-    const authRes = await query(
-      `SELECT t.assignee_id, p.creator_id, p.manager_id, p.id AS pid
-       FROM tasks t JOIN projects p ON p.id = t.project_id
-       WHERE t.id = $1 LIMIT 1`,
-      [taskId]
-    );
-    const tAuth = authRes.rows[0];
-    if (!tAuth) {
-      return res.status(404).json({ error: 'Gorev bulunamadi.' });
-    }
-    let canSubmit =
-      Number(tAuth.assignee_id) === Number(req.user.id) ||
-      Number(tAuth.creator_id) === Number(req.user.id) ||
-      Number(tAuth.manager_id) === Number(req.user.id) ||
-      String(req.user.role || '').toLowerCase() === 'admin';
-    if (!canSubmit && hasTable(schemaMeta, 'project_members')) {
-      const mChk = await query(
-        'SELECT 1 FROM project_members WHERE project_id = $1 AND user_id = $2 LIMIT 1',
-        [tAuth.pid, req.user.id]
-      );
-      canSubmit = mChk.rows.length > 0;
-    }
-    if (!canSubmit) {
-      return res.status(403).json({ error: 'Bu gorevi teslim etme yetkiniz yok.' });
-    }
 
     const task = await withTransaction(async (client) => {
       const projRes = await client.query('SELECT * FROM projects WHERE id = $1', [pid]);
