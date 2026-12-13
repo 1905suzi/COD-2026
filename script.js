@@ -15522,6 +15522,11 @@ function renderProjects(filter = currentProjectFilter) {
                     <button type="button" onclick="openAssignTaskModal('${proj.id}')" style="background:rgba(56,189,248,0.15); border:1px solid #38bdf8; color:#38bdf8; border-radius:12px; padding:8px 10px; font-size:12px; cursor:pointer; font-weight:600;">
                         <i class="fa-solid fa-plus"></i> Görev Ata
                     </button>
+                    ${isActualOwner ? `
+                    <button type="button" onclick="deleteProjectByOwner('${proj.id}', '${escapeHtml(proj.title)}')" style="background:rgba(239,68,68,0.15); border:1px solid rgba(248,113,113,0.55); color:#fca5a5; border-radius:12px; padding:8px 10px; font-size:12px; cursor:pointer; font-weight:600;" title="Bu projeyi kalıcı olarak sil">
+                        <i class="fa-solid fa-trash-can"></i> Sil
+                    </button>
+                    ` : ''}
                 ` : `
                     ${(proj.members || []).some(m => m.startsWith(meName + ' (')) ? `
                     <div style="flex:1; font-size:12px; color:#10b981; display:flex; align-items:center; gap:6px; font-weight:600;"><i class="fa-solid fa-circle-check"></i> Ekipte yer alıyorsun</div>
@@ -23692,7 +23697,7 @@ let practiceQuizState = { questions: [], index: 0, score: 0, answered: false };
 let practiceMatchState = { pairs: [], selectedCode: null, matchedCount: 0, mistakes: 0 };
 let practiceToolsState = { questions: [], index: 0, score: 0, answered: false };
 
-function awardPracticeHubReward(label) {
+function awardPracticeHubReward(label, meta = {}) {
     userXp = (Number(userXp) || 0) + 15;
     userGems = (Number(userGems) || 0) + 5;
     if (userProfile) {
@@ -23701,6 +23706,30 @@ function awardPracticeHubReward(label) {
         saveUserProfileToStorage();
     }
     if (typeof updateCodPlusStats === "function") updateCodPlusStats();
+
+    if (getCodPlusJwtToken() && (typeof navigator === "undefined" || navigator.onLine !== false)) {
+        const langKey = typeof getLanguageKey === "function"
+            ? getLanguageKey(selectedLang || (userProfile && userProfile.selectedLanguage) || "html")
+            : "html";
+        const mode = meta.mode || (arenaState && arenaState.selectedGame && ["quiz", "match", "tools"].includes(arenaState.selectedGame) ? arenaState.selectedGame : "quiz");
+        codplusApiFetch("/api/practice/complete", {
+            method: "POST",
+            body: {
+                mode,
+                language: langKey,
+                stage: (arenaState && arenaState.stage) || 1,
+                score: meta.score || 5,
+                target: meta.target || 5,
+                isTimed: arenaState ? !!arenaState.isTimed : true
+            }
+        }).then((res) => {
+            if (res && res.user) {
+                applyBackendUserToLocalProfile(res.user);
+                saveUserProfileToStorage();
+                if (typeof updateCodPlusStats === "function") updateCodPlusStats();
+            }
+        }).catch(() => {});
+    }
     return `${label} tamamlandı! +15 XP ve +5 💎 Elmas kazandın!`;
 }
 
@@ -24976,4 +25005,31 @@ function pickStreakGoalFromPrompt(days) {
     closeStreakGoalPromptModal();
     const rew = typeof getStreakGoalReward === "function" ? getStreakGoalReward(days) : (days === 30 ? 140 : days === 14 ? 60 : 25);
     alert(`🔥 Harika! ${days} günlük seri hedefin belirlendi. Hedefe ulaştığında +${rew} 💎 Elmas ödülünü kazanacaksın!`);
+}
+
+
+async function deleteProjectByOwner(projId, projTitle) {
+    const label = projTitle || "Bu proje";
+    if (!confirm(`"${label}" projesini ve ona bağlı tüm görevleri kalıcı olarak silmek istediğinize emin misiniz?\n\nBu işlem geri alınamaz.`)) {
+        return;
+    }
+
+    const projects = getProjects();
+    const target = projects.find((p) => String(p.id) === String(projId));
+    const backendPid = (target && target.backendId) || (/^\d+$/.test(String(projId)) ? Number(projId) : null);
+
+    if (backendPid && getCodPlusJwtToken()) {
+        try {
+            await codplusApiFetch(`/api/projects/${encodeURIComponent(backendPid)}`, { method: "DELETE" });
+        } catch (err) {
+            alert("❌ " + ((err && err.message) || "Proje silinirken sunucu hatası oluştu."));
+            return;
+        }
+    }
+
+    const remaining = projects.filter((p) => String(p.id) !== String(projId));
+    saveProjects(remaining);
+    if (typeof renderProjects === "function") renderProjects();
+    if (typeof refreshTasksFromBackend === "function") refreshTasksFromBackend();
+    alert(`🗑️ "${label}" projesi kalıcı olarak silindi.`);
 }
