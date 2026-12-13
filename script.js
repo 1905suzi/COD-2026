@@ -15548,9 +15548,11 @@ function renderProjects(filter = currentProjectFilter) {
                     <button type="button" class="btn-primary" onclick="openAddMemberToProject('${proj.id}')" style="flex:1; border-radius:12px; padding:8px 12px; font-size:12px;">
                         <i class="fa-solid fa-user-plus"></i> Arkadaş Davet Et
                     </button>
+                    ${canAssignTasksForProject(proj) ? `
                     <button type="button" onclick="openAssignTaskModal('${proj.id}')" style="background:rgba(56,189,248,0.15); border:1px solid #38bdf8; color:#38bdf8; border-radius:12px; padding:8px 10px; font-size:12px; cursor:pointer; font-weight:600;">
                         <i class="fa-solid fa-plus"></i> Görev Ata
                     </button>
+                    ` : ''}
                     ${isActualOwner ? `
                     <button type="button" onclick="deleteProjectByOwner('${proj.id}', '${escapeHtml(proj.title)}')" style="background:rgba(239,68,68,0.15); border:1px solid rgba(248,113,113,0.55); color:#fca5a5; border-radius:12px; padding:8px 10px; font-size:12px; cursor:pointer; font-weight:600;" title="Bu projeyi kalıcı olarak sil">
                         <i class="fa-solid fa-trash-can"></i> Sil
@@ -16703,16 +16705,41 @@ function renderTasks() {
     });
 }
 
+function canAssignTasksForProject(proj) {
+    if (!proj || typeof userProfile === "undefined") return false;
+    const myId = Number(userProfile.id || 0);
+    const me = (userProfile.username || userProfile.name || "").trim();
+    const hasAdvisor = Boolean(proj.advisorId || (proj.advisor && String(proj.advisor).trim()));
+    const isThisProjAdvisor =
+        (proj.advisorId && myId && Number(proj.advisorId) === myId) ||
+        (proj.advisor && me && String(proj.advisor).trim().toLowerCase() === me.toLowerCase());
+    if (hasAdvisor) {
+        return isThisProjAdvisor || userProfile.role === "admin";
+    }
+    const isThisProjManager =
+        (proj.creatorId && myId && Number(proj.creatorId) === myId) ||
+        (proj.managerId && myId && Number(proj.managerId) === myId) ||
+        (me && (proj.manager === me || proj.creator === me));
+    return isThisProjManager || userProfile.role === "admin";
+}
+
 function openAssignTaskModal(preSelectedProjId = null) {
     const modal = document.getElementById("assign-task-modal");
     if (!modal) return;
 
     const projSelect = document.getElementById("task-modal-project");
-    // Görev atama: danışman tüm projelerde, proje yöneticisi ise kendi projelerinde görev atayabilir
-    const me = (userProfile.username || 'Deniz Kaya');
-    const projects = getProjects().filter(p => userProfile.role === 'danisman' || p.manager === me || p.creator === me);
+    // Danışmanı bulunan projelerde yalnızca o projenin Danışmanı; danışmansız projelerde Proje Yöneticisi görev atayabilir.
+    const allProjects = getProjects();
+    if (preSelectedProjId) {
+        const targetProj = allProjects.find(p => String(p.id) === String(preSelectedProjId));
+        if (targetProj && !canAssignTasksForProject(targetProj)) {
+            alert("🔒 Danışman bulunan projelerde görev atamasını yalnızca projenin Danışmanı yapabilir.");
+            return;
+        }
+    }
+    const projects = allProjects.filter(p => canAssignTasksForProject(p));
     if (projects.length === 0) {
-        alert("Görev atamak için bir projenin Proje Yöneticisi veya Danışmanı olmalısınız.");
+        alert("🔒 Görev atama yetkiniz olan bir proje bulunmuyor. (Danışman bulunan projelerde görevleri yalnızca projenin Danışmanı atayabilir.)");
         return;
     }
     projSelect.innerHTML = projects.map(p => `
@@ -16759,6 +16786,10 @@ async function submitNewTask() {
 
     const projects = getProjects();
     const proj = projects.find(p => String(p.id) === String(projId));
+    if (proj && !canAssignTasksForProject(proj)) {
+        alert("🔒 Danışman bulunan projelerde görev atamasını yalnızca projenin Danışmanı yapabilir.");
+        return;
+    }
 
     let createdTask = null;
     if (getCodPlusJwtToken()) {

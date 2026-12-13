@@ -877,16 +877,30 @@ async function handleCreateTask(req, res, next) {
         throw err;
       }
 
-      // Yetki Kilidi: Yalnızca proje kurucusu, yöneticisi, danışmanı veya admin görev atayabilir!
-      const canAssignTask =
-        Number(proj.creator_id) === Number(req.user.id) ||
-        Number(proj.manager_id) === Number(req.user.id) ||
-        Number(proj.advisor_id) === Number(req.user.id) ||
-        String(req.user.role || '').toLowerCase() === 'admin';
-      if (!canAssignTask) {
-        const err = new Error('Bu projede gorev atamak icin proje yoneticisi veya danismani olmalisiniz.');
-        err.statusCode = 403;
-        throw err;
+      // Yetki Kilidi:
+      // - Projede atanmış bir Danışman (advisor_id) varsa görev atamasını YALNIZCA o projenin Danışmanı (veya admin) yapabilir.
+      // - Projede Danışman yoksa Proje Kurucusu / Yöneticisi (veya admin) görev atayabilir.
+      const isAdmin = String(req.user.role || '').toLowerCase() === 'admin';
+      const hasAssignedAdvisor = Boolean(proj.advisor_id);
+      if (hasAssignedAdvisor) {
+        const isThisProjectAdvisor = Number(proj.advisor_id) === Number(req.user.id);
+        if (!isThisProjectAdvisor && !isAdmin) {
+          const err = new Error(
+            'Danışman bulunan projelerde görev atamasını yalnızca projenin Danışmanı yapabilir.'
+          );
+          err.statusCode = 403;
+          throw err;
+        }
+      } else {
+        const canAssignTask =
+          Number(proj.creator_id) === Number(req.user.id) ||
+          Number(proj.manager_id) === Number(req.user.id) ||
+          isAdmin;
+        if (!canAssignTask) {
+          const err = new Error('Bu projede gorev atamak icin proje yoneticisi olmalisiniz.');
+          err.statusCode = 403;
+          throw err;
+        }
       }
 
       const assigneeLabel = String(assignee_name || assignee || req.user.username).trim();
