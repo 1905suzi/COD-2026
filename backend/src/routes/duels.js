@@ -4,6 +4,16 @@ const { authenticateToken } = require('../middleware/auth');
 
 const router = express.Router();
 
+const DUEL_SYNC_COUNTDOWN_MS = 3600;
+function decorateDuelMatch(match) {
+  if (!match) return match;
+  const startAtMs =
+    match.status === 'active' && match.updated_at
+      ? new Date(match.updated_at).getTime() + DUEL_SYNC_COUNTDOWN_MS
+      : null;
+  return { ...match, start_at_ms: startAtMs };
+}
+
 /**
  * POST /api/duels/queue — Çevrimiçi 1v1 Düello eşleştirme kuyruğuna katıl
  * Başka bir gerçek kullanıcı bekliyorsa anında eşleştirir; kimse yoksa 'waiting' odası açar.
@@ -79,7 +89,12 @@ router.post('/duels/queue', authenticateToken, async (req, res, next) => {
       return { matched: false, match: ins.rows[0] };
     });
 
-    return res.json({ success: true, ...outcome });
+    return res.json({
+      success: true,
+      matched: outcome.matched,
+      match: decorateDuelMatch(outcome.match),
+      server_now: Date.now(),
+    });
   } catch (err) {
     return next(err);
   }
@@ -105,7 +120,7 @@ router.get('/duels/:matchId/status', authenticateToken, async (req, res, next) =
     if (!isParticipant) {
       return res.status(403).json({ error: 'Bu duello odasini goruntuleme yetkiniz yok.' });
     }
-    return res.json({ success: true, match });
+    return res.json({ success: true, match: decorateDuelMatch(match), server_now: Date.now() });
   } catch (err) {
     return next(err);
   }
@@ -237,7 +252,7 @@ router.post('/duels/:matchId/accept', authenticateToken, async (req, res, next) 
     if (!rows.length) {
       return res.status(404).json({ error: 'Davet artik gecerli degil veya iptal edilmis.' });
     }
-    return res.json({ success: true, match: rows[0] });
+    return res.json({ success: true, match: decorateDuelMatch(rows[0]), server_now: Date.now() });
   } catch (err) {
     return next(err);
   }

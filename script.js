@@ -18481,8 +18481,9 @@ async function inviteFriendToDuel(friendName) {
         };
         renderWaitingFriend(0);
 
+        const inviteWaitStart = Date.now();
         onlineDuelState.pollTimer = setInterval(async () => {
-            onlineDuelState.searchSeconds += 2;
+            onlineDuelState.searchSeconds = Math.floor((Date.now() - inviteWaitStart) / 1000);
             if (onlineDuelState.searchSeconds >= 60) {
                 await cancelOnlineDuelMatchmaking(true);
                 panel.innerHTML = `
@@ -18497,11 +18498,11 @@ async function inviteFriendToDuel(friendName) {
             }
             renderWaitingFriend(onlineDuelState.searchSeconds);
             try {
-                const stRes = await codplusApiFetch(`/api/duels/${onlineDuelState.matchId}/status`);
+                const stRes = await codplusApiFetch(`/api/duels/${onlineDuelState.matchId}/status`, { noRetry: true });
                 const m = stRes && stRes.match;
                 if (m && m.status === "active") {
                     stopOnlineDuelPoll();
-                    startMatchedOnlineDuelCountdown(m);
+                    startMatchedOnlineDuelCountdown(m, stRes.server_now);
                 } else if (m && m.status === "cancelled") {
                     stopOnlineDuelPoll();
                     panel.innerHTML = `
@@ -18514,7 +18515,7 @@ async function inviteFriendToDuel(friendName) {
                     `;
                 }
             } catch (_) {}
-        }, 2000);
+        }, 600);
     } catch (err) {
         panel.innerHTML = `
             <div style="text-align:center; padding:32px 16px;">
@@ -24512,13 +24513,14 @@ async function startOnlineDuelMatchmaking() {
         onlineDuelState.match = res.match;
 
         if (res.matched && res.match.status === "active") {
-            startMatchedOnlineDuelCountdown(res.match);
+            startMatchedOnlineDuelCountdown(res.match, res.server_now);
             return;
         }
 
-        // 2 saniyede bir gerçek rakip geldi mi diye kontrol et (45 sn bekle)
+        // 600ms aralıkla gerçek rakip kontrolü + sunucu zamanlı ortak başlangıç (45 sn bekle)
+        const queueWaitStart = Date.now();
         onlineDuelState.pollTimer = setInterval(async () => {
-            onlineDuelState.searchSeconds += 2;
+            onlineDuelState.searchSeconds = Math.floor((Date.now() - queueWaitStart) / 1000);
             if (onlineDuelState.searchSeconds >= 45) {
                 await cancelOnlineDuelMatchmaking(true);
                 panel.innerHTML = `
@@ -24540,13 +24542,13 @@ async function startOnlineDuelMatchmaking() {
             }
             renderSearching(onlineDuelState.searchSeconds);
             try {
-                const stRes = await codplusApiFetch(`/api/duels/${onlineDuelState.matchId}/status`);
+                const stRes = await codplusApiFetch(`/api/duels/${onlineDuelState.matchId}/status`, { noRetry: true });
                 if (stRes && stRes.match && stRes.match.status === "active" && stRes.match.player2_id) {
                     stopOnlineDuelPoll();
-                    startMatchedOnlineDuelCountdown(stRes.match);
+                    startMatchedOnlineDuelCountdown(stRes.match, stRes.server_now);
                 }
             } catch (_) {}
-        }, 2000);
+        }, 600);
     } catch (err) {
         panel.innerHTML = `
             <div style="text-align:center; padding:32px 16px;">
@@ -24559,7 +24561,7 @@ async function startOnlineDuelMatchmaking() {
     }
 }
 
-function startMatchedOnlineDuelCountdown(match) {
+function startMatchedOnlineDuelCountdown(match, serverNow) {
     onlineDuelState.match = match;
     const myId = userProfile && userProfile.id;
     const isP1 = Number(match.player1_id) === Number(myId);
@@ -24579,20 +24581,30 @@ function startMatchedOnlineDuelCountdown(match) {
     if (subEl) subEl.innerText = `⚡ RAKİP BULUNDU: ${onlineDuelState.oppName}!`;
     showArenaStage("countdown");
 
-    const steps = ["3", "2", "1", "BAŞLA!"];
-    let idx = 0;
-    function tick() {
-        if (numEl) numEl.innerText = steps[idx];
-        idx++;
-        if (idx < steps.length) {
-            arenaState.countdownTimeout = setTimeout(tick, 700);
-        } else {
-            arenaState.countdownTimeout = setTimeout(() => {
-                beginLiveOnlineDuel();
-            }, 450);
+    // İki cihazın milisaniye bazında AYNI ANDA başlaması için sunucu start_at_ms senkronizasyonu
+    const nowServer = Number(serverNow) || Date.now();
+    const targetStartMs = match.start_at_ms
+        ? Number(match.start_at_ms)
+        : (match.updated_at ? new Date(match.updated_at).getTime() + 3600 : nowServer + 3000);
+    const remainingMs = Math.max(0, Math.min(5000, targetStartMs - nowServer));
+    const localEndMs = Date.now() + remainingMs;
+
+    if (arenaState.countdownTimeout) clearTimeout(arenaState.countdownTimeout);
+    function syncTick() {
+        const left = localEndMs - Date.now();
+        if (left <= 0) {
+            beginLiveOnlineDuel();
+            return;
         }
+        if (numEl) {
+            if (left > 2400) numEl.innerText = "3";
+            else if (left > 1400) numEl.innerText = "2";
+            else if (left > 450) numEl.innerText = "1";
+            else numEl.innerText = "BAŞLA!";
+        }
+        arenaState.countdownTimeout = setTimeout(syncTick, Math.min(80, left));
     }
-    tick();
+    syncTick();
 }
 
 function beginLiveOnlineDuel() {
@@ -24620,7 +24632,7 @@ function beginLiveOnlineDuel() {
     onlineDuelState.pollTimer = setInterval(async () => {
         if (!onlineDuelState.matchId) return;
         try {
-            const stRes = await codplusApiFetch(`/api/duels/${onlineDuelState.matchId}/status`);
+            const stRes = await codplusApiFetch(`/api/duels/${onlineDuelState.matchId}/status`, { noRetry: true });
             if (stRes && stRes.match) {
                 onlineDuelState.match = stRes.match;
                 const myId = userProfile && userProfile.id;
@@ -24633,7 +24645,7 @@ function beginLiveOnlineDuel() {
                 }
             }
         } catch (_) {}
-    }, 2000);
+    }, 800);
 
     renderOnlineDuelPlay();
 }
@@ -24919,7 +24931,7 @@ async function acceptIncomingDuelInvite(matchId) {
             arenaState.selectedGame = "duel";
             arenaState.isTimed = !!res.match.is_timed;
             switchView("practice");
-            startMatchedOnlineDuelCountdown(res.match);
+            startMatchedOnlineDuelCountdown(res.match, res.server_now);
         }
     } catch (err) {
         alert("⚠️ " + ((err && err.message) || "Davet artık geçerli değil."));
@@ -24935,8 +24947,9 @@ async function declineIncomingDuelInvite(matchId) {
 
 if (typeof window !== "undefined") {
     setInterval(() => {
+        if (typeof document !== "undefined" && document.hidden) return;
         if (typeof pollIncomingDuelInvites === "function") pollIncomingDuelInvites();
-    }, 5000);
+    }, 2000);
 }
 
 
