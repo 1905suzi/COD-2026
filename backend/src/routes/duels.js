@@ -99,6 +99,12 @@ router.get('/duels/:matchId/status', authenticateToken, async (req, res, next) =
     if (!match) {
       return res.status(404).json({ error: 'Duello odasi bulunamadi.' });
     }
+    const isParticipant =
+      Number(match.player1_id) === Number(req.user.id) ||
+      Number(match.player2_id) === Number(req.user.id);
+    if (!isParticipant) {
+      return res.status(403).json({ error: 'Bu duello odasini goruntuleme yetkiniz yok.' });
+    }
     return res.json({ success: true, match });
   } catch (err) {
     return next(err);
