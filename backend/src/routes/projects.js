@@ -484,6 +484,163 @@ router.patch('/projects/:id', authenticateToken, async (req, res, next) => {
 });
 
 /**
+ * DELETE /api/projects/:id — Projeyi ve ilişkili kayıtlarını sil (yalnızca creator_id, manager_id veya admin)
+ */
+router.delete('/projects/:id', authenticateToken, async (req, res, next) => {
+  try {
+    const projectId = Number(req.params.id);
+    if (!Number.isInteger(projectId) || projectId <= 0) {
+      return res.status(400).json({ error: 'Gecersiz proje ID.' });
+    }
+
+    const schemaMeta = await getSchemaMeta();
+
+    await withTransaction(async (client) => {
+      const existingRes = await client.query(
+        'SELECT * FROM projects WHERE id = $1 FOR UPDATE',
+        [projectId]
+      );
+      const proj = existingRes.rows[0];
+      if (!proj) {
+        const err = new Error('Proje bulunamadi.');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      const canDelete =
+        Number(proj.creator_id) === Number(req.user.id) ||
+        (proj.manager_id && Number(proj.manager_id) === Number(req.user.id)) ||
+        req.user.role === 'admin';
+      if (!canDelete) {
+        const err = new Error(
+          'Bu projeyi silme yetkiniz yok. Yalnizca proje kurucusu veya yoneticisi silebilir.'
+        );
+        err.statusCode = 403;
+        throw err;
+      }
+
+      if (hasTable(schemaMeta, 'tasks')) {
+        await client.query('DELETE FROM tasks WHERE project_id = $1', [projectId]);
+      }
+      if (hasTable(schemaMeta, 'project_members')) {
+        await client.query('DELETE FROM project_members WHERE project_id = $1', [projectId]);
+      }
+      if (
+        hasTable(schemaMeta, 'mentor_events') &&
+        hasColumn(schemaMeta, 'mentor_events', 'project_id')
+      ) {
+        await client.query('DELETE FROM mentor_events WHERE project_id = $1', [projectId]);
+      }
+
+      await client.query('DELETE FROM projects WHERE id = $1', [projectId]);
+    });
+
+    return res.json({ success: true, deletedProjectId: projectId });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * DELETE /api/projects/:id/members/:userId — Üyeyi projeden çıkar veya kendi isteğiyle ayrıl
+ */
+router.delete('/projects/:id/members/:userId', authenticateToken, async (req, res, next) => {
+  try {
+    const projectId = Number(req.params.id);
+    const targetUserId = Number(req.params.userId);
+    if (
+      !Number.isInteger(projectId) ||
+      projectId <= 0 ||
+      !Number.isInteger(targetUserId) ||
+      targetUserId <= 0
+    ) {
+      return res.status(400).json({ error: 'Gecersiz proje ID veya kullanici ID.' });
+    }
+
+    const schemaMeta = await getSchemaMeta();
+
+    await withTransaction(async (client) => {
+      const existingRes = await client.query(
+        'SELECT * FROM projects WHERE id = $1 FOR UPDATE',
+        [projectId]
+      );
+      const proj = existingRes.rows[0];
+      if (!proj) {
+        const err = new Error('Proje bulunamadi.');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      const isManager =
+        Number(proj.creator_id) === Number(req.user.id) ||
+        (proj.manager_id && Number(proj.manager_id) === Number(req.user.id)) ||
+        req.user.role === 'admin';
+      const isSelf = Number(targetUserId) === Number(req.user.id);
+
+      if (!isManager && !isSelf) {
+        const err = new Error('Bu ekip uyesini projeden cikarma yetkiniz yok.');
+        err.statusCode = 403;
+        throw err;
+      }
+
+      const isTargetManagerOrCreator =
+        Number(proj.creator_id) === targetUserId ||
+        (proj.manager_id && Number(proj.manager_id) === targetUserId);
+      const hasOtherManager =
+        (proj.creator_id && Number(proj.creator_id) !== targetUserId) ||
+        (proj.manager_id && Number(proj.manager_id) !== targetUserId);
+
+      if (isTargetManagerOrCreator && !hasOtherManager) {
+        const err = new Error(
+          'Projenin tek yoneticisi/kurucusu kendini projeden cikaramaz; once projeyi silmelisiniz.'
+        );
+        err.statusCode = 400;
+        throw err;
+      }
+
+      if (!hasTable(schemaMeta, 'project_members')) {
+        const err = new Error("Veritabaninda 'project_members' tablosu bulunamadi.");
+        err.statusCode = 503;
+        throw err;
+      }
+
+      const delRes = await client.query(
+        'DELETE FROM project_members WHERE project_id = $1 AND user_id = $2 RETURNING id',
+        [projectId, targetUserId]
+      );
+      if (delRes.rows.length === 0) {
+        const err = new Error('Belirtilen kullanici bu projenin ekip uyesi degil.');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      if (hasTable(schemaMeta, 'tasks') && hasColumn(schemaMeta, 'tasks', 'assignee_id')) {
+        const setCols = ['assignee_id = NULL'];
+        if (hasColumn(schemaMeta, 'tasks', 'updated_at')) {
+          setCols.push('updated_at = NOW()');
+        }
+        await client.query(
+          `UPDATE tasks
+           SET ${setCols.join(', ')}
+           WHERE project_id = $1
+             AND assignee_id = $2
+             AND status NOT IN ('completed', 'done')`,
+          [projectId, targetUserId]
+        );
+      }
+    });
+
+    return res.json({
+      success: true,
+      projectId,
+      removedUserId: targetUserId,
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
  * POST /api/projects/join-by-code — GRP-... -> project_members | MNT-... -> advisor_id (ekip üyesi olmadan)
  */
 router.post('/projects/join-by-code', authenticateToken, async (req, res, next) => {

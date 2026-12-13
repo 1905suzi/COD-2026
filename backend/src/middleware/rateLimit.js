@@ -35,8 +35,23 @@ const apiGeneralLimiter = createLimiter({
   message: 'Genel API hiz siniri asildi.',
 });
 
+const practiceLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 6,
+  standardHeaders: true,
+  legacyHeaders: false,
+  keyGenerator: (req) =>
+    req.user && req.user.id ? `practice:user:${req.user.id}` : `practice:ip:${req.ip}`,
+  handler: (_req, res) => {
+    res.status(429).json({
+      error: 'Alistirma odul limiti asildi. Dakikada en fazla 6 tur odulu alinabilir.',
+    });
+  },
+});
+
 module.exports = {
   authLimiter,
   aiLimiter,
   apiGeneralLimiter,
+  practiceLimiter,
 };

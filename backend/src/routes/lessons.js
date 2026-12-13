@@ -10,6 +10,7 @@ const {
   authenticateToken,
   authenticateUserOrAiService,
 } = require('../middleware/auth');
+const { practiceLimiter } = require('../middleware/rateLimit');
 const {
   SUPPORTED_LANGUAGES,
   LANGUAGE_TOTAL_LEVELS,
@@ -30,6 +31,7 @@ const {
 
 const router = express.Router();
 const PRACTICE_LESSON_IDS = new Set([101, 102, 201, 202, 301, 302]);
+const VALID_PRACTICE_MODES = new Set(['quiz', 'match', 'tools']);
 
 /**
  * Computes per-language unlocked levels and completed lesson lists from DB tables.
@@ -598,6 +600,102 @@ async function handleGetWeaknesses(req, res, next) {
 
 router.get('/users/me/weaknesses', authenticateToken, handleGetWeaknesses);
 router.get('/students/:userId/weaknesses', authenticateUserOrAiService, handleGetWeaknesses);
+
+/**
+ * POST /api/practice/complete — Oyun & Alıştırma Arenası ödül kaydı (sunucu tarafı hesaplama + rate-limit)
+ */
+router.post('/practice/complete', authenticateToken, practiceLimiter, async (req, res, next) => {
+  try {
+    const rawMode = String(req.body?.mode || '').trim().toLowerCase();
+    if (!VALID_PRACTICE_MODES.has(rawMode)) {
+      return res.status(400).json({
+        error: "Gecersiz alistirma modu. Yalnizca 'quiz', 'match' veya 'tools' kabul edilir.",
+      });
+    }
+
+    const rawLang = req.body?.language || req.body?.lang || 'html';
+    const langKey = normalizeLanguageKey(rawLang);
+
+    let numericStage = 1;
+    if (req.body?.stage !== undefined && req.body?.stage !== null) {
+      numericStage = Number(req.body.stage);
+      if (!Number.isInteger(numericStage) || ![1, 2, 3].includes(numericStage)) {
+        return res.status(400).json({
+          error: 'Gecersiz stage degeri. Yalnizca 1, 2 veya 3 olabilir.',
+        });
+      }
+    }
+
+    const timed = req.body?.isTimed !== undefined ? Boolean(req.body.isTimed) : false;
+
+    if (req.body?.score !== undefined && req.body?.target !== undefined) {
+      const numericScore = Number(req.body.score);
+      const numericTarget = Number(req.body.target);
+      if (
+        !Number.isFinite(numericScore) ||
+        !Number.isFinite(numericTarget) ||
+        numericScore < 0 ||
+        numericTarget < 1
+      ) {
+        return res.status(400).json({ error: 'Gecersiz score veya target degeri.' });
+      }
+      if (numericScore < numericTarget) {
+        return res.status(400).json({
+          error: 'Alistirma turu hedef skora ulasmadan odul verilemez.',
+        });
+      }
+    }
+
+    const schemaMeta = await getSchemaMeta();
+
+    const result = await withTransaction(async (client) => {
+      let userRow = await getUserById(client, req.user.id);
+      if (!userRow) {
+        const err = new Error('Kullanici bulunamadi.');
+        err.statusCode = 404;
+        throw err;
+      }
+
+      userRow = await syncUserEconomyState(client, schemaMeta, userRow);
+
+      let baseXp = 15;
+      let earnedGems = 5;
+      if (timed && numericStage === 3) {
+        baseXp = 25;
+        earnedGems = 10;
+      } else if (timed && numericStage === 2) {
+        baseXp = 20;
+        earnedGems = 7;
+      }
+
+      const boostActive = isXpBoostActive(userRow.xp_boost_until);
+      const xpMultiplier = boostActive ? 2 : 1;
+      const earnedXp = baseXp * xpMultiplier;
+
+      const updatedUser = await awardUserProgressAndStreak(client, schemaMeta, userRow, {
+        xpDelta: earnedXp,
+        gemsDelta: earnedGems,
+        incrementStreak: false,
+      });
+
+      return {
+        success: true,
+        mode: rawMode,
+        language: langKey,
+        stage: numericStage,
+        isTimed: timed,
+        earnedXp,
+        earnedGems,
+        xpMultiplier,
+        user: sanitizeUserRow(updatedUser),
+      };
+    });
+
+    return res.json(result);
+  } catch (err) {
+    return next(err);
+  }
+});
 
 router.buildUserProgressSnapshot = buildUserProgressSnapshot;
 router.getStudentWeaknessSummary = getStudentWeaknessSummary;
