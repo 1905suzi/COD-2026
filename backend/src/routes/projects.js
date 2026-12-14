@@ -922,6 +922,12 @@ async function handleCreateTask(req, res, next) {
         tech: String(tech || 'JavaScript').trim(),
         status: initialStatus,
         created_by: req.user.id,
+        due_date: (() => {
+          const rawDue = req.body?.due_date || req.body?.dueDate || null;
+          if (!rawDue) return null;
+          const d = new Date(rawDue);
+          return Number.isNaN(d.getTime()) ? null : d.toISOString();
+        })(),
       };
 
       const cols = [];
@@ -1046,6 +1052,9 @@ async function handleSubmitTask(req, res, next) {
       'code_snippet = $2',
       'updated_at = NOW()',
     ];
+    if (hasColumn(schemaMeta, 'tasks', 'submitted_at')) {
+      setParts.push('submitted_at = NOW()');
+    }
     const vals = [
       String(submission_note || submissionNote || '').trim(),
       String(code_snippet || codeSnippet || '').trim(),
@@ -1228,11 +1237,14 @@ async function executeTaskReviewAction(client, schemaMeta, { taskId, user, actio
     const note = feedback || 'Proje yöneticisi tarafından incelendi ve onaylandı.';
     const hasAssignedAdvisor = Boolean(task.advisor_id);
     const nextStatus = hasAssignedAdvisor ? 'manager_approved' : 'completed';
+    const mgrAtSql = hasColumn(schemaMeta, 'tasks', 'manager_approved_at')
+      ? ', manager_approved_at = NOW()'
+      : '';
     const upRes = await client.query(
       `UPDATE tasks
        SET status = $1,
            manager_approved_by = $2,
-           manager_feedback = $3,
+           manager_feedback = $3${mgrAtSql},
            updated_at = NOW()
        WHERE id = $4
        RETURNING *`,
@@ -1287,11 +1299,14 @@ async function executeTaskReviewAction(client, schemaMeta, { taskId, user, actio
       throw err;
     }
     const note = feedback || 'Danışman nihai kontrolü tamamlandı, görev başarıyla onaylandı.';
+    const advAtSql = hasColumn(schemaMeta, 'tasks', 'advisor_approved_at')
+      ? ', advisor_approved_at = NOW()'
+      : '';
     const upRes = await client.query(
       `UPDATE tasks
        SET status = 'completed',
            advisor_approved_by = $1,
-           mentor_feedback = $2,
+           mentor_feedback = $2${advAtSql},
            updated_at = NOW()
        WHERE id = $3
        RETURNING *`,
@@ -1516,6 +1531,9 @@ router.patch('/tasks/:id', authenticateToken, async (req, res, next) => {
     }
 
     const setParts = ['updated_at = NOW()'];
+    if (patch.status === 'review' && hasColumn(schemaMeta, 'tasks', 'submitted_at')) {
+      setParts.push('submitted_at = NOW()');
+    }
     const vals = [];
     for (const [col, val] of Object.entries(patch)) {
       if (val !== undefined && hasColumn(schemaMeta, 'tasks', col)) {

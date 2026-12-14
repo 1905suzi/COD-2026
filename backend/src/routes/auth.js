@@ -26,6 +26,7 @@ const lessonRoutes = require('./lessons');
 const {
   sendWelcomeEmail,
   sendPasswordResetCodeEmail,
+  sendEmailVerificationCodeEmail,
 } = require('../utils/emailService');
 
 const router = express.Router();
@@ -98,7 +99,100 @@ async function verifyPassword(plainPassword, storedHash) {
 }
 
 /**
- * POST /api/auth/register — Bireysel öğrenci kaydı
+ * Verifies & consumes a 6-digit pre-registration email verification OTP.
+ */
+async function verifyAndConsumeEmailCode(executor, schemaMeta, cleanEmail, rawCode) {
+  if (!hasTable(schemaMeta, 'email_verification_codes')) return;
+  const code = String(rawCode || '').trim();
+  if (!/^\d{6}$/.test(code)) {
+    const err = new Error('Lütfen e-posta adresinize gönderilen 6 haneli doğrulama kodunu girin.');
+    err.statusCode = 400;
+    throw err;
+  }
+  const codeHash = crypto.createHash('sha256').update(code).digest('hex');
+  const recRes = await executor.query(
+    `SELECT id, expires_at, verified_at
+     FROM public.email_verification_codes
+     WHERE LOWER(email) = LOWER($1)
+       AND code_hash = $2
+     ORDER BY created_at DESC
+     LIMIT 1`,
+    [cleanEmail, codeHash]
+  );
+  const record = recRes.rows[0];
+  if (!record) {
+    const err = new Error('Girilen 6 haneli e-posta doğrulama kodu hatalı.');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (record.verified_at) {
+    const err = new Error('Bu doğrulama kodu daha önce kullanılmış. Yeni kod isteyin.');
+    err.statusCode = 400;
+    throw err;
+  }
+  if (new Date(record.expires_at).getTime() < Date.now()) {
+    const err = new Error('Doğrulama kodunun süresi dolmuş (15 dk). Yeni kod isteyin.');
+    err.statusCode = 400;
+    throw err;
+  }
+  await executor.query(
+    'UPDATE public.email_verification_codes SET verified_at = NOW() WHERE id = $1',
+    [record.id]
+  );
+}
+
+/**
+ * POST /api/auth/send-verification-code — Kayıt öncesi e-posta doğrulama kodu (6 haneli OTP) gönderir
+ */
+router.post('/auth/send-verification-code', authLimiter, async (req, res, next) => {
+  try {
+    const cleanEmail = String(req.body?.email || '').trim().toLowerCase();
+    const rawName = String(req.body?.username || req.body?.name || 'Geliştirici').trim();
+    if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ error: 'Lütfen geçerli bir e-posta adresi girin.' });
+    }
+
+    const existing = await getUserByEmail({ query }, cleanEmail);
+    if (existing) {
+      return res.status(409).json({
+        error: 'Bu e-posta adresi ile zaten kayıtlı bir hesap bulunuyor.',
+      });
+    }
+
+    const code = String(crypto.randomInt(100000, 999999));
+    const codeHash = crypto.createHash('sha256').update(code).digest('hex');
+    const expiresAt = new Date(Date.now() + 15 * 60 * 1000);
+
+    await query(
+      `INSERT INTO public.email_verification_codes (email, code_hash, expires_at)
+       VALUES ($1, $2, $3)`,
+      [cleanEmail, codeHash, expiresAt.toISOString()]
+    );
+
+    const mailRes = await sendEmailVerificationCodeEmail({
+      to: cleanEmail,
+      username: rawName,
+      code,
+    });
+
+    if (!mailRes.sent) {
+      return res.status(503).json({
+        error: 'Doğrulama e-postası şu an gönderilemedi. Lütfen birkaç saniye sonra tekrar deneyin.',
+        detail: mailRes.reason || 'email_not_sent',
+      });
+    }
+
+    return res.json({
+      success: true,
+      message: '6 haneli e-posta doğrulama kodu adresinize gönderildi (15 dakika geçerli).',
+    });
+  } catch (err) {
+    return next(err);
+  }
+});
+
+/**
+ * POST /api/auth/register — Bireysel öğrenci kaydı (e-posta doğrulama kodu zorunlu)
  */
 router.post('/auth/register', authLimiter, async (req, res, next) => {
   try {
@@ -113,6 +207,8 @@ router.post('/auth/register', authLimiter, async (req, res, next) => {
       domain,
       domain_area,
       selected_language,
+      verification_code,
+      verificationCode,
     } = req.body;
 
     const cleanEmail = String(email || '').trim().toLowerCase();
@@ -135,6 +231,8 @@ router.post('/auth/register', authLimiter, async (req, res, next) => {
         error: 'Bu e-posta adresi ile zaten kayitli bir hesap bulunuyor.',
       });
     }
+
+    await verifyAndConsumeEmailCode({ query }, schemaMeta, cleanEmail, verification_code || verificationCode);
 
     const pwdHash = await bcrypt.hash(String(password), BCRYPT_ROUNDS);
     const uniqueUsername = await ensureUniqueUsername({ query }, rawName);
@@ -202,6 +300,8 @@ async function handleRegisterWithProject(req, res, next) {
       groupCode,
       mentorCode,
       memberRole,
+      verification_code,
+      verificationCode,
     } = req.body;
 
     const cleanEmail = String(email || '').trim().toLowerCase();
@@ -232,6 +332,8 @@ async function handleRegisterWithProject(req, res, next) {
         err.statusCode = 409;
         throw err;
       }
+
+      await verifyAndConsumeEmailCode(client, schemaMeta, cleanEmail, verification_code || verificationCode);
 
       const pwdHash = await bcrypt.hash(String(password), BCRYPT_ROUNDS);
       const uniqueUsername = await ensureUniqueUsername(client, rawName);

@@ -292,7 +292,12 @@ function mapBackendTaskToFrontend(t) {
         mentorFeedback: t.mentor_feedback || t.mentorFeedback || "",
         managerFeedback: t.manager_feedback || t.managerFeedback || "",
         managerApprovedBy: t.manager_approved_by || t.managerApprovedBy || "",
-        advisorApprovedBy: t.advisor_approved_by || t.advisorApprovedBy || ""
+        advisorApprovedBy: t.advisor_approved_by || t.advisorApprovedBy || "",
+        dueDate: t.due_date || t.dueDate || null,
+        createdAt: t.created_at || t.createdAt || null,
+        submittedAt: t.submitted_at || t.submittedAt || null,
+        managerApprovedAt: t.manager_approved_at || t.managerApprovedAt || null,
+        advisorApprovedAt: t.advisor_approved_at || t.advisorApprovedAt || null
     };
 }
 
@@ -599,6 +604,25 @@ async function validateProjectRegister() {
 
     const projects = getProjects();
 
+    // Kayıt öncesi 6 haneli e-posta doğrulaması (kod girilmeden hesap oluşturulmaz)
+    if (!window._codplusPendingVerifiedCode) {
+        await requestPreRegistrationEmailCode({
+            email,
+            name,
+            errorEl,
+            onVerified: async (verifiedCode) => {
+                window._codplusPendingVerifiedCode = verifiedCode;
+                try {
+                    await handleProjectRegisterSubmit(e);
+                } finally {
+                    window._codplusPendingVerifiedCode = null;
+                }
+            }
+        });
+        return;
+    }
+    const verificationCode = window._codplusPendingVerifiedCode;
+
     if (mode === "join-mentor") {
         const mentorCode = (document.getElementById("preg-mentor-code").value || "").trim().toUpperCase();
         if (!mentorCode) {
@@ -613,7 +637,7 @@ async function validateProjectRegister() {
         try {
             const apiRes = await codplusApiFetch("/api/auth/register-project", {
                 method: "POST",
-                body: { mode: "join-mentor", name, email, password: pass, education_level: edu, institution, code: mentorCode }
+                body: { mode: "join-mentor", name, email, password: pass, education_level: edu, institution, code: mentorCode, verification_code: verificationCode }
             });
             if (apiRes && apiRes.token && apiRes.user) {
                 if (errorEl) errorEl.style.display = "none";
@@ -703,7 +727,7 @@ async function validateProjectRegister() {
         try {
             const apiRes = await codplusApiFetch("/api/auth/register-project", {
                 method: "POST",
-                body: { mode: "join-team", name, email, password: pass, education_level: edu, institution, code: groupCode, memberRole }
+                body: { mode: "join-team", name, email, password: pass, education_level: edu, institution, code: groupCode, memberRole, verification_code: verificationCode }
             });
             if (apiRes && apiRes.token && apiRes.user) {
                 if (errorEl) errorEl.style.display = "none";
@@ -819,7 +843,8 @@ async function validateProjectRegister() {
                 category,
                 referenceCode: projRef || null,
                 advisorName: mentorName || null,
-                advisorEmail: mentorEmail || null
+                advisorEmail: mentorEmail || null,
+                verification_code: verificationCode
             }
         });
         if (apiRes && apiRes.token && apiRes.user && apiRes.project) {
@@ -968,10 +993,29 @@ async function validateRegister() {
     errorMsg.style.display = "none";
     userName = name;
 
+    // Kayıt öncesi 6 haneli e-posta doğrulaması (kod girilmeden hesap oluşturulmaz)
+    if (!window._codplusPendingVerifiedCode) {
+        await requestPreRegistrationEmailCode({
+            email,
+            name,
+            errorEl: errorMsg,
+            onVerified: async (verifiedCode) => {
+                window._codplusPendingVerifiedCode = verifiedCode;
+                try {
+                    await validateRegister();
+                } finally {
+                    window._codplusPendingVerifiedCode = null;
+                }
+            }
+        });
+        return;
+    }
+    const verificationCode = window._codplusPendingVerifiedCode;
+
     try {
         const apiRes = await codplusApiFetch("/api/auth/register", {
             method: "POST",
-            body: { name, email, password: pass, education_level: edu }
+            body: { name, email, password: pass, education_level: edu, verification_code: verificationCode }
         });
         if (apiRes && apiRes.token && apiRes.user) {
             setCodPlusJwtToken(apiRes.token);
@@ -16712,9 +16756,11 @@ function renderTasks() {
                 <p style="font-size:12.5px; color:#cbd5e1; line-height:1.5; margin-bottom:12px;">
                     ${escapeHtml(task.desc)}
                 </p>
-                <div style="font-size:12px; color:#94a3b8; margin-bottom:14px; background:rgba(30,41,59,0.5); padding:8px 10px; border-radius:10px;">
+                <div style="font-size:12px; color:#94a3b8; margin-bottom:10px; background:rgba(30,41,59,0.5); padding:8px 10px; border-radius:10px;">
                     <i class="fa-solid fa-user-gear" style="color:#64748b;"></i> Atanan Üye: <strong style="color:#f1f5f9;">${escapeHtml(task.assignee)}</strong>
                 </div>
+
+                ${buildTaskDatesTimelineHtml(task)}
 
                 ${(task.commitUrl || task.previewUrl) ? `
                     <div style="display:flex; flex-wrap:wrap; gap:6px; margin-bottom:12px;">
@@ -17011,6 +17057,7 @@ async function submitNewTask() {
     const title = document.getElementById("task-modal-title").value.trim();
     const assignee = document.getElementById("task-modal-assignee").value;
     const tech = document.getElementById("task-modal-tech").value;
+    const dueDate = document.getElementById("task-modal-due-date") ? document.getElementById("task-modal-due-date").value : "";
     const desc = document.getElementById("task-modal-desc").value.trim();
 
     const projects = getProjects();
@@ -17025,7 +17072,7 @@ async function submitNewTask() {
         try {
             const apiRes = await codplusApiFetch("/api/tasks", {
                 method: "POST",
-                body: { project_id: projId, title, desc, assignee, tech }
+                body: { project_id: projId, title, desc, assignee, tech, due_date: dueDate || null }
             });
             if (apiRes && apiRes.task) {
                 createdTask = mapBackendTaskToFrontend(apiRes.task);
@@ -24040,6 +24087,9 @@ function awardPracticeHubReward(label, meta = {}) {
                 applyBackendUserToLocalProfile(res.user);
                 saveUserProfileToStorage();
                 if (typeof updateCodPlusStats === "function") updateCodPlusStats();
+                if (res.heartsAdded > 0 && typeof showArenaToast === "function") {
+                    showArenaToast(`❤️ +${res.heartsAdded} Can Kazandın!`);
+                }
             }
         }).catch(() => {});
     }
@@ -25362,4 +25412,158 @@ async function deleteProjectByOwner(projId, projTitle, nameAlreadyConfirmed = fa
     if (typeof renderProjects === "function") renderProjects();
     if (typeof refreshTasksFromBackend === "function") refreshTasksFromBackend();
     alert(`🗑️ "${label}" projesi kalıcı olarak silindi.`);
+}
+
+
+/* ==========================================================================
+   GÖREV ZAMAN ÇİZELGESİ (ATAMA / SON TESLİM / TESLİM / ONAY TARİHLERİ)
+   ========================================================================== */
+function formatTaskDateTimeTr(isoVal, dateOnly = false) {
+    if (!isoVal) return "";
+    const d = new Date(isoVal);
+    if (Number.isNaN(d.getTime())) return "";
+    try {
+        return dateOnly
+            ? d.toLocaleDateString("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric" })
+            : d.toLocaleString("tr-TR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
+    } catch (_) {
+        return String(isoVal).slice(0, dateOnly ? 10 : 16).replace("T", " ");
+    }
+}
+
+function buildTaskDatesTimelineHtml(task) {
+    if (!task) return "";
+    const chips = [];
+    if (task.createdAt) {
+        chips.push(`<span style="background:rgba(148,163,184,0.12); color:#cbd5e1; padding:3px 7px; border-radius:7px;">📌 Atandı: <strong>${escapeHtml(formatTaskDateTimeTr(task.createdAt))}</strong></span>`);
+    }
+    if (task.dueDate) {
+        const dueMs = new Date(task.dueDate).getTime();
+        const isOverdue = !Number.isNaN(dueMs) && dueMs < Date.now() && task.status !== "completed";
+        const bg = isOverdue ? "rgba(239,68,68,0.16)" : "rgba(56,189,248,0.12)";
+        const clr = isOverdue ? "#fca5a5" : "#7dd3fc";
+        chips.push(`<span style="background:${bg}; color:${clr}; padding:3px 7px; border-radius:7px;">⏰ Son Teslim: <strong>${escapeHtml(formatTaskDateTimeTr(task.dueDate, true))}</strong>${isOverdue ? " (Gecikti)" : ""}</span>`);
+    }
+    if (task.submittedAt) {
+        chips.push(`<span style="background:rgba(245,158,11,0.14); color:#fde68a; padding:3px 7px; border-radius:7px;">📤 Teslim: <strong>${escapeHtml(formatTaskDateTimeTr(task.submittedAt))}</strong></span>`);
+    }
+    if (task.managerApprovedAt) {
+        chips.push(`<span style="background:rgba(16,185,129,0.14); color:#6ee7b7; padding:3px 7px; border-radius:7px;">✔ Yönetici Onayı: <strong>${escapeHtml(formatTaskDateTimeTr(task.managerApprovedAt))}</strong></span>`);
+    }
+    if (task.advisorApprovedAt) {
+        chips.push(`<span style="background:rgba(168,85,247,0.16); color:#d8b4fe; padding:3px 7px; border-radius:7px;">🏆 Danışman Onayı: <strong>${escapeHtml(formatTaskDateTimeTr(task.advisorApprovedAt))}</strong></span>`);
+    }
+    if (chips.length === 0) return "";
+    return `<div style="display:flex; flex-wrap:wrap; gap:5px; font-size:11px; margin-bottom:12px;">${chips.join("")}</div>`;
+}
+
+/* ==========================================================================
+   KAYIT ÖNCESİ 6 HANELİ E-POSTA DOĞRULAMA AKIŞI
+   ========================================================================== */
+let _regEmailVerifyCtx = null;
+
+function closeRegEmailVerifyModal() {
+    const modal = document.getElementById("reg-email-verify-modal");
+    if (modal) modal.classList.add("hidden");
+    _regEmailVerifyCtx = null;
+}
+
+async function requestPreRegistrationEmailCode({ email, name, errorEl, onVerified }) {
+    try {
+        const res = await codplusApiFetch("/api/auth/send-verification-code", {
+            method: "POST",
+            body: { email, name },
+            noRetry: true
+        });
+        if (!res || !res.success) {
+            throw new Error((res && res.error) || "Doğrulama kodu gönderilemedi.");
+        }
+        _regEmailVerifyCtx = { email, name, onVerified };
+        const modal = document.getElementById("reg-email-verify-modal");
+        const infoEl = document.getElementById("reg-verify-info");
+        const codeInput = document.getElementById("reg-verify-code-input");
+        const errEl = document.getElementById("reg-verify-error");
+        if (infoEl) {
+            infoEl.innerText = `✅ 6 haneli doğrulama kodu ${email} adresine gönderildi! E-postanı (ve gerekirse Spam klasörünü) kontrol edip kodu gir.`;
+        }
+        if (codeInput) {
+            codeInput.value = "";
+            codeInput.setAttribute("readonly", "readonly");
+        }
+        if (errEl) {
+            errEl.style.display = "none";
+            errEl.innerText = "";
+        }
+        if (modal) modal.classList.remove("hidden");
+    } catch (err) {
+        const msg = (err && err.message) || "Doğrulama e-postası gönderilemedi.";
+        if (errorEl) {
+            errorEl.innerText = msg;
+            errorEl.style.display = "block";
+        } else {
+            alert("⚠️ " + msg);
+        }
+    }
+}
+
+async function submitRegEmailVerificationCode() {
+    if (!_regEmailVerifyCtx) return;
+    const codeInput = document.getElementById("reg-verify-code-input");
+    const errEl = document.getElementById("reg-verify-error");
+    const btn = document.getElementById("reg-verify-submit-btn");
+    const code = (codeInput ? codeInput.value : "").trim();
+
+    if (!/^\d{6}$/.test(code)) {
+        if (errEl) {
+            errEl.innerText = "Lütfen e-postanıza gelen 6 haneli sayısal kodu girin.";
+            errEl.style.display = "block";
+        }
+        return;
+    }
+
+    if (errEl) errEl.style.display = "none";
+    if (btn) { btn.disabled = true; btn.innerText = "Doğrulanıyor..."; }
+
+    try {
+        const cb = _regEmailVerifyCtx.onVerified;
+        await cb(code);
+        // Başarılı kayıt olduysa modalı kapat
+        if (getCodPlusJwtToken()) {
+            closeRegEmailVerifyModal();
+        }
+    } catch (err) {
+        if (errEl) {
+            errEl.innerText = (err && err.message) || "Kod doğrulanamadı.";
+            errEl.style.display = "block";
+        }
+    } finally {
+        if (btn) {
+            btn.disabled = false;
+            btn.innerHTML = '<i class="fa-solid fa-check-double"></i> Doğrula ve Hesabı Oluştur';
+        }
+    }
+}
+
+async function resendRegEmailVerificationCode() {
+    if (!_regEmailVerifyCtx) return;
+    const btn = document.getElementById("reg-verify-resend-btn");
+    const infoEl = document.getElementById("reg-verify-info");
+    const errEl = document.getElementById("reg-verify-error");
+    if (btn) { btn.disabled = true; btn.innerText = "Gönderiliyor..."; }
+    try {
+        await codplusApiFetch("/api/auth/send-verification-code", {
+            method: "POST",
+            body: { email: _regEmailVerifyCtx.email, name: _regEmailVerifyCtx.name },
+            noRetry: true
+        });
+        if (infoEl) infoEl.innerText = `✅ Yeni 6 haneli doğrulama kodu ${_regEmailVerifyCtx.email} adresine tekrar gönderildi!`;
+        if (errEl) errEl.style.display = "none";
+    } catch (err) {
+        if (errEl) {
+            errEl.innerText = (err && err.message) || "Kod tekrar gönderilemedi.";
+            errEl.style.display = "block";
+        }
+    } finally {
+        if (btn) { btn.disabled = false; btn.innerText = "Kod gelmedi mi? Tekrar gönder"; }
+    }
 }

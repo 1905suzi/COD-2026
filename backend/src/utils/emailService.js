@@ -578,11 +578,35 @@ async function sendTaskCompletedEmails({
   }
 }
 
+// 2b. Kayıt E-posta Doğrulama — 6 Haneli Tek Kullanımlık Kod
+async function sendEmailVerificationCodeEmail({ to, username, code }) {
+  const safeName = escapeHtml(username || 'Geliştirici');
+  const safeCode = escapeHtml(code);
+  const subject = `COD+ 2026 - E-posta Doğrulama Kodun: ${safeCode}`;
+  const body = `
+    <p style="margin:0 0 12px;">Merhaba <strong style="color:#f8fafc;">${safeName}</strong>,</p>
+    <p style="margin:0 0 18px;">COD+ hesabını oluşturmadan önce e-posta adresini doğrulaman gerekiyor. Aşağıdaki <strong style="color:#7dd3fc;">6 haneli doğrulama kodunu</strong> kayıt ekranına girerek hesabını anında aktif edebilirsin:</p>
+    <div style="text-align:center;margin:20px 0;padding:18px;background:rgba(56,189,248,0.1);border:1px solid rgba(56,189,248,0.45);border-radius:16px;">
+      <div style="font-size:11px;letter-spacing:1.4px;text-transform:uppercase;color:#7dd3fc;margin-bottom:6px;font-weight:700;">E-posta Doğrulama Kodu</div>
+      <div style="font-family:'Courier New',monospace;font-size:34px;letter-spacing:10px;font-weight:900;color:#ffffff;">${safeCode}</div>
+    </div>
+    <p style="font-size:12.5px;color:#94a3b8;margin:0;">⏱️ Bu kod <strong style="color:#7dd3fc;">15 dakika</strong> geçerlidir ve yalnızca 1 kez kullanılabilir. Kayıt talebini sen yapmadıysan bu e-postayı yok sayabilirsin.</p>
+  `;
+  return sendEmail({
+    to,
+    subject,
+    html: wrapEmailLayout('E-posta Adresini Doğrula ✅', body, 'welcome'),
+    emailType: 'register_email_verification',
+    userId: null,
+  });
+}
+
 module.exports = {
   getEmailTransportInfo,
   sendEmail,
   sendWelcomeEmail,
   sendPasswordResetCodeEmail,
+  sendEmailVerificationCodeEmail,
   sendInactivityNudgeEmail,
   sendTaskAssignedEmail,
   sendTaskCompletedEmails,

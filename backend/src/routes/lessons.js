@@ -672,11 +672,24 @@ router.post('/practice/complete', authenticateToken, practiceLimiter, async (req
       const xpMultiplier = boostActive ? 2 : 1;
       const earnedXp = baseXp * xpMultiplier;
 
-      const updatedUser = await awardUserProgressAndStreak(client, schemaMeta, userRow, {
+      let updatedUser = await awardUserProgressAndStreak(client, schemaMeta, userRow, {
         xpDelta: earnedXp,
         gemsDelta: earnedGems,
         incrementStreak: false,
       });
+
+      // Oyun / Alıştırma tamamlandığında eksik can varsa +1 ❤️ kazandır (max 5)
+      let heartsAdded = 0;
+      const curHearts = Number(updatedUser.hearts ?? MAX_HEARTS);
+      if (curHearts < MAX_HEARTS && hasColumn(schemaMeta, 'users', 'hearts')) {
+        const nextHearts = Math.min(MAX_HEARTS, curHearts + 1);
+        heartsAdded = nextHearts - curHearts;
+        updatedUser = await updateUserFields(client, schemaMeta, req.user.id, {
+          hearts: nextHearts,
+          heart_mistake_count: 0,
+          next_heart_at: nextHearts >= MAX_HEARTS ? null : updatedUser.next_heart_at,
+        });
+      }
 
       return {
         success: true,
@@ -686,6 +699,7 @@ router.post('/practice/complete', authenticateToken, practiceLimiter, async (req
         isTimed: timed,
         earnedXp,
         earnedGems,
+        heartsAdded,
         xpMultiplier,
         user: sanitizeUserRow(updatedUser),
       };
