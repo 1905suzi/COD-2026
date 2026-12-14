@@ -19,7 +19,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
     
-    <link rel="stylesheet" href="style.css?v=151" />
+    <link rel="stylesheet" href="style.css?v=152" />
 </head>
 <body>
 
@@ -2493,36 +2493,36 @@
     <div id="lang-switch-warning-modal" class="codplus-modal-overlay hidden">
         <div class="codplus-modal-card" style="max-width: 520px; text-align: left;">
             <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-                <h2 style="margin:0; font-size:20px; display:flex; align-items:center; gap:8px;">
+                <h2 id="lang-switch-modal-title" style="margin:0; font-size:20px; display:flex; align-items:center; gap:8px;">
                     <i class="fa-solid fa-triangle-exclamation" style="color:#f59e0b;"></i> Yeni Bir Dil Öğrenmeye Başla
                 </h2>
                 <button onclick="closeLanguageSwitchModal()" style="background:none; border:none; color:#94a3b8; font-size:24px; cursor:pointer;">&times;</button>
             </div>
 
-            <!-- Pedagojik Uyarı Kutusu -->
-            <div style="background:rgba(245,158,11,0.1); border:1px solid rgba(245,158,11,0.3); border-radius:14px; padding:16px; margin-bottom:18px;">
-                <h4 style="margin:0 0 6px 0; color:#fbbf24; font-size:14.5px; display:flex; align-items:center; gap:6px;">
+            <!-- Pedagojik Uyarı / Tebrik Kutusu -->
+            <div id="lang-switch-status-box" style="background:rgba(245,158,11,0.1); border:1px solid rgba(245,158,11,0.3); border-radius:14px; padding:16px; margin-bottom:18px;">
+                <h4 id="lang-switch-status-heading" style="margin:0 0 6px 0; color:#fbbf24; font-size:14.5px; display:flex; align-items:center; gap:6px;">
                     <i class="fa-solid fa-lightbulb"></i> Önemli Eğitim Tavsiyesi
                 </h4>
-                <p style="margin:0; color:#cbd5e1; font-size:13px; line-height:1.5;">
+                <p id="lang-switch-status-body" style="margin:0; color:#cbd5e1; font-size:13px; line-height:1.5;">
                     Birkaç farklı yazılım dilini aynı anda yürütmeni <strong>tercih etmeyiz</strong>. Aynı anda birden fazla dille uğraşmak odağını dağıtabilir ve konuları <strong>yarım bırakmana</strong> sebep olabilir.
                     <br><br>
                     En kalıcı öğrenme yöntemi; şu anki dilinde (<span id="warn-current-lang" style="color:#38bdf8; font-weight:bold;">HTML5</span>) temel konuları ve projeleri tamamladıktan sonra bir sonraki dile geçmektir.
                 </p>
             </div>
 
-            <p style="color:#94a3b8; font-size:13px; margin-bottom:16px;">
+            <p id="lang-switch-subprompt" style="color:#94a3b8; font-size:13px; margin-bottom:16px;">
                 Yine de başka bir dile geçiş yapmak veya yeni bir dil keşfetmek istiyor musun?
             </p>
 
-            <div style="display:flex; flex-direction:column; gap:10px;">
-                <button type="button" class="btn-primary" onclick="closeLanguageSwitchModal()" style="border-radius:12px; padding:12px; font-size:14px; background:#10b981; display:flex; justify-content:center; align-items:center; gap:8px;">
+            <div id="lang-switch-actions" style="display:flex; flex-direction:column; gap:10px;">
+                <button type="button" id="lang-switch-primary-btn" class="btn-primary" onclick="closeLanguageSwitchModal()" style="border-radius:12px; padding:12px; font-size:14px; background:#10b981; display:flex; justify-content:center; align-items:center; gap:8px;">
                     <i class="fa-solid fa-shield-heart"></i>
                     <span>Tavsiyeye Uy, Mevcut Dilime Devam Et (Önerilen)</span>
                 </button>
-                <button type="button" onclick="confirmProceedToNewLanguage()" style="border-radius:12px; padding:11px; font-size:13px; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.15); color:#cbd5e1; cursor:pointer; display:flex; justify-content:center; align-items:center; gap:8px;">
+                <button type="button" id="lang-switch-secondary-btn" onclick="confirmProceedToNewLanguage()" style="border-radius:12px; padding:11px; font-size:13px; background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.15); color:#cbd5e1; cursor:pointer; display:flex; justify-content:center; align-items:center; gap:8px;">
                     <i class="fa-solid fa-forward"></i>
-                    <span>Yine de Devam Et & Yeni Dil Seç</span>
+                    <span>Yine de Devam Et &amp; Yeni Dil Seç</span>
                 </button>
             </div>
         </div>
@@ -3267,8 +3267,8 @@
     <script src="courseData.js?v=102"></script>
     <script src="bookData.js?v=102"></script>
     <script src="quizBankData.js?v=102"></script>
-    <script src="trUniversities.js?v=151"></script>
-    <script src="script.js?v=151"></script>
+    <script src="trUniversities.js?v=152"></script>
+    <script src="script.js?v=152"></script>
 
     <!-- ===== LIDERLIK TABLOSU & LIG MODAL ===== -->
     <div id="leaderboard-modal" class="codplus-modal-overlay" style="display:none; z-index:9800;" onclick="if(event.target===this) closeLeaderboardModal()">

@@ -4118,7 +4118,80 @@ function updateActiveLanguageBadge(lang) {
 function openLanguageSwitchModal() {
     updateActiveLanguageBadge();
     const modal = document.getElementById("lang-switch-warning-modal");
-    if (modal) modal.classList.remove("hidden");
+    if (!modal) return;
+
+    const langKey = getLanguageKey(selectedLang || (userProfile && userProfile.selectedLanguage) || 'html');
+    const langLabelMap = {
+        html: 'HTML5', css: 'CSS3', javascript: 'JavaScript',
+        python: 'Python', sql: 'SQL', csharp: 'C#', cpp: 'C++'
+    };
+    const langLabel = langLabelMap[langKey] || String(selectedLang || 'HTML5');
+    const totalLessonsInLang = (typeof courseDataByLang !== 'undefined' && Array.isArray(courseDataByLang[langKey]))
+        ? courseDataByLang[langKey].length
+        : ((Array.isArray(courseData) && courseData.length) || 30);
+    const savedProgress = Number((userProfile && userProfile.langProgress && userProfile.langProgress[langKey]) || unlockedLevel || 1);
+    const isCurrentLangCompleted = Boolean(
+        (typeof hasFullLessonUnlockAccount === 'function' && hasFullLessonUnlockAccount()) ||
+        savedProgress > totalLessonsInLang
+    );
+
+    const titleEl = document.getElementById("lang-switch-modal-title");
+    const boxEl = document.getElementById("lang-switch-status-box");
+    const headEl = document.getElementById("lang-switch-status-heading");
+    const bodyEl = document.getElementById("lang-switch-status-body");
+    const subEl = document.getElementById("lang-switch-subprompt");
+    const primBtn = document.getElementById("lang-switch-primary-btn");
+    const secBtn = document.getElementById("lang-switch-secondary-btn");
+
+    if (isCurrentLangCompleted) {
+        if (titleEl) titleEl.innerHTML = `<i class="fa-solid fa-trophy" style="color:#10b981;"></i> Tebrikler! Yeni Dile Hazırsın`;
+        if (boxEl) {
+            boxEl.style.background = "rgba(16,185,129,0.12)";
+            boxEl.style.border = "1px solid rgba(16,185,129,0.4)";
+        }
+        if (headEl) {
+            headEl.style.color = "#6ee7b7";
+            headEl.innerHTML = `<i class="fa-solid fa-circle-check"></i> ${escapeHtml(langLabel)} Dilini Başarıyla Tamamladın!`;
+        }
+        if (bodyEl) {
+            bodyEl.innerHTML = `Tebrikler! <strong style="color:#6ee7b7;">${escapeHtml(langLabel)}</strong> dilindeki tüm derslerin kilidini açıp başarıyla tamamladın. Artık uzmanlığını genişletmek için gönül rahatlığıyla yeni bir yazılım diline geçebilirsin! 🚀`;
+        }
+        if (subEl) subEl.innerText = "Sıradaki programlama dilini seçmeye hazır mısın?";
+        if (primBtn) {
+            primBtn.onclick = confirmProceedToNewLanguage;
+            primBtn.style.background = "linear-gradient(135deg, #10b981, #059669)";
+            primBtn.innerHTML = `<i class="fa-solid fa-rocket"></i><span>Başka Bir Dil Seçmek İçin Devam Et</span>`;
+        }
+        if (secBtn) {
+            secBtn.onclick = closeLanguageSwitchModal;
+            secBtn.innerHTML = `<i class="fa-solid fa-arrow-left"></i><span>${escapeHtml(langLabel)} Haritasında Kal</span>`;
+        }
+    } else {
+        if (titleEl) titleEl.innerHTML = `<i class="fa-solid fa-triangle-exclamation" style="color:#f59e0b;"></i> Yeni Bir Dil Öğrenmeye Başla`;
+        if (boxEl) {
+            boxEl.style.background = "rgba(245,158,11,0.1)";
+            boxEl.style.border = "1px solid rgba(245,158,11,0.3)";
+        }
+        if (headEl) {
+            headEl.style.color = "#fbbf24";
+            headEl.innerHTML = `<i class="fa-solid fa-lightbulb"></i> Önemli Eğitim Tavsiyesi`;
+        }
+        if (bodyEl) {
+            bodyEl.innerHTML = `Birkaç farklı yazılım dilini aynı anda yürütmeni <strong>tercih etmeyiz</strong>. Aynı anda birden fazla dille uğraşmak odağını dağıtabilir ve konuları <strong>yarım bırakmana</strong> sebep olabilir.<br><br>En kalıcı öğrenme yöntemi; şu anki dilinde (<span id="warn-current-lang" style="color:#38bdf8; font-weight:bold;">${escapeHtml(langLabel)}</span>) temel konuları ve projeleri tamamladıktan sonra bir sonraki dile geçmektir.`;
+        }
+        if (subEl) subEl.innerText = "Yine de başka bir dile geçiş yapmak veya yeni bir dil keşfetmek istiyor musun?";
+        if (primBtn) {
+            primBtn.onclick = closeLanguageSwitchModal;
+            primBtn.style.background = "#10b981";
+            primBtn.innerHTML = `<i class="fa-solid fa-shield-heart"></i><span>Tavsiyeye Uy, Mevcut Dilime Devam Et (Önerilen)</span>`;
+        }
+        if (secBtn) {
+            secBtn.onclick = confirmProceedToNewLanguage;
+            secBtn.innerHTML = `<i class="fa-solid fa-forward"></i><span>Yine de Devam Et &amp; Yeni Dil Seç</span>`;
+        }
+    }
+
+    modal.classList.remove("hidden");
 }
 
 function closeLanguageSwitchModal() {
