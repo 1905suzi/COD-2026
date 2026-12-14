@@ -1006,7 +1006,7 @@ async function handleSubmitTask(req, res, next) {
     const schemaMeta = await getSchemaMeta();
     requireTasksTable(schemaMeta);
 
-    // Yetki Kilidi: Yalnızca görevin atandığı üye, proje üyesi, proje yöneticisi veya projenin danışmanı güncelleyebilir
+    // Yetki Kilidi: Yalnızca görevin atandığı üye, proje üyesi veya proje yöneticisi teslim edebilir (Danışman öğrenci adına teslim yapamaz!)
     const authRes = await query(
       `SELECT t.assignee_id, p.creator_id, p.manager_id, p.advisor_id, p.id AS pid
        FROM tasks t JOIN projects p ON p.id = t.project_id
@@ -1017,11 +1017,17 @@ async function handleSubmitTask(req, res, next) {
     if (!tAuth) {
       return res.status(404).json({ error: 'Gorev bulunamadi.' });
     }
+    const isOnlyAdvisor =
+      Number(tAuth.advisor_id) === Number(req.user.id) &&
+      Number(tAuth.creator_id) !== Number(req.user.id) &&
+      Number(tAuth.manager_id) !== Number(req.user.id);
+    if (isOnlyAdvisor) {
+      return res.status(403).json({ error: 'Danisman ogrenci adina gorev teslim edemez; yalnizca inceleme/onay yapabilir.' });
+    }
     let canSubmit =
       Number(tAuth.assignee_id) === Number(req.user.id) ||
       Number(tAuth.creator_id) === Number(req.user.id) ||
       Number(tAuth.manager_id) === Number(req.user.id) ||
-      Number(tAuth.advisor_id) === Number(req.user.id) ||
       String(req.user.role || '').toLowerCase() === 'admin';
     if (!canSubmit && hasTable(schemaMeta, 'project_members')) {
       const mChk = await query(
@@ -1220,16 +1226,28 @@ async function executeTaskReviewAction(client, schemaMeta, { taskId, user, actio
       throw err;
     }
     const note = feedback || 'Proje yöneticisi tarafından incelendi ve onaylandı.';
+    const hasAssignedAdvisor = Boolean(task.advisor_id);
+    const nextStatus = hasAssignedAdvisor ? 'manager_approved' : 'completed';
     const upRes = await client.query(
       `UPDATE tasks
-       SET status = 'manager_approved',
-           manager_approved_by = $1,
-           manager_feedback = $2,
+       SET status = $1,
+           manager_approved_by = $2,
+           manager_feedback = $3,
            updated_at = NOW()
-       WHERE id = $3
+       WHERE id = $4
        RETURNING *`,
-      [user.id, note, taskId]
+      [nextStatus, user.id, note, taskId]
     );
+    if (!hasAssignedAdvisor && studentId) {
+      const assigneeUser = await getUserById(client, studentId);
+      if (assigneeUser) {
+        await awardUserProgressAndStreak(client, schemaMeta, assigneeUser, {
+          xpDelta: 50,
+          gemsDelta: 0,
+          incrementStreak: false,
+        });
+      }
+    }
     await recordMentorBehaviorEvent(client, schemaMeta, {
       mentorId: user.id,
       mentorName: user.username,
@@ -1242,12 +1260,17 @@ async function executeTaskReviewAction(client, schemaMeta, { taskId, user, actio
       tech: task.tech || null,
       feedback: note,
       metadata: {
-        stage: 'manager_review',
+        stage: hasAssignedAdvisor ? 'manager_review' : 'manager_direct_complete',
+        xp_awarded: hasAssignedAdvisor ? 0 : 50,
         project_title: task.project_title,
         task_title: task.title,
       },
     });
-    return { task: upRes.rows[0], action: 'manager_approve' };
+    return {
+      task: upRes.rows[0],
+      action: 'manager_approve',
+      ...(hasAssignedAdvisor ? {} : { xpAwarded: 50, assigneeUserId: studentId }),
+    };
   }
 
   if (resolvedAction === 'advisor_approve') {
@@ -1372,7 +1395,7 @@ router.patch('/tasks/:id', authenticateToken, async (req, res, next) => {
     const schemaMeta = await getSchemaMeta();
     requireTasksTable(schemaMeta);
 
-    // Yetki Kilidi: Yalnızca görevin atandığı üye, proje üyesi, proje yöneticisi veya projenin danışmanı güncelleyebilir
+    // Yetki Kilidi: Görevin atandığı üye, proje üyesi, proje yöneticisi veya projenin danışmanı işlem yapabilir (Danışman öğrenci teslimi yapamaz, sadece inceleme/onay/revize yapabilir)
     const authRes = await query(
       `SELECT t.assignee_id, p.creator_id, p.manager_id, p.advisor_id, p.id AS pid
        FROM tasks t JOIN projects p ON p.id = t.project_id
@@ -1397,7 +1420,7 @@ router.patch('/tasks/:id', authenticateToken, async (req, res, next) => {
       canSubmit = mChk.rows.length > 0;
     }
     if (!canSubmit) {
-      return res.status(403).json({ error: 'Bu gorevi teslim etme yetkiniz yok.' });
+      return res.status(403).json({ error: 'Bu gorev uzerinde islem yapma yetkiniz yok.' });
     }
 
     const {

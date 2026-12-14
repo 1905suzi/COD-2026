@@ -14163,13 +14163,15 @@ function renderMentorProfileTab() {
 
     const isMentor = isMentorUser() || (userProfile.role === 'danisman');
     if (isMentor) {
+        const myUid = Number((userProfile && userProfile.id) || 0);
         const mentorDisplayName = userProfile.username || userProfile.name || 'Danışman';
-        const mentorEmailLow = (userProfile.email || '').toLowerCase();
-        const myProjects = getProjects().filter(p =>
-            p.advisor === mentorDisplayName ||
-            (p.advisorEmail && mentorEmailLow && p.advisorEmail.toLowerCase() === mentorEmailLow) ||
-            p.creator === mentorDisplayName
-        );
+        const myProjects = getProjects().filter(p => {
+            if (p.isMember === false) return false;
+            if (myUid && (p.advisorId || p.creatorId || p.managerId)) {
+                return Number(p.advisorId) === myUid || Number(p.creatorId) === myUid || Number(p.managerId) === myUid;
+            }
+            return p.advisor === mentorDisplayName || p.creator === mentorDisplayName;
+        });
         const allTasks = getTasks();
         const pendingReviewCount = allTasks.filter(t => t.status === 'review').length;
 
@@ -15813,17 +15815,7 @@ function applyToProject(projId) {
 // PROJE KATILIM DAVETLERİ SİSTEMİ (INVITATION & APPROVAL)
 // ============================================================
 
-const defaultProjectInvites = [
-    {
-        id: "inv_1",
-        projectId: "proj_1",
-        projectTitle: "AI Harcama Analitiği & Fintech Paneli",
-        inviter: "Zeynep Kaya (Kıdemli Mentör)",
-        role: "Frontend Geliştirici",
-        status: "pending",
-        timestamp: "Yeni Davet"
-    }
-];
+const defaultProjectInvites = [];
 
 function getProjectInvites() {
     const saved = localStorage.getItem("codplus_project_invites");
@@ -16103,15 +16095,16 @@ const ADVISOR_STUDENT_ANALYTICS_BASELINE = {
 function getAdvisorTeamAnalytics() {
     if (typeof isMentorUser === "function" && !isMentorUser()) return [];
 
-    const advisorName = (userProfile && (userProfile.name || userProfile.username)) || "";
+    const myUid = Number((userProfile && userProfile.id) || 0);
+    const advisorName = (userProfile && (userProfile.username || userProfile.name)) || "";
     const allProjects = (typeof getProjects === "function" ? getProjects() : []);
-    let supervisedProjects = allProjects.filter(p =>
-        (p.advisor && advisorName && String(p.advisor).toLowerCase() === advisorName.toLowerCase()) ||
-        (p.creator && advisorName && String(p.creator).toLowerCase() === advisorName.toLowerCase())
-    );
-    if (supervisedProjects.length === 0) {
-        supervisedProjects = allProjects.filter(p => p.advisorStatus === "active" || p.isCorporate);
-    }
+    // Gizlilik Kuralı: Danışman YALNIZCA kendi advisorId olarak atandığı projelerin öğrencilerini ön izleyebilir!
+    const supervisedProjects = allProjects.filter(p => {
+        if (p.isMember === false) return false;
+        if (myUid && p.advisorId) return Number(p.advisorId) === myUid;
+        return Boolean(p.advisor && advisorName && String(p.advisor).toLowerCase() === advisorName.toLowerCase() && !p.advisorId);
+    });
+    if (supervisedProjects.length === 0) return [];
 
     const allTasks = getTasks();
     const memberMap = new Map();
@@ -16514,9 +16507,34 @@ function getTaskProject(task) {
 
 // Proje Yöneticisi: ilk onayı verir. Danışman rolündeki hesap yönetici olarak işlem yapamaz.
 function isProjectManagerOf(task) {
-    if (userProfile.role === 'danisman') return false;
     const p = getTaskProject(task);
-    return !!p && p.manager === (userProfile.username || 'Deniz Kaya');
+    if (!p) return false;
+    const myUid = Number((userProfile && userProfile.id) || 0);
+    if (myUid && (p.creatorId || p.managerId)) {
+        return Number(p.creatorId) === myUid || Number(p.managerId) === myUid;
+    }
+    const me = (userProfile && (userProfile.username || userProfile.name)) || '';
+    return Boolean(me && (p.manager === me || p.creator === me));
+}
+
+function isProjectAdvisorOf(task) {
+    const p = getTaskProject(task);
+    if (!p) return false;
+    const myUid = Number((userProfile && userProfile.id) || 0);
+    if (myUid && p.advisorId) {
+        return Number(p.advisorId) === myUid;
+    }
+    const me = (userProfile && (userProfile.username || userProfile.name)) || '';
+    return Boolean(p.advisor && me && String(p.advisor).toLowerCase() === me.toLowerCase() && !p.advisorId);
+}
+
+function isTaskAssigneeOf(task) {
+    if (!task) return false;
+    const myUid = Number((userProfile && userProfile.id) || 0);
+    if (myUid && task.assigneeId) return Number(task.assigneeId) === myUid;
+    const me = String((userProfile && (userProfile.username || userProfile.name)) || '').trim().toLowerCase();
+    const cleanAssignee = String(task.assignee || '').replace(/\s*\(.*\)$/, '').trim().toLowerCase();
+    return Boolean(me && cleanAssignee && cleanAssignee === me);
 }
 
 function saveTasks(tasks) {
@@ -16560,8 +16578,8 @@ function renderTasks() {
     const selectedProjId = projSelect ? projSelect.value : 'all';
 
     // Proje dropdown'ını YALNIZCA kullanıcının üyesi/yöneticisi/danışmanı olduğu projelerle güncelle
+    const myProjects = projects.filter(p => p.isMember === true);
     if (projSelect) {
-        const myProjects = projects.filter(p => p.isMember === true);
         const prevVal = selectedProjId || projSelect.value || 'all';
         projSelect.innerHTML = `<option value="all">Tüm Projelerim</option>` +
             myProjects.map(p => `<option value="${p.id}">${escapeHtml(p.title)}</option>`).join('');
@@ -16570,6 +16588,13 @@ function renderTasks() {
         } else {
             projSelect.value = 'all';
         }
+    }
+
+    // Kanban üst barındaki "+ Yeni Görev Ata" butonunu yalnızca görev atama yetkisi olanlara göster
+    const topAssignBtn = document.querySelector('#view-tasks button[onclick*="openAssignTaskModal"]');
+    if (topAssignBtn) {
+        const canAssignAny = myProjects.some(p => typeof canAssignTasksForProject === 'function' && canAssignTasksForProject(p));
+        topAssignBtn.style.display = canAssignAny ? "" : "none";
     }
 
     // Bekleyen işlem sayıları (yönetici incelemesi / danışman tamamlaması)
@@ -16617,26 +16642,31 @@ function renderTasks() {
         const meta = statusMeta[task.status] || statusMeta.todo;
         const card = document.createElement("div");
         card.className = "task-card";
+        const proj = getTaskProject(task);
+        const hasAdvisor = Boolean(proj && (proj.advisorId || (proj.advisor && String(proj.advisor).trim())));
+        const isMgr = isProjectManagerOf(task);
+        const isAdv = isProjectAdvisorOf(task);
+        const isAssignee = isTaskAssigneeOf(task);
 
         let actionBtnHtml = '';
         if (task.status === 'review') {
-            if (isProjectManagerOf(task)) {
+            if (isMgr) {
                 actionBtnHtml = `
                     <button type="button" onclick="openReviewTaskModal('${task.id}')" style="width:100%; padding:9px; background:linear-gradient(135deg, #f59e0b, #d97706); border:none; color:white; border-radius:12px; font-weight:700; font-size:13px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
-                        <i class="fa-solid fa-code-compare"></i> Proje Yöneticisi İncelemesi (Onayla & Danışmana İlet)
+                        <i class="fa-solid fa-code-compare"></i> ${hasAdvisor ? 'Proje Yöneticisi İncelemesi (Onayla & Danışmana İlet)' : 'Proje Yöneticisi Onayı: Görevi Tamamla (+50 XP)'}
                     </button>
                 `;
-            } else if (isMentor) {
+            } else if (isAdv) {
                 actionBtnHtml = `
                     <button type="button" onclick="openReviewTaskModal('${task.id}')" style="width:100%; padding:9px; background:rgba(168,85,247,0.15); border:1px solid #a855f7; color:#c084fc; border-radius:12px; font-weight:700; font-size:13px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
                         <i class="fa-solid fa-eye"></i> Danışman Gözetimi (Ekip Teslimini & Kodu İncele)
                     </button>
                 `;
             } else {
-                actionBtnHtml = `<div style="font-size:12px; color:#f59e0b; display:flex; align-items:center; gap:6px; font-weight:600;"><i class="fa-solid fa-hourglass-half"></i> Proje yöneticisinin incelemesi bekleniyor (Danışman gözetiminde)</div>`;
+                actionBtnHtml = `<div style="font-size:12px; color:#f59e0b; display:flex; align-items:center; gap:6px; font-weight:600;"><i class="fa-solid fa-hourglass-half"></i> Proje yöneticisinin incelemesi bekleniyor${hasAdvisor ? ' (Danışman gözetiminde)' : ''}</div>`;
             }
         } else if (task.status === 'manager_approved') {
-            if (isMentor) {
+            if (isAdv) {
                 actionBtnHtml = `
                     <button type="button" onclick="openReviewTaskModal('${task.id}')" style="width:100%; padding:9px; background:linear-gradient(135deg, #10b981, #059669); border:none; color:white; border-radius:12px; font-weight:700; font-size:13px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
                         <i class="fa-solid fa-flag-checkered"></i> Danışman Onayı: Görevi Tamamla (+50 XP)
@@ -16646,15 +16676,21 @@ function renderTasks() {
                 actionBtnHtml = `<div style="font-size:12px; color:#a78bfa; display:flex; align-items:center; gap:6px; font-weight:600;"><i class="fa-solid fa-user-check"></i> Proje yöneticisi onayladı · Danışmanın tamamlaması bekleniyor</div>`;
             }
         } else if (task.status === 'in_progress' || task.status === 'todo') {
-            actionBtnHtml = `
-                <button type="button" onclick="openSubmitTaskModal('${task.id}')" style="width:100%; padding:9px; background:rgba(16,185,129,0.15); border:1px solid #10b981; color:#10b981; border-radius:12px; font-weight:600; font-size:13px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
-                    <i class="fa-solid fa-paper-plane"></i> Tamamlandı Olarak İşaretle & Onaya Gönder
-                </button>
-            `;
+            if (isAdv && !isMgr) {
+                actionBtnHtml = `<div style="font-size:12px; color:#c4b5fd; display:flex; align-items:center; gap:6px; font-weight:600;"><i class="fa-solid fa-eye"></i> Danışman Takip: ${escapeHtml(task.assignee || 'Üye')} üzerinde çalışıyor</div>`;
+            } else if (isAssignee || isMgr) {
+                actionBtnHtml = `
+                    <button type="button" onclick="openSubmitTaskModal('${task.id}')" style="width:100%; padding:9px; background:rgba(16,185,129,0.15); border:1px solid #10b981; color:#10b981; border-radius:12px; font-weight:600; font-size:13px; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
+                        <i class="fa-solid fa-paper-plane"></i> Tamamlandı Olarak İşaretle & Onaya Gönder
+                    </button>
+                `;
+            } else {
+                actionBtnHtml = `<div style="font-size:12px; color:#94a3b8; display:flex; align-items:center; gap:6px; font-weight:600;"><i class="fa-solid fa-code"></i> ${escapeHtml(task.assignee || 'Ekip üyesi')} bu görev üzerinde çalışıyor</div>`;
+            }
         } else if (task.status === 'completed') {
             actionBtnHtml = `
                 <div style="font-size:12px; color:#10b981; display:flex; align-items:center; gap:6px; font-weight:600;">
-                    <i class="fa-solid fa-circle-check"></i> Proje Yöneticisi Onayladı & Danışman Tamamladı (+50 XP)
+                    <i class="fa-solid fa-circle-check"></i> ${hasAdvisor ? 'Proje Yöneticisi Onayladı & Danışman Tamamladı (+50 XP)' : 'Proje Yöneticisi Onayladı & Tamamlandı (+50 XP)'}
                 </div>
             `;
         }
@@ -17200,19 +17236,21 @@ function openReviewTaskModal(taskId) {
     document.getElementById("review-mentor-feedback").value = "";
 
     const isManager = isProjectManagerOf(task);
-    const isDanisman = (userProfile.role === 'danisman');
+    const isDanisman = isProjectAdvisorOf(task);
+    const revProj = getTaskProject(task);
+    const revHasAdvisor = Boolean(revProj && (revProj.advisorId || (revProj.advisor && String(revProj.advisor).trim())));
 
-    // Aşama tespiti:
-    // 1) task.status === 'review': Önce Proje Yöneticisi inceler & onaylar. Danışman ise yönetici onaylamasa bile tüm kodları görebilir (şeffaf gözetim).
-    // 2) task.status === 'manager_approved': Proje yöneticisi onayladıktan sonra Danışman nihai kontrolü yapıp tamamlar.
+    // Aşama tespiti (Proje bazlı gerçek yetkiyle):
+    // 1) task.status === 'review': Önce Proje Yöneticisi inceler & onaylar (danışmansız projede direkt tamamlar). Projenin Danışmanı gözetim notu düşebilir.
+    // 2) task.status === 'manager_approved': Yalnızca projenin Danışmanı nihai kontrolü yapıp tamamlar (+50 XP).
     let stage = '';
     if (task.status === 'review') {
-        if (isDanisman) {
-            stage = 'advisor_preview';
-        } else if (isManager) {
+        if (isManager) {
             stage = 'manager_review';
+        } else if (isDanisman) {
+            stage = 'advisor_preview';
         } else {
-            alert("Bu görevi bu aşamada yalnızca projenin Yöneticisi onaylayabilir veya Danışmanı gözlemleyebilir.");
+            alert("Bu görevi bu aşamada yalnızca projenin Yöneticisi onaylayabilir veya projenin Danışmanı gözlemleyebilir.");
             return;
         }
     } else if (task.status === 'manager_approved') {
@@ -17221,7 +17259,7 @@ function openReviewTaskModal(taskId) {
         } else if (isManager) {
             stage = 'manager_view_final';
         } else {
-            alert("Bu görev Proje Yöneticisi tarafından onaylandı, şu anda Danışmanın nihai tamamlaması beklenmektedir.");
+            alert("Bu görev Proje Yöneticisi tarafından onaylandı, şu anda projenin Danışmanının nihai tamamlaması beklenmektedir.");
             return;
         }
     } else {
