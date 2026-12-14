@@ -19,7 +19,7 @@
     <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@700;800;900&family=Plus+Jakarta+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css" />
     
-    <link rel="stylesheet" href="style.css?v=150" />
+    <link rel="stylesheet" href="style.css?v=151" />
 </head>
 <body>
 
@@ -1345,10 +1345,21 @@
                             </div>
                         </div>
                         
-                        <div class="quiz-box" style="background: rgba(15, 23, 42, 0.4); padding: 9px 11px; border-radius: 10px; border: 1px solid var(--glass-border); margin: 0 0 8px 0; flex-shrink: 0;">
-                            <h3 style="font-size: 12px; margin: 0 0 4px 0; color: #38bdf8; display: flex; align-items: center; gap: 5px;"><i class="fa-solid fa-clipboard-question"></i> Mini Test</h3>
-                            <p id="quiz-question" style="font-size: 12px; line-height: 1.38; margin: 0 0 6px 0; color: #e2e8f0;"></p>
+                        <div class="quiz-box" id="lesson-quiz-box" style="background: rgba(15, 23, 42, 0.45); padding: 10px 12px; border-radius: 12px; border: 1px solid var(--glass-border); margin: 0 0 8px 0; flex-shrink: 0;">
+                            <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:6px; flex-wrap:wrap;">
+                                <h3 style="font-size: 12px; margin: 0; color: #38bdf8; display: flex; align-items: center; gap: 5px;"><i class="fa-solid fa-clipboard-question"></i> Mini Pekiştirme Testi</h3>
+                                <div style="display:flex; align-items:center; gap:6px;">
+                                    <span id="lesson-quiz-dots" style="display:inline-flex; gap:4px; align-items:center;"></span>
+                                    <span id="lesson-quiz-progress-badge" style="font-size: 11px; font-weight: 700; color: #7dd3fc; background: rgba(56,189,248,0.14); padding: 2px 7px; border-radius: 999px;">Soru 1 / 3</span>
+                                </div>
+                            </div>
+                            <div id="lesson-quiz-remedial-banner" style="display:none; font-size:11.5px; line-height:1.4; color:#fde68a; background:rgba(245,158,11,0.12); border-left:3px solid #f59e0b; padding:6px 8px; border-radius:0 8px 8px 0; margin-bottom:6px;"></div>
+                            <p id="quiz-question" style="font-size: 12px; line-height: 1.4; margin: 0 0 6px 0; color: #e2e8f0; font-weight:600;"></p>
                             <div class="quiz-options" id="quiz-options-container" style="font-size: 12px; display: flex; flex-direction: column; gap: 5px; margin-top: 4px;"></div>
+                            <div id="lesson-quiz-feedback" style="display:none; font-size:11.5px; line-height:1.4; padding:6px 9px; border-radius:8px; margin-top:7px;"></div>
+                            <button type="button" id="lesson-quiz-check-btn" onclick="submitLessonQuizStep()" style="width:100%; margin-top:8px; padding:7px 10px; border-radius:9px; background:linear-gradient(135deg,#0284c7,#6366f1); border:none; color:#fff; font-size:12px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:6px;">
+                                <i class="fa-solid fa-check"></i> Cevabı Kontrol Et
+                            </button>
                         </div>
 
                         <div style="margin-top: auto; padding-top: 2px; flex-shrink: 0;">
@@ -3256,8 +3267,8 @@
     <script src="courseData.js?v=102"></script>
     <script src="bookData.js?v=102"></script>
     <script src="quizBankData.js?v=102"></script>
-    <script src="trUniversities.js?v=150"></script>
-    <script src="script.js?v=150"></script>
+    <script src="trUniversities.js?v=151"></script>
+    <script src="script.js?v=151"></script>
 
     <!-- ===== LIDERLIK TABLOSU & LIG MODAL ===== -->
     <div id="leaderboard-modal" class="codplus-modal-overlay" style="display:none; z-index:9800;" onclick="if(event.target===this) closeLeaderboardModal()">

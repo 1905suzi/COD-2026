@@ -2886,30 +2886,13 @@ function startLesson(id) {
     }
 
     const activeQuizObj = window.activeLessonQuizOverride || lesson.quiz;
-    const quizBox = document.querySelector("#view-lesson .quiz-box") || document.querySelector(".quiz-box");
+    const quizBox = document.getElementById("lesson-quiz-box") || document.querySelector("#view-lesson .quiz-box") || document.querySelector(".quiz-box");
     if (isMiniProject) {
         if (quizBox) quizBox.style.display = "none";
-    } else {
-        if (quizBox) {
-            quizBox.style.display = "block";
-            const qQuestion = document.getElementById("quiz-question");
-            if (qQuestion) qQuestion.innerText = (activeQuizObj && activeQuizObj.question) ? activeQuizObj.question : "Bu dersteki kuralı anladınız mı?";
-            
-            const optsContainer = document.getElementById("quiz-options-container");
-            if (optsContainer) {
-                optsContainer.innerHTML = "";
-                if (activeQuizObj && activeQuizObj.options) {
-                    activeQuizObj.options.forEach((opt, idx) => {
-                        optsContainer.innerHTML += `
-                            <label class="quiz-opt" style="display:flex; align-items:center; gap:8px; padding:6px 10px; margin-bottom:0; border-radius:8px; font-size:12px; cursor:pointer;">
-                                <input type="radio" name="quiz_answer" value="${idx}" style="width:14px; height:14px; flex-shrink:0;">
-                                <span style="font-size:12px; line-height:1.3;">${escapeHtml(opt)}</span>
-                            </label>
-                        `;
-                    });
-                }
-            }
-        }
+        window.lessonQuizState = { totalOriginal: 0, masteredIds: new Set(), queue: [], allMastered: true };
+    } else if (quizBox) {
+        quizBox.style.display = "block";
+        initAdaptiveLessonQuiz(lesson, langKey, activeQuizObj);
     }
     
     // Ders Kod Editörünü doldur (yorum satırından sonra temiz boş satır bırak)
@@ -12518,43 +12501,18 @@ function completeCurrentLesson() {
         ? `\n\n💔 3 yanlış yaptığın için -1 Can gitti! (Kalan Can: ${hRes.heartsLeft}/${MAX_HEARTS})`
         : `\n\n❤️ Can korundu (Hata Sayacı: ${hRes.mistakesUsed}/${MISTAKES_PER_HEART})`;
 
-    // 1. Sınav Kontrolü (Mini test sorusu varsa — Tekrar Modu varyantını da destekler)
-    const activeLessonQuiz = window.activeLessonQuizOverride || lesson.quiz;
-    if (!isMiniProject && activeLessonQuiz && activeLessonQuiz.options && activeLessonQuiz.options.length > 0) {
-        const selected = document.querySelector('input[name="quiz_answer"]:checked');
-        if (!selected) {
-            showCodPlusDialog("", {
-                source: "COD+ IDE · Sistem Doğrulama",
-                kind: "warning",
-                title: "Mini Test Cevaplanmadı",
-                errorDetail: "Dersi tamamlamadan önce sol paneldeki mini test sorusunu işaretlemelisiniz.",
-                body: "Doğru şıkkı seçtikten sonra 'Dersi Tamamla' butonuna tekrar basın."
-            });
-            return;
-        }
-        
-        if (parseInt(selected.value) !== activeLessonQuiz.correctIndex) {
-            currentLessonAttempts++;
-            const hRes = registerHeartMistake(lesson);
-            const selectedOpt = (activeLessonQuiz.options[parseInt(selected.value)] || "");
-            showCodPlusDialog("", {
-                source: "COD+ IDE · Sistem Doğrulama",
-                kind: "error",
-                title: "Mini Test Cevabı Yanlış",
-                errorDetail: "Seçilen şık dersin kavramıyla eşleşmiyor. Teori bölümünü kısaca tekrar gözden geçirin.",
-                body: "Doğru seçeneği işaretleyip yeniden deneyebilirsiniz.",
-                meta: formatHeartFeedback(hRes).trim(),
-                metaLost: !!hRes.lostHeart,
-                aiHintPrompt: `"${lesson.title}" dersindeki "${activeLessonQuiz.question}" sorusunda "${selectedOpt}" seçeneğini seçtim ama yanlış çıktı. Cevabı direkt vermeden mantığını ipucuyla açıklar mısın?`,
-                onClose: () => {
-                    if (userHearts <= 0) {
-                        openHeartsModal("💔 3 yanlış sonucu son canın da tükendi! 3 hızlı soruyu doğru çözerek hemen +1 ❤️ can kazanabilirsin.");
-                    }
-                }
-            });
-            checkFailure(lesson);
-            return;
-        }
+    // 1. Çok Sorulu Adaptif Mini Pekiştirme Testi Kontrolü (3 soru + yanlışta farklı anlatımla tekrar)
+    const lqState = window.lessonQuizState;
+    if (!isMiniProject && lqState && lqState.totalOriginal > 0 && !lqState.allMastered) {
+        const doneCount = lqState.masteredIds ? lqState.masteredIds.size : 0;
+        showCodPlusDialog("", {
+            source: "COD+ IDE · Pekiştirme Testi",
+            kind: "warning",
+            title: `Pekiştirme Testi Tamamlanmadı (${doneCount}/${lqState.totalOriginal})`,
+            errorDetail: "Dersi tamamlamadan önce sol paneldeki 3 mini pekiştirme sorusunun tamamını doğru cevaplamalısınız.",
+            body: "Her soruda şıkkınızı seçip 'Cevabı Kontrol Et' butonuna basın. Yanlış yaptığınız sorular sıranın sonunda farklı bir anlatımla tekrar sorulacaktır."
+        });
+        return;
     }
 
     // 2. Kod Boşluk / Şablon Kontrolü
@@ -25566,4 +25524,302 @@ async function resendRegEmailVerificationCode() {
     } finally {
         if (btn) { btn.disabled = false; btn.innerText = "Kod gelmedi mi? Tekrar gönder"; }
     }
+}
+
+
+/* ==========================================================================
+   3 SORULU ADAPTİF DERS PEKİŞTİRME TESTİ (YANLIŞTA FARKLI ANLATIMLA TEKRAR)
+   ========================================================================== */
+const REMEDIAL_REFRAME_TEMPLATES = [
+    {
+        badge: "🔄 Farklı Anlatımla Tekrar · Pratik Bakış",
+        lead: "Az önce bu soruda takıldın. Şıklar karıştırıldı — şimdi aynı kavramı kod yazarken hangi amaca hizmet ettiğini düşünerek değerlendir:",
+        stemPrefix: "Uygulama perspektifinden düşündüğünde: "
+    },
+    {
+        badge: "🔄 Farklı Anlatımla Tekrar · Hata Ayıklama Bakışı",
+        lead: "Bu konuyu tam oturtalım! Yanlış şıkları eleyerek ilerle; dersteki temel kurala en sadık ifadeyi seç:",
+        stemPrefix: "Doğru kavramı ayırt et: "
+    },
+    {
+        badge: "🔄 Farklı Anlatımla Tekrar · Senaryo Bakışı",
+        lead: "Bir ekip arkadaşın sana bu konuyu sorsaydı nasıl özetlerdin? Aşağıdaki soruyu bu gözle tekrar yanıtla:",
+        stemPrefix: "Özetle ve doğrula: "
+    },
+    {
+        badge: "🔄 Farklı Anlatımla Tekrar · Son Pekiştirme",
+        lead: "Kavram hafızada pekişiyor! Şıkları dikkatlice oku ve en kesin doğru yanıtı işaretle:",
+        stemPrefix: "Temel kuralı hatırla: "
+    }
+];
+
+function shuffleQuizOptionsPreservingCorrect(options, correctIndex) {
+    if (!Array.isArray(options) || options.length < 2) {
+        return { options: Array.isArray(options) ? [...options] : [], correctIndex: Number(correctIndex) || 0 };
+    }
+    const tagged = options.map((text, idx) => ({ text, isCorrect: idx === Number(correctIndex) }));
+    for (let i = tagged.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        const tmp = tagged[i];
+        tagged[i] = tagged[j];
+        tagged[j] = tmp;
+    }
+    // Eğer şık sırası birebir aynı kaldıysa ilk iki şıkkı yer değiştir ki ezber engellensin
+    if (tagged.length >= 2 && tagged.every((t, idx) => t.text === options[idx])) {
+        const tmp = tagged[0];
+        tagged[0] = tagged[1];
+        tagged[1] = tmp;
+    }
+    return {
+        options: tagged.map(t => t.text),
+        correctIndex: Math.max(0, tagged.findIndex(t => t.isCorrect))
+    };
+}
+
+function extractShortConceptCue(lesson) {
+    const raw = String((lesson && (lesson.desc || lesson.theory)) || "")
+        .replace(/<[^>]+>/g, " ")
+        .replace(/\s+/g, " ")
+        .trim();
+    if (!raw) return "";
+    return raw.length > 140 ? raw.slice(0, 137) + "..." : raw;
+}
+
+function buildAdaptiveLessonQuizSet(lesson, langKey, primaryQuizObj) {
+    const items = [];
+    const seenQuestions = new Set();
+
+    const pushIfValid = (qObj, idSuffix) => {
+        if (!qObj || !qObj.question || !Array.isArray(qObj.options) || qObj.options.length < 2) return false;
+        const norm = String(qObj.question).trim().toLowerCase();
+        if (seenQuestions.has(norm)) return false;
+        const cIdx = Number(qObj.correctIndex);
+        if (!Number.isInteger(cIdx) || cIdx < 0 || cIdx >= qObj.options.length) return false;
+        seenQuestions.add(norm);
+        items.push({
+            uid: `lq_${lesson.id}_${idSuffix}`,
+            originalQuestion: String(qObj.question).trim(),
+            question: String(qObj.question).trim(),
+            options: qObj.options.map(String),
+            correctIndex: cIdx,
+            isRemedial: false,
+            retryCount: 0,
+            remedialLead: ""
+        });
+        return true;
+    };
+
+    // 1. Dersin kendi ana sorusu (veya Tekrar Modu varyantı)
+    pushIfValid(primaryQuizObj, "core");
+
+    // 2. quizBank[langKey] havuzundan seviyeye ve ders anahtar kelimelerine en uygun +2 benzersiz soru ekle
+    const pool = (typeof quizBank !== "undefined" && quizBank && Array.isArray(quizBank[langKey])) ? quizBank[langKey] : [];
+    const targetDiff = (typeof getDifficultyForLessonLevel === "function") ? getDifficultyForLessonLevel(lesson.id) : "easy";
+    const lessonTokens = String(`${lesson.title || ""} ${lesson.desc || ""}`)
+        .toLowerCase()
+        .replace(/[^a-z0-9ğüşöçıİ\s]/gi, " ")
+        .split(/\s+/)
+        .filter(w => w.length >= 3);
+
+    const scored = pool.map((q, idx) => {
+        const qText = String(q.question || "").toLowerCase();
+        let score = (q.difficulty === targetDiff) ? 10 : 0;
+        for (const tok of lessonTokens) {
+            if (qText.includes(tok)) score += 4;
+        }
+        // Ders ID'sine göre deterministik dağılım (her derste hep aynı 2 soru gelmesin)
+        const tieBreak = ((Number(lesson.id || 1) * 7 + idx * 13) % 100) / 1000;
+        return { q, score: score + tieBreak };
+    }).sort((a, b) => b.score - a.score);
+
+    for (let i = 0; i < scored.length && items.length < 3; i++) {
+        pushIfValid(scored[i].q, `bank_${i}`);
+    }
+
+    // Yedek: havuzda 3'ten az kaldıysa tüm dillerden değil mevcut dilin diğer ders quizlerinden tamamla
+    if (items.length < 3 && typeof courseDataByLang !== "undefined" && Array.isArray(courseDataByLang[langKey])) {
+        const siblings = courseDataByLang[langKey];
+        for (let offset = 1; offset < siblings.length && items.length < 3; offset++) {
+            const sib = siblings[(Number(lesson.id || 1) + offset) % siblings.length];
+            if (sib && sib.quiz) pushIfValid(sib.quiz, `sib_${offset}`);
+        }
+    }
+
+    return items;
+}
+
+function initAdaptiveLessonQuiz(lesson, langKey, primaryQuizObj) {
+    const questions = buildAdaptiveLessonQuizSet(lesson, langKey, primaryQuizObj);
+    window.lessonQuizState = {
+        lesson,
+        langKey,
+        totalOriginal: questions.length,
+        originalIds: questions.map(q => q.uid),
+        masteredIds: new Set(),
+        missedIds: new Set(),
+        queue: questions.map(q => ({ ...q })),
+        allMastered: questions.length === 0,
+        conceptCue: extractShortConceptCue(lesson)
+    };
+    renderAdaptiveLessonQuizStep();
+}
+
+function renderAdaptiveLessonQuizStep() {
+    const st = window.lessonQuizState;
+    if (!st) return;
+
+    const qQuestion = document.getElementById("quiz-question");
+    const optsContainer = document.getElementById("quiz-options-container");
+    const progressBadge = document.getElementById("lesson-quiz-progress-badge");
+    const dotsEl = document.getElementById("lesson-quiz-dots");
+    const remedialEl = document.getElementById("lesson-quiz-remedial-banner");
+    const fbEl = document.getElementById("lesson-quiz-feedback");
+    const checkBtn = document.getElementById("lesson-quiz-check-btn");
+
+    // İlerleme noktaları
+    if (dotsEl) {
+        dotsEl.innerHTML = st.originalIds.map((uid) => {
+            if (st.masteredIds.has(uid)) {
+                return `<span title="Doğru cevaplandı" style="width:9px; height:9px; border-radius:50%; background:#10b981; display:inline-block;"></span>`;
+            }
+            if (st.missedIds.has(uid)) {
+                return `<span title="Tekrar sorulacak" style="width:9px; height:9px; border-radius:50%; background:#f59e0b; display:inline-block;"></span>`;
+            }
+            return `<span title="Bekliyor" style="width:9px; height:9px; border-radius:50%; background:rgba(148,163,184,0.35); display:inline-block;"></span>`;
+        }).join("");
+    }
+
+    if (st.allMastered || st.queue.length === 0) {
+        st.allMastered = true;
+        if (progressBadge) {
+            progressBadge.innerText = `${st.totalOriginal} / ${st.totalOriginal} Tamamlandı`;
+            progressBadge.style.background = "rgba(16,185,129,0.2)";
+            progressBadge.style.color = "#6ee7b7";
+        }
+        if (remedialEl) remedialEl.style.display = "none";
+        if (qQuestion) {
+            qQuestion.innerHTML = `<span style="color:#6ee7b7;">🎉 Harika! Tüm ${st.totalOriginal} pekiştirme sorusunu başarıyla tamamladın.</span>`;
+        }
+        if (optsContainer) {
+            optsContainer.innerHTML = `<div style="font-size:11.5px; color:#cbd5e1; background:rgba(16,185,129,0.1); border:1px solid rgba(16,185,129,0.35); padding:8px 10px; border-radius:9px;">✅ Test aşaması tamam! Şimdi sağ tarafta istenen kodu yazıp çalıştır ve <strong>Dersi Tamamla</strong> butonuna bas.</div>`;
+        }
+        if (checkBtn) checkBtn.style.display = "none";
+        return;
+    }
+
+    const current = st.queue[0];
+    const masteredCount = st.masteredIds.size;
+    if (progressBadge) {
+        progressBadge.innerText = current.isRemedial
+            ? `Tekrar · ${masteredCount}/${st.totalOriginal}`
+            : `Soru ${Math.min(st.totalOriginal, masteredCount + 1)} / ${st.totalOriginal}`;
+        progressBadge.style.background = current.isRemedial ? "rgba(245,158,11,0.2)" : "rgba(56,189,248,0.14)";
+        progressBadge.style.color = current.isRemedial ? "#fde68a" : "#7dd3fc";
+    }
+
+    if (remedialEl) {
+        if (current.isRemedial) {
+            remedialEl.style.display = "block";
+            remedialEl.innerHTML = `<strong>${escapeHtml(current.remedialBadge || "🔄 Farklı Anlatımla Tekrar")}</strong><br>${escapeHtml(current.remedialLead || "")}${st.conceptCue ? `<div style="margin-top:4px; color:#cbd5e1; font-size:11px;">💡 Ders Özeti: ${escapeHtml(st.conceptCue)}</div>` : ""}`;
+        } else {
+            remedialEl.style.display = "none";
+            remedialEl.innerHTML = "";
+        }
+    }
+
+    if (qQuestion) qQuestion.innerText = current.question;
+    if (optsContainer) {
+        optsContainer.innerHTML = current.options.map((opt, idx) => `
+            <label class="quiz-opt" style="display:flex; align-items:center; gap:8px; padding:6px 10px; margin-bottom:0; border-radius:8px; font-size:12px; cursor:pointer;">
+                <input type="radio" name="quiz_answer" value="${idx}" style="width:14px; height:14px; flex-shrink:0;">
+                <span style="font-size:12px; line-height:1.3;">${escapeHtml(opt)}</span>
+            </label>
+        `).join("");
+    }
+    if (checkBtn) {
+        checkBtn.style.display = "flex";
+        checkBtn.disabled = false;
+    }
+    if (fbEl && !st._keepFeedbackOnce) {
+        fbEl.style.display = "none";
+    }
+    st._keepFeedbackOnce = false;
+}
+
+function submitLessonQuizStep() {
+    const st = window.lessonQuizState;
+    if (!st || st.allMastered || !st.queue.length) return;
+
+    const fbEl = document.getElementById("lesson-quiz-feedback");
+    const selected = document.querySelector('input[name="quiz_answer"]:checked');
+    if (!selected) {
+        if (fbEl) {
+            fbEl.style.display = "block";
+            fbEl.style.background = "rgba(245,158,11,0.14)";
+            fbEl.style.color = "#fde68a";
+            fbEl.innerText = "⚠️ Lütfen bir seçenek işaretleyin.";
+        }
+        return;
+    }
+
+    const chosenIdx = parseInt(selected.value, 10);
+    const current = st.queue.shift();
+
+    if (chosenIdx === current.correctIndex) {
+        st.masteredIds.add(current.uid);
+        st.missedIds.delete(current.uid);
+        if (st.masteredIds.size >= st.totalOriginal) {
+            st.allMastered = true;
+            st.queue = [];
+        }
+        if (fbEl) {
+            fbEl.style.display = "block";
+            fbEl.style.background = "rgba(16,185,129,0.16)";
+            fbEl.style.color = "#6ee7b7";
+            fbEl.innerText = st.allMastered
+                ? "✅ Doğru! Tüm 3 pekiştirme sorusunu başarıyla tamamladın."
+                : `✅ Doğru! (${st.masteredIds.size}/${st.totalOriginal}) Sıradaki soruya geçildi.`;
+            st._keepFeedbackOnce = true;
+        }
+        renderAdaptiveLessonQuizStep();
+        return;
+    }
+
+    // Yanlış cevap: can hatası işle, sıradaki soruya geç, bu soruyu FARKLI ANLATIM + KARIŞIK ŞIKLARLA kuyruğun sonuna ekle!
+    st.missedIds.add(current.uid);
+    currentLessonAttempts++;
+    const hRes = (typeof registerHeartMistake === "function") ? registerHeartMistake(st.lesson) : { lostHeart: false, heartsLeft: 5, mistakesUsed: 1 };
+    const nextRetry = (current.retryCount || 0) + 1;
+    const tmpl = REMEDIAL_REFRAME_TEMPLATES[(nextRetry - 1) % REMEDIAL_REFRAME_TEMPLATES.length];
+    const shuffled = shuffleQuizOptionsPreservingCorrect(current.options, current.correctIndex);
+
+    const reframedItem = {
+        ...current,
+        question: `${tmpl.stemPrefix}${current.originalQuestion}`,
+        options: shuffled.options,
+        correctIndex: shuffled.correctIndex,
+        isRemedial: true,
+        retryCount: nextRetry,
+        remedialBadge: tmpl.badge,
+        remedialLead: tmpl.lead
+    };
+    st.queue.push(reframedItem);
+
+    if (fbEl) {
+        fbEl.style.display = "block";
+        fbEl.style.background = "rgba(239,68,68,0.15)";
+        fbEl.style.color = "#fca5a5";
+        const heartNote = hRes.lostHeart
+            ? ` 💔 -1 Can (Kalan: ${hRes.heartsLeft}/${MAX_HEARTS})`
+            : ` (Hata: ${hRes.mistakesUsed}/${MISTAKES_PER_HEART})`;
+        fbEl.innerText = `❌ Yanlış cevap.${heartNote} Sıradaki soruya geçildi — bu soru sıranın sonunda farklı anlatımla tekrar sorulacak.`;
+        st._keepFeedbackOnce = true;
+    }
+
+    if (typeof checkFailure === "function") checkFailure(st.lesson);
+    if (typeof userHearts !== "undefined" && userHearts <= 0 && typeof openHeartsModal === "function") {
+        openHeartsModal("💔 3 yanlış sonucu son canın da tükendi! Oyun & Alıştırma Arenası'nda pratik yaparak hemen +1 ❤️ can kazanabilirsin.");
+    }
+
+    renderAdaptiveLessonQuizStep();
 }
