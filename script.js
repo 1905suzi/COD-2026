@@ -2424,7 +2424,7 @@ function renderRoadmap() {
     container.appendChild(svgEl);
 
     let currentUnit = 0;
-    const xOffsets = [0, -180, -320, -420, -320, -160, 0, 160, 320, 420, 320, 180]; // Genişletilmiş ve alana yayılan estetik yılan ofsetleri
+    const xOffsets = [0, -120, -210, -250, -210, -110, 0, 110, 210, 250, 210, 120]; // Dengeli ve ekrandan taşmayan estetik yılan ofsetleri
     let nodeIndexInLang = 0;
 
     const langKey = getLanguageKey(selectedLang || (userProfile && userProfile.selectedLanguage) || 'html');
@@ -2598,7 +2598,17 @@ function scrollToActiveLesson(targetId = null) {
                           document.querySelector(`.duo-node-row[data-lesson-id="${lessonNum}"]`) ||
                           document.querySelector(".duo-node-row[data-active='true']");
         if (targetRow) {
-            targetRow.scrollIntoView({ behavior: 'smooth', block: 'center' });
+            const roadmapEl = document.getElementById("roadmap-container");
+            if (roadmapEl) roadmapEl.scrollLeft = 0;
+            const mainContent = document.querySelector(".main-content");
+            if (mainContent) {
+                const mcRect = mainContent.getBoundingClientRect();
+                const rowRect = targetRow.getBoundingClientRect();
+                const targetTop = mainContent.scrollTop + (rowRect.top - mcRect.top) - (mcRect.height / 2) + (rowRect.height / 2);
+                mainContent.scrollTo({ top: Math.max(0, targetTop), left: 0, behavior: 'smooth' });
+            } else {
+                targetRow.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'nearest' });
+            }
         }
     };
     setTimeout(doScroll, 80);
