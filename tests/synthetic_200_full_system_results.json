@@ -1,0 +1,207 @@
+{
+  "runAt": "2026-12-14T12:17:44.662Z",
+  "totalStudents": 200,
+  "totalAdvisors": 20,
+  "invariantsChecked": 1855,
+  "invariantsPassed": 1855,
+  "invariantFailures": [],
+  "registrationsSucceeded": 200,
+  "duplicateNameCount": 180,
+  "uniqueTagCollisions": 0,
+  "otpBlockedAttempts": 53,
+  "otpBlockedCorrectly": 53,
+  "validUniCount": 200,
+  "invalidUniAttempts": 33,
+  "invalidUniBlocked": 33,
+  "merSearchVerified": true,
+  "likertPreCount": 200,
+  "likertPostCount": 183,
+  "likertInvalidBlocked": 33,
+  "lessonSessionsAttempted": 1821,
+  "lessonSessionsPassed": 1424,
+  "lessonSessionsFailed": 397,
+  "dropoutsSimulated": 17,
+  "reviewModeRevisits": 183,
+  "lockedLessonSkipAttempts": 29,
+  "lockedLessonSkipBlocked": 29,
+  "commentCheatAttempts": 29,
+  "commentCheatBlocked": 29,
+  "byLanguage": {
+    "html": {
+      "catalogCount": 30,
+      "quizPoolCount": 75,
+      "attempted": 260,
+      "passed": 199,
+      "failed": 61
+    },
+    "sql": {
+      "catalogCount": 50,
+      "quizPoolCount": 50,
+      "attempted": 268,
+      "passed": 209,
+      "failed": 59
+    },
+    "python": {
+      "catalogCount": 40,
+      "quizPoolCount": 58,
+      "attempted": 253,
+      "passed": 187,
+      "failed": 66
+    },
+    "csharp": {
+      "catalogCount": 50,
+      "quizPoolCount": 50,
+      "attempted": 263,
+      "passed": 211,
+      "failed": 52
+    },
+    "cpp": {
+      "catalogCount": 50,
+      "quizPoolCount": 50,
+      "attempted": 258,
+      "passed": 198,
+      "failed": 60
+    },
+    "css": {
+      "catalogCount": 40,
+      "quizPoolCount": 117,
+      "attempted": 263,
+      "passed": 204,
+      "failed": 59
+    },
+    "javascript": {
+      "catalogCount": 50,
+      "quizPoolCount": 50,
+      "attempted": 256,
+      "passed": 216,
+      "failed": 40
+    }
+  },
+  "totalMistakes": 1056,
+  "heartsLost": 299,
+  "zeroHeartLocks": 6,
+  "arenaGamesPlayed": 153,
+  "arenaHeartsRecovered": 144,
+  "streakGoalsClaimed": 153,
+  "streakFreezesUsed": 154,
+  "xpBoostsUsed": 29,
+  "insufficientGemsBlocked": 29,
+  "projectsCreated": 40,
+  "advisorLedProjects": 25,
+  "advisorLessProjects": 15,
+  "grpJoins": 80,
+  "mntJoins": 25,
+  "codeMaskChecks": 145,
+  "codeMaskPassed": 145,
+  "openRoleVisibilityChecks": 40,
+  "openRoleVisibilityPassed": 40,
+  "tasksCreated": 40,
+  "tasksOverdueDetected": 8,
+  "tasksCompletedTwoStage": 25,
+  "tasksCompletedDirect": 15,
+  "managerBlockedWhenAdvisorExists": 25,
+  "advisorSubmitBlocked": 25,
+  "foreignAdvisorReviewBlocked": 25,
+  "githubUrlsPersisted": 40,
+  "nameConfirmDeleteChecks": 40,
+  "tagSearches": 60,
+  "tagSearchesMatched": 60,
+  "friendRequestsSent": 60,
+  "friendRequestsAccepted": 60,
+  "selfAcceptBlocked": 60,
+  "nonFriendDmBlocked": 60,
+  "friendDmsSent": 60,
+  "duelsInvited": 60,
+  "duelsHijackBlocked": 60,
+  "duelsSpectatorBlocked": 60,
+  "duelsCompletedSynced": 60,
+  "forgotPasswordOtpsSent": 30,
+  "forgotPasswordReusedBlocked": 30,
+  "emailsTriggered": {
+    "register_otp": 200,
+    "welcome": 200,
+    "password_reset_otp": 30,
+    "task_assigned": 40,
+    "task_completed": 40,
+    "inactivity_nudge": 17
+  },
+  "byHexad": {
+    "Achiever": {
+      "count": 34,
+      "avgXp": 623,
+      "xpSum": 21195,
+      "arenaGames": 31,
+      "duels": 19
+    },
+    "Philanthropist": {
+      "count": 34,
+      "avgXp": 461,
+      "xpSum": 15660,
+      "arenaGames": 23,
+      "duels": 22
+    },
+    "Socializer": {
+      "count": 33,
+      "avgXp": 451,
+      "xpSum": 14870,
+      "arenaGames": 26,
+      "duels": 22
+    },
+    "Free Spirit": {
+      "count": 33,
+      "avgXp": 399,
+      "xpSum": 13160,
+      "arenaGames": 23,
+      "duels": 19
+    },
+    "Player": {
+      "count": 33,
+      "avgXp": 429,
+      "xpSum": 14165,
+      "arenaGames": 31,
+      "duels": 19
+    },
+    "Disruptor": {
+      "count": 33,
+      "avgXp": 408,
+      "xpSum": 13480,
+      "arenaGames": 19,
+      "duels": 19
+    }
+  },
+  "byTier": {
+    "acemi": {
+      "count": 77,
+      "passed": 386,
+      "failed": 241,
+      "dropouts": 12
+    },
+    "orta": {
+      "count": 78,
+      "passed": 614,
+      "failed": 127,
+      "dropouts": 5
+    },
+    "ileri": {
+      "count": 45,
+      "passed": 424,
+      "failed": 29,
+      "dropouts": 0
+    }
+  },
+  "likertSummary": {
+    "preMeans": {
+      "motivation": 3.28,
+      "selfEfficacy": 2.56,
+      "comprehension": 2.82,
+      "overall": 2.89
+    },
+    "postMeans": {
+      "motivation": 4.21,
+      "selfEfficacy": 3.6,
+      "comprehension": 3.82,
+      "overall": 3.88
+    },
+    "overallGainPct": 34.3
+  }
+}
