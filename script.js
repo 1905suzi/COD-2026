@@ -16983,14 +16983,21 @@ function updateTaskAssigneeDropdown() {
     if (!projSelect || !assigneeSelect) return;
 
     const projects = getProjects();
-    const proj = projects.find(p => p.id === projSelect.value);
-    if (!proj || !proj.members || proj.members.length === 0) {
-        assigneeSelect.innerHTML = `<option value="Ahmet Yılmaz">Ahmet Yılmaz (Frontend)</option>`;
+    const proj = projects.find(p => String(p.id) === String(projSelect.value));
+    if (!proj) {
+        assigneeSelect.innerHTML = `<option value="">Önce proje seçin</option>`;
+        return;
+    }
+    const rawMembers = Array.isArray(proj.members) && proj.members.length > 0
+        ? proj.members
+        : (proj.manager || proj.creator ? [`${proj.manager || proj.creator} (Proje Yöneticisi)`] : []);
+    if (rawMembers.length === 0) {
+        assigneeSelect.innerHTML = `<option value="">Bu projede atanabilir ekip üyesi yok</option>`;
         return;
     }
 
     // Danışman görev almaz; Proje Yöneticisi ve ekip üyelerine görev atanabilir
-    const assignable = proj.members.filter(m => !/\(Danışman\)/.test(m));
+    const assignable = rawMembers.filter(m => !/\(Danışman\)/.test(m));
     const managerOpts = assignable.filter(m => /\(Proje Yöneticisi\)/.test(m));
     const memberOpts = assignable.filter(m => !/\(Proje Yöneticisi\)/.test(m));
     const opt = m => `<option value="${escapeHtml(m)}">${escapeHtml(m)}</option>`;
@@ -21566,7 +21573,8 @@ function saveProjectWorkspaceUrls() {
     }
     projects[idx].liveUrl = sanitizeExternalUrl(rawLive);
     saveProjects(projects);
-    renderProjects();
+    if (typeof renderProjectsHub === "function") renderProjectsHub();
+    else if (typeof renderProjects === "function") renderProjects();
 
     // Kalıcı olarak Supabase veritabanına da kaydet (manuel silinene kadar her cihazda sabit kalır)
     const backendPid = projects[idx].backendId || (/^\d+$/.test(String(projects[idx].id)) ? Number(projects[idx].id) : null);
@@ -21584,15 +21592,14 @@ function saveProjectWorkspaceUrls() {
                     ? "✓ GitHub bağlantısı veritabanına kalıcı olarak kaydedildi (manuel silinene kadar saklanır)."
                     : "✓ GitHub bağlantısı projeden kaldırıldı.";
             }
-            if (res && res.project && typeof mapBackendProjectToFrontend === "function") {
-                const fresh = mapBackendProjectToFrontend(res.project);
-                if (fresh) {
-                    const cur = getProjects();
-                    const i2 = cur.findIndex(p => String(p.id) === String(fresh.id));
-                    if (i2 !== -1) {
-                        cur[i2] = fresh;
-                        saveProjects(cur);
-                    }
+            if (res && res.project) {
+                const cur = getProjects();
+                const i2 = cur.findIndex(p => String(p.id) === String(res.project.id));
+                if (i2 !== -1) {
+                    cur[i2].repoUrl = res.project.repo_url || "";
+                    cur[i2].liveUrl = res.project.live_url || "";
+                    saveProjects(cur);
+                    if (typeof renderProjectsHub === "function") renderProjectsHub();
                 }
             }
         }).catch(() => {
@@ -25122,7 +25129,8 @@ async function refreshProjectsFromBackend() {
         if (res && Array.isArray(res.projects)) {
             const mapped = res.projects.map(mapBackendProjectToFrontend).filter(Boolean);
             saveProjects(mapped);
-            if (typeof renderProjects === "function") renderProjects();
+            if (typeof renderProjectsHub === "function") renderProjectsHub();
+            else if (typeof renderProjects === "function") renderProjects();
         }
     } catch (_) {}
 }
